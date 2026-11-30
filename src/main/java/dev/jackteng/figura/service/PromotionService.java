@@ -36,6 +36,7 @@ import java.util.stream.Collectors;
  */
 @Service
 public class PromotionService {
+    @org.springframework.beans.factory.annotation.Autowired private InvoiceService invoices;
     private static final ZoneOffset TAIPEI = ZoneOffset.ofHours(8);
     private final JdbcTemplate db;
     private final ObjectMapper json;
@@ -351,6 +352,7 @@ public class PromotionService {
     /** 子單整筆退款：回沖這張子單的折扣（預算歸還），會員券不重新發放。在退款交易內呼叫。 */
     @Transactional(propagation = Propagation.MANDATORY)
     public void onRefunded(String kind, String orderId) {
+        invoices.onRefunded(kind, orderId);
         String owner = db.queryForObject("SELECT customer_id FROM " + (kind.equals("STOCK") ? "customer_order" : "preorder_order") + " WHERE id=?", String.class, orderId);
         loyalty.onRefund(owner, kind, orderId);
         for (var r : redemptionsOf(kind, orderId, true)) {

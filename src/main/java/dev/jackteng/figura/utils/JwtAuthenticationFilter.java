@@ -149,7 +149,9 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                     || (path.equals("/api/customer/loyalty/entries")&&method.equals("GET"))
                     || (path.equals("/api/customer/birthday")&&method.equals("PUT"))
                     || (path.equals("/api/customer/referral")&&(method.equals("GET")||method.equals("POST")))
-                    || (matcher.match("/api/customer/order-tenders/*/*",path)&&method.equals("GET"));
+                    || (matcher.match("/api/customer/order-tenders/*/*",path)&&method.equals("GET"))
+                    || (path.equals("/api/customer/invoice-profile")&&(method.equals("GET")||method.equals("PUT")))
+                    || (path.equals("/api/customer/invoices")&&method.equals("GET"));
     }
     private void errorCode(HttpServletResponse response, int status, String code, String message) throws IOException {
         response.setStatus(status); response.setContentType("application/json"); response.setCharacterEncoding("UTF-8");

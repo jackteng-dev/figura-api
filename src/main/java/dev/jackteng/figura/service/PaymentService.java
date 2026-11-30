@@ -11,6 +11,7 @@ import java.time.Instant;
 import java.util.*;
 @Service
 public class PaymentService {
+ @org.springframework.beans.factory.annotation.Autowired private InvoiceService invoices;
  @org.springframework.beans.factory.annotation.Autowired private LoyaltyService loyalty;
  @org.springframework.beans.factory.annotation.Autowired private PromotionService promotions;
  private final PaymentMapper payments;private final OrderMapper orders;private final ShoppingMapper shopping;private final CatalogMapper catalog;private final OrderService orderService;private final MockPaymentGateway gateway;
@@ -103,7 +104,7 @@ public class PaymentService {
     for(var l:lines){if(payments.consume(l.getSkuId(),l.getQuantity())!=1)throw new IllegalStateException("付款保留庫存不一致");orders.event(o.getId(),l.getSkuId(),"CONSUME",l.getQuantity());}
     promotions.onPaid("STOCK",o.getId());
     loyalty.onPayment(o.getCustomerId(),"STOCK",o.getId(),"FULL",o.getSubtotalTwd()+o.getShippingTwd()-o.getDiscountTwd());
-    if(payments.paid(o.getId())!=1)throw new IllegalStateException("付款訂單狀態競爭");payments.state(p.getId(),"SUCCEEDED");disposition="APPLIED";
+    if(payments.paid(o.getId())!=1)throw new IllegalStateException("付款訂單狀態競爭");payments.state(p.getId(),"SUCCEEDED");invoices.onPaid("STOCK",o.getId());disposition="APPLIED";
    }
   }
   var event=new MockPaymentEvent();event.setEventId(input.eventId());event.setPaymentId(p.getId());event.setFingerprint(hash);event.setOutcome(input.outcome());event.setDisposition(disposition);

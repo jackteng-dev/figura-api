@@ -1,5 +1,15 @@
 # Figura（原 ELPSY Shop） 後端交接
 
+## 2026-11-30：Commerce V3 P9 財務與出貨批次（本機未提交）
+
+- 分支 `feat/v3-finance`，保留原本未提交的 API_CONTRACT §3。本輪未 commit／push／開 PR，依作者本輪明確要求；未碰任何 DB、未跑 Docker。
+- `git fetch origin main` 被 `.git/FETCH_HEAD` 寫入限制拒絕；改用已連線 GitHub 讀遠端 HANDOFF 與 main commit，核對 `f74480db00bc0cda73f7e21ebc07d698f86b4bba` 與本機 origin/main 一致。保留疊在 P1／P2 上的分支，沒有重設或丟棄修改。
+- 重要檔案：`FinancePayloads`、`FinanceController`／`FulfillmentBatchController`、`ReconciliationService`、`InvoiceService`／`InvoiceProvider`／`MockInvoiceProvider`、`InvoiceRules`／`FinanceCsv`／`FinanceSupport`、`FulfillmentBatchService`、V37。付款及退款在原交易接入發票；顧客 allowlist 增加設定檔與本人發票，mobile 共用。
+- 員工寫入即時 actor／grant、全域 UUID fingerprint audit、版本衝突 409。batch SHIPPED 呼叫原 `ShipmentService.command`，任一失敗全回滾。Mock 發票與標籤明確「模擬」，沒有政府發票或真物流。
+- V37 是受保護 schema／權限資料變更（303–325），V1–V36 未修改；合併前作者需伺服器受控切換。finance 與 auto-issue 兩開關預設 false；批次與揀貨不依賴 finance。
+- 驗證：JDK 21，repo 內既有 `work/maven-repository` 離線 compile 成功；14 項純邏輯測試通過。11 項整合測試已編譯且略過，未冒稱 DB 成功；未跑完整 package。第一次使用預設 Maven cache 時缺 Spring Boot parent，改用現有快取後可離線建置。
+- 已知限制／下一步：審查者在隔離空 MySQL／Redis 套 V37 並跑整合測試（含 provider 故障及 batch 整批回滾），再驗 UI／列印。未做真金流／發票／物流、部署或回退演練。實作選擇與 checksum 官方來源見 `COMMERCE_V3_DATABASE.md` 的 V37 節；P9 尚未驗收。
+
 
 ## 2026-11-30：Commerce V3 開工（P1 促銷優惠券、P2 會員等級點數購物金）
 
