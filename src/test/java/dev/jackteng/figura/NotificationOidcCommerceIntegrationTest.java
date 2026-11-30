@@ -41,10 +41,17 @@ class NotificationOidcCommerceIntegrationTest extends FinanceIntegrationSupport 
     private JsonNode start(Client c,String intent,String device)throws Exception{var r=ok(c,"POST","/customer/auth/oidc/google/start",Map.of("intent",intent,"returnTo","/shop/orders","deviceId",device),200);var started=data(r);flowCookies.put(started.path("state").asText(),cookie(r,"figura_oidc_flow"));return started;}
     private Map<String,String> authorize(JsonNode started,String subject,String email)throws Exception{return issuer.authorize(started.path("authorizationUrl").asText(),subject,email);}
     private MvcResult callback(Client c,Map<String,String> code,int status)throws Exception{var flow=flowCookies.get(code.get("state"));var client=flow==null?c:new Client(c==null?"":c.csrf(),java.util.stream.Stream.concat(c==null?java.util.stream.Stream.<Cookie>empty():c.cookies().stream(),java.util.stream.Stream.of(flow)).toList(),c==null?"":c.id());return ok(client,"GET","/customer/auth/oidc/google/callback?code="+code.get("code")+"&state="+code.get("state"),null,status);}
+    @Test void providerKeyRotationRefreshesJwksOnce()throws Exception{
+        var c=customer();String subject=link(c);issuer.rotate();
+        // The cached JWKS lacks the new kid: one bounded refresh lets the valid login through.
+        assertEquals("LOGGED_IN",data(callback(null,authorize(start(guest(),"LOGIN",uuid()),subject,email(c)),200)).path("status").asText());
+    }
     @Test void webCallbackFromAnotherBrowserIsRejected()throws Exception{
         // Login CSRF: an attacker's own code+state replayed in a victim browser (no or a different flow cookie) must not sign anyone in.
         var c=customer();String subject=link(c);var code=authorize(start(guest(),"LOGIN",uuid()),subject,email(c));
         var other=ok(guest(),"POST","/customer/auth/oidc/google/start",Map.of("intent","LOGIN","returnTo","/shop","deviceId",uuid()),200);
+        // Cookie path must include the servlet context path, or browsers never send it back on the callback.
+        assertTrue(other.getResponse().getHeaders("Set-Cookie").stream().anyMatch(v->v.startsWith("figura_oidc_flow=")&&v.contains("Path=/figura/api/customer/auth/oidc")&&v.contains("HttpOnly")&&v.contains("SameSite=Lax")));
         var victim=new Client("",List.of(cookie(other,"figura_oidc_flow")),"");
         var r=ok(victim,"GET","/customer/auth/oidc/google/callback?code="+code.get("code")+"&state="+code.get("state"),null,401);
         assertTrue(r.getResponse().getHeaders("Set-Cookie").stream().noneMatch(v->v.startsWith("customerAccessToken=")&&!v.startsWith("customerAccessToken=;")));

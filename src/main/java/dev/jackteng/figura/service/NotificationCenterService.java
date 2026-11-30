@@ -101,7 +101,7 @@ public class NotificationCenterService {
                 if(publicKey.length!=65||publicKey[0]!=4||auth.length!=16)throw new IllegalArgumentException();
             }catch(Exception e){throw fail(400,"Web Push 訂閱不正確");}
         } else if(!in.kind.equals("FCM")||in.endpoint!=null||in.p256dh!=null||in.auth!=null)throw fail(400,"推播裝置不正確");
-        customer(owner);String secret=encode(Map.of("endpoint",endpoint,"p256dh",Objects.toString(in.p256dh,""),"auth",Objects.toString(in.auth,"")));
+        customer(owner);var fields=new LinkedHashMap<String,String>();fields.put("endpoint",endpoint);fields.put("p256dh",Objects.toString(in.p256dh,""));fields.put("auth",Objects.toString(in.auth,""));String secret=encode(fields); // fixed field order: fingerprint stable across JVM runs
         String hash=PushDeviceCipher.hash(in.kind+"|"+endpoint),fp=PushDeviceCipher.hash("REGISTER|"+in.kind+"|"+secret+"|"+in.label.trim());
         var old=prior(owner,in.requestId,fp,DeviceView.class);if(old!=null)return old;
         var rows=db.queryForList("SELECT * FROM customer_push_device WHERE endpoint_hash=? FOR UPDATE",hash);

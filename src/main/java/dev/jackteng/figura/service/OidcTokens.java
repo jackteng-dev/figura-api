@@ -25,7 +25,11 @@ public class OidcTokens {
     private final Map<String,Cached> cache=new ConcurrentHashMap<>();
     public OidcTokens(OidcSettings settings,ObjectMapper json){this.settings=settings;this.json=json;}
     private JsonNode request(HttpRequest request)throws Exception{
-        var response=http.send(request,info->new BoundedBody());
+        // Whole exchange including the body has a hard deadline; on timeout the exchange is cancelled.
+        var future=http.sendAsync(request,info->new BoundedBody());HttpResponse<byte[]> response;
+        try{response=future.get(6,java.util.concurrent.TimeUnit.SECONDS);}
+        catch(java.util.concurrent.TimeoutException e){future.cancel(true);throw new IllegalArgumentException("OIDC response timeout");}
+        catch(java.util.concurrent.ExecutionException e){throw new IllegalArgumentException("OIDC HTTP failure");}
         if(response.statusCode()!=200)throw new IllegalArgumentException("OIDC HTTP failure");return json.readTree(response.body());
     }
     /** Whole-body timeout remains active; cancel immediately above 128 KiB. */
@@ -37,6 +41,12 @@ public class OidcTokens {
         public void onNext(List<java.nio.ByteBuffer> buffers){for(var b:buffers)count+=b.remaining();if(count>131072){subscription.cancel();delegate.onError(new IllegalArgumentException("OIDC response too large"));}else delegate.onNext(buffers);}
         public void onError(Throwable t){delegate.onError(t);}
         public void onComplete(){delegate.onComplete();}
+    }
+    private final Map<String,Instant> forced=new ConcurrentHashMap<>();
+    /** Unknown kid: refetch the JWKS at most once per 60 s per URL (provider key rotation). */
+    private boolean refresh(String url){
+        var last=forced.get(url);if(last!=null&&last.isAfter(Instant.now().minusSeconds(60)))return false;
+        if(forced.size()>=12)forced.clear();forced.put(url,Instant.now());cache.remove(url);return true;
     }
     private JsonNode cached(String url)throws Exception{
         var old=cache.get(url);if(old!=null&&old.until().isAfter(Instant.now()))return old.value();
@@ -66,14 +76,19 @@ public class OidcTokens {
         if(provider.equals("line")&&decoded.getAlgorithm().equals("HS256"))algorithm=Algorithm.HMAC256(settings.value(provider,"client-secret"));
         else {
             if(!Set.of("RS256","ES256").contains(decoded.getAlgorithm())||decoded.getKeyId()==null)throw new IllegalArgumentException("Unsupported signature");
-            var keys=cached(discovery(provider).path("jwks_uri").asText()).path("keys");JsonNode found=null;
-            for(var jwk:keys)if(decoded.getKeyId().equals(jwk.path("kid").asText())&&(!jwk.has("alg")||decoded.getAlgorithm().equals(jwk.path("alg").asText()))&&(!jwk.has("use")||"sig".equals(jwk.path("use").asText()))){if(found!=null)throw new IllegalArgumentException("Ambiguous signing key");found=jwk;}
+            String jwks=discovery(provider).path("jwks_uri").asText();JsonNode found=find(cached(jwks).path("keys"),decoded);
+            if(found==null&&refresh(jwks))found=find(cached(jwks).path("keys"),decoded);
             if(found==null)throw new IllegalArgumentException("Unknown signing key");PublicKey key=jwkToPublicKey(found);
             if(decoded.getAlgorithm().equals("RS256")&&key instanceof RSAPublicKey rsa)algorithm=Algorithm.RSA256(rsa,null);
             else if(decoded.getAlgorithm().equals("ES256")&&key instanceof ECPublicKey ec)algorithm=Algorithm.ECDSA256(ec,null);
             else throw new IllegalArgumentException("Signing key mismatch");
         }
         return validate(token,algorithm,settings.value(provider,"issuer"),settings.value(provider,"client-id"),nonce,Instant.now());
+    }
+    private static JsonNode find(JsonNode keys,DecodedJWT decoded){
+        JsonNode found=null;
+        for(var jwk:keys)if(decoded.getKeyId().equals(jwk.path("kid").asText())&&(!jwk.has("alg")||decoded.getAlgorithm().equals(jwk.path("alg").asText()))&&(!jwk.has("use")||"sig".equals(jwk.path("use").asText()))){if(found!=null)throw new IllegalArgumentException("Ambiguous signing key");found=jwk;}
+        return found;
     }
     public static DecodedJWT validate(String token,Algorithm algorithm,String issuer,String audience,String nonce,Instant now){
         // Verify the selected algorithm/signature before trusting any claim. Explicit timestamps use one clock.

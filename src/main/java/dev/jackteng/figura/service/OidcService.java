@@ -23,7 +23,9 @@ public class OidcService {
     private static final DefaultRedisScript<Long> LIMIT=new DefaultRedisScript<>("local n=redis.call('INCR',KEYS[1]); if n==1 then redis.call('EXPIRE',KEYS[1],600) end; return n",Long.class);
     private final OidcSettings settings;private final OidcTokens tokens;private final StringRedisTemplate redis;
     private final CustomerSessionService sessions;private final JdbcTemplate db;private final ObjectMapper json;private final FulfillmentMapper staff;
-    private final dev.jackteng.figura.utils.JwtUtil cookies;
+    private final dev.jackteng.figura.utils.JwtUtil cookies;private String flowCookiePath="/api/customer/auth/oidc";
+    @org.springframework.beans.factory.annotation.Autowired(required=false)
+    void contextPath(@org.springframework.beans.factory.annotation.Value("${server.servlet.context-path:}") String context){flowCookiePath=(context==null?"":context.replaceAll("/$",""))+"/api/customer/auth/oidc";}
     private final TransactionTemplate tx;private final SecureRandom random=new SecureRandom();
     public OidcService(OidcSettings settings,OidcTokens tokens,StringRedisTemplate redis,CustomerSessionService sessions,JdbcTemplate db,ObjectMapper json,FulfillmentMapper staff,PlatformTransactionManager tm,dev.jackteng.figura.utils.JwtUtil cookies){this.cookies=cookies;this.settings=settings;this.tokens=tokens;this.redis=redis;this.sessions=sessions;this.db=db;this.json=json;this.staff=staff;tx=new TransactionTemplate(tm);tx.setIsolationLevel(org.springframework.transaction.TransactionDefinition.ISOLATION_READ_COMMITTED);}
     private void gate(){if(!settings.enabled())throw NotificationCenterService.fail(404,"第三方登入尚未啟用");}
@@ -31,7 +33,7 @@ public class OidcService {
     public List<String> providers(boolean mobile){if(!settings.enabled())return List.of();return OidcSettings.PROVIDERS.stream().filter(p->settings.configured(p,mobile)).toList();}
     private String random(){byte[] bytes=new byte[32];random.nextBytes(bytes);return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);}
     /** Web flows are bound to the starting browser (login-CSRF defence); App flows are bound by the App-held PKCE verifier. */
-    public static final String FLOW_COOKIE="figura_oidc_flow";private static final String FLOW_COOKIE_PATH="/api/customer/auth/oidc";
+    public static final String FLOW_COOKIE="figura_oidc_flow";
     public record Flow(String provider,String intent,String customer,String binding,String passwordStamp,String nonce,String verifier,String challenge,String returnTo,String device,boolean remember,boolean mobile,String browserHash){
         @Override public String toString(){return "OidcFlow[credentials hidden]";}
     }
@@ -58,9 +60,11 @@ public class OidcService {
         var flow=new Flow(provider,in.intent(),in.intent().equals("LINK")?customer:null,in.intent().equals("LINK")?binding:null,in.intent().equals("LINK")?sessions.passwordStamp(customer):null,nonce,verifier,challenge,target,in.deviceId()==null?UUID.randomUUID().toString():in.deviceId(),in.rememberMe(),mobile,browser==null?null:PushDeviceCipher.hash(browser));
         try{
             var discovery=tokens.discovery(provider);String url=discovery.path("authorization_endpoint").asText();
-            String params=OidcTokens.form(Map.of("response_type","code","client_id",settings.value(provider,"client-id"),"redirect_uri",settings.redirect(provider,mobile),"scope","openid email profile","state",state,"nonce",nonce,"code_challenge",challenge,"code_challenge_method","S256"));
+            String params=OidcTokens.form(Map.of("response_type","code","client_id",settings.value(provider,"client-id"),"redirect_uri",settings.redirect(provider,mobile),"scope",provider.equals("apple")?"openid":"openid email profile","state",state,"nonce",nonce,"code_challenge",challenge,"code_challenge_method","S256"))+(provider.equals("apple")?"&response_mode=query":"");
+            // Apple requires form_post whenever name/email scopes are requested; until a form_post callback exists Apple uses
+            // openid only with a query callback (no email prefill). Documented in COMMERCE_V3_FREE_SERVICES.md.
             redis.opsForValue().set("shop:oidc:state:"+state,json.writeValueAsString(flow),TTL);
-            if(browser!=null)cookies.setFlowCookie(response,FLOW_COOKIE,browser,(int)TTL.toSeconds(),FLOW_COOKIE_PATH);
+            if(browser!=null)cookies.setFlowCookie(response,FLOW_COOKIE,browser,(int)TTL.toSeconds(),flowCookiePath);
             return Map.of("authorizationUrl",url+(url.contains("?")?"&":"?")+params,"state",state);
         }catch(Exception e){safeFailure("START",e);throw NotificationCenterService.fail(401,"第三方登入失敗，請重新開始");}
     }
@@ -77,7 +81,7 @@ public class OidcService {
             Flow flow=json.readValue(raw,Flow.class);
             if(!provider.equals(flow.provider())||mobile!=flow.mobile())throw new IllegalArgumentException("State route mismatch");
             if(!mobile){
-                cookies.setFlowCookie(response,FLOW_COOKIE,"",0,FLOW_COOKIE_PATH);stage="BROWSER";
+                cookies.setFlowCookie(response,FLOW_COOKIE,"",0,flowCookiePath);stage="BROWSER";
                 if(browser==null||flow.browserHash()==null||!java.security.MessageDigest.isEqual(flow.browserHash().getBytes(java.nio.charset.StandardCharsets.UTF_8),PushDeviceCipher.hash(browser).getBytes(java.nio.charset.StandardCharsets.UTF_8)))throw new IllegalArgumentException("Flow started in another browser");
             }
             stage="PKCE";String actual=mobile?verifier:flow.verifier();if(!flow.challenge().equals(OidcTokens.pkce(actual)))throw new IllegalArgumentException("PKCE mismatch");
