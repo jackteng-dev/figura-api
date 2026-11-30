@@ -119,3 +119,74 @@
 促銷永遠最後鎖，所以不會和既有寫入者反向等待。
 
 測試 `PromotionIntegrationTest.lastRedemptionIsGrantedToExactlyOneConcurrentCheckout`：`totalLimit=1` 時，4 個並發結帳只有 1 個成功，其餘都回 409。
+
+---
+
+## §2 會員等級、點數、購物金（Phase 2，V36）
+
+總開關 `shop.loyalty.enabled`（環境變數 `SHOP_LOYALTY_ENABLED`）預設關閉。關閉時：
+- 餘額、可用點數都回 0；結帳使用點數或購物金會被拒絕。
+- 不會入帳。
+- 員工仍可設定等級與人工調整。
+
+部署理由與促銷相同，也分兩步。每日排程另有開關 `shop.loyalty.job-enabled`，預設關閉。
+
+### 2.1 規則
+- **點數**：
+  - 1 點折 1 元。每筆付款成功時（現貨全額、預購全額／訂金／尾款）依**目前等級**的 `pointRateBp`（每萬元回饋點數，100＝1%）入帳，計算基礎是該筆付款的實付金額。
+  - 入帳點數 365 天後到期（`shop.loyalty.points-valid-days`）；扣點時從最早到期的開始扣。已到期但排程尚未處理的點數不能使用：報價只計未到期部分，扣點前先轉為 `EXPIRE`。
+  - 取消或退款歸還的點數，另給 90 天效期（`restored-points-valid-days`）。
+- **購物金**：不會到期，不能儲值、提領或轉讓，只用於回饋、補償與退款模擬。
+- **等級**：
+  - 依近 365 天的淨消費（成功付款減退款）計算。
+  - 每次付款會先把這筆金額計入、立即評估升級，再用新等級的回饋比例入帳；升級後效期 365 天。
+  - 降級只在效期到期後，由每日排程處理。
+  - 若沒有任何等級門檻為 0，未達門檻的會員就是「未分級」，回饋比例為 0。
+- **結帳折抵**：
+  - 點數、購物金在促銷之後套用，先扣點數再扣購物金。
+  - 每張子單仍至少要付 1 元；訂金制只折尾款。
+  - 依各子單剩餘的可折額度按比例分配。
+  - 報價時，超過餘額或可折額度的部分會自動減到可用量；下單時 `pointsToUse`／`creditToUse` 必須與報價的 `pointsTwd`／`creditTwd` 相同，否則回 409。
+  - 子單的 `discount_twd`＝促銷＋點數＋購物金（非現金折抵的合計），各項組成另記在 `order_discount_line` 與 `order_tender_line`。
+- **生命週期**：
+  - 子單未付款就關閉時，歸還該子單使用的點數與購物金（`RELEASE`）。
+  - 整筆退款時，歸還使用的點數與購物金（`RESTORE`），並收回這張子單入帳的點數（`CLAWBACK`）；餘額不足就只收回到 0。收回結果（要求、實收）一律寫入 `loyalty_clawback`，包括完全收不回的情況；收回不受總開關影響。
+  - 每張子單最多處理一次。
+- **生日**：
+  - 顧客只能設定一次，之後由員工更正。
+  - 生日當月由排程依等級的 `birthdayPoints` 發放，每年一次。
+  - 促銷對象 `BIRTHDAY`＝當月壽星。
+- **推薦**：
+  - 被推薦人須在註冊 30 天內、首次付款前填寫推薦碼，只能填一次，也不能用自己的碼。
+  - 被推薦人首次付款成功時得 `referee-points`（預設 50）；推薦人的 `referrer-points`（預設 100）由每日排程在獨立交易發放（避免付款交易鎖另一位顧客），各只發一次。
+- **促銷對象 `TIER`**：建立時須帶 `tierIds`（存在 rules 中），只有目前等級在清單內的會員適用。
+
+### 2.2 顧客端（`/customer` 與 `/mobile/customer`）
+| 方法 | 路徑 | 說明 |
+|---|---|---|
+| GET | `/customer/loyalty` | 總覽：等級、下一級與差額、效期、點數餘額、30 天內到期點數、購物金、生日、推薦碼、能否填推薦碼 |
+| GET | `/customer/loyalty/entries?account=POINTS\|CREDIT&page=&pageSize=` | 點數或購物金明細，`pageSize` 不超過 50 |
+| PUT | `/customer/birthday` `{birthday:"YYYY-MM-DD"}` | 只能設定一次；之後再設定回 409 |
+| GET | `/customer/referral` | 本人推薦碼，沒有時自動產生 |
+| POST | `/customer/referral` `{code}` | 填寫推薦碼 |
+| GET | `/customer/order-tenders/{STOCK\|PREORDER}/{orderId}` | 本人訂單使用的點數與購物金 |
+| GET | `/customer/checkout/quote?...&pointsToUse=&creditToUse=` | 報價新增 `pointsTwd`、`creditTwd`、`pointsBalance`、`creditBalance`；每個 group 新增 `pointsTwd`、`creditTwd` |
+| POST | `/customer/checkout` | 新增 `pointsToUse`、`creditToUse` |
+
+### 2.3 員工端（權限 295–302）
+| 方法 | 路徑 | 權限碼 |
+|---|---|---|
+| GET | `/admin/members?q=&tierId=&page=&pageSize=` | members.list |
+| GET | `/admin/member-segments` | members.segments（獨立路徑，避免被 `/admin/members/*` 的詳情權限涵蓋） |
+| GET | `/admin/members/{id}` | members.detail（含點數與購物金明細、等級歷程） |
+| POST | `/admin/members/{id}/adjustments` `{requestId,account,delta,reason}` | members.adjust（原因必填；requestId 全域保留在 `loyalty_command`，同編號不同會員／內容／員工回 409；不可扣成負數；單次上限 ±1,000,000） |
+| PUT | `/admin/members/{id}/birthday` `{birthday}` | members.birthday |
+| GET／POST／PUT | `/admin/member-tiers`（POST）、`/admin/member-tiers/{id}`（PUT，需 `expectedVersion`） | tiers.list／create／update |
+
+一般員工（role 2）只有列表、詳情、等級檢視與分群統計。
+
+### 2.4 上鎖順序
+- 結帳：顧客 → … → 促銷 → 會員帳戶。
+- 人工調整：員工／授權 → 顧客 → 帳戶。
+- 推薦：依 ID 排序鎖兩位顧客。
+- 排程：顧客 → 帳戶 → 點數 bucket。

@@ -6,16 +6,16 @@
 
 | Repo | 分支 | 基準 | 狀態 |
 |---|---|---|---|
-| figura-api | `feat/v3-promotions` | main `f74480d` | P1 API 已完成並通過測試；V35 是受保護路徑，需受控切換，不合併 |
-| figura-web | `feat/v3-promotions` | main `9dfd1bf` | P1 介面由 Codex 實作中 |
-| figura-app | `feat/v3-promotions` | main `8029a7d` | P1 介面由 Codex 實作中 |
+| figura-api | `feat/v3-promotions`（PR #21，draft）→ `feat/v3-loyalty`（疊在 P1 上） | main `f74480d` | P1 已 commit；P2 API 已完成並通過測試，審查中。V35／V36 都是受保護路徑，需受控切換，不合併 |
+| figura-web | `feat/v3-promotions`（PR #27，draft）→ `feat/v3-loyalty` | main `9dfd1bf` | P1 已 commit；P2 介面由 Codex 實作中 |
+| figura-app | `feat/v3-promotions`（PR #13，draft）→ `feat/v3-loyalty` | main `8029a7d` | P1 已 commit；P2 介面由 Codex 實作中 |
 
 ## 階段狀態
 
 | 階段 | API | Web | App | 後台 | 備註 |
 |---|---|---|---|---|---|
-| P1 促銷優惠券 | ✅ V35、引擎、結帳／付款／取消／退款整合 | 進行中 | 進行中 | 進行中（Web） | 直接購買與直接預購尚未支援優惠（見待辦） |
-| P2 會員等級／點數／購物金 | 設計中 | — | — | — | |
+| P1 促銷優惠券 | ✅ V35、引擎、結帳／付款／取消／退款整合 | ✅（尚未瀏覽器實測） | ✅（尚未真機測試） | ✅（Web） | 直接購買與直接預購尚未支援優惠（見待辦） |
+| P2 會員等級／點數／購物金 | ✅ V36、ledger、等級、生日、推薦、結帳折抵、排程（`LoyaltyIntegrationTest` 4 項） | 進行中 | 進行中 | 進行中（Web） | 到期提醒通知併入 P6 |
 | P3 供應商／採購／多倉 | 未開始 | | | | |
 | P4 匯入匯出與報表 | 未開始 | | | | |
 | P5 行事曆／評價／推薦 | 未開始 | | | | |

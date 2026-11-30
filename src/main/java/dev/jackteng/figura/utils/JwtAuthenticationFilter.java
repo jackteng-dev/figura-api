@@ -143,7 +143,13 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                     || (path.equals("/api/customer/promotions")&&method.equals("GET"))
                     || (matcher.match("/api/customer/promotions/*/claim",path)&&method.equals("POST"))
                     || (path.equals("/api/customer/coupons")&&method.equals("GET"))
-                    || (matcher.match("/api/customer/order-discounts/*/*",path)&&method.equals("GET"));
+                    || (matcher.match("/api/customer/order-discounts/*/*",path)&&method.equals("GET"))
+                    // Commerce V3 Phase 2：會員等級、點數、購物金、生日、推薦
+                    || (path.equals("/api/customer/loyalty")&&method.equals("GET"))
+                    || (path.equals("/api/customer/loyalty/entries")&&method.equals("GET"))
+                    || (path.equals("/api/customer/birthday")&&method.equals("PUT"))
+                    || (path.equals("/api/customer/referral")&&(method.equals("GET")||method.equals("POST")))
+                    || (matcher.match("/api/customer/order-tenders/*/*",path)&&method.equals("GET"));
     }
     private void errorCode(HttpServletResponse response, int status, String code, String message) throws IOException {
         response.setStatus(status); response.setContentType("application/json"); response.setCharacterEncoding("UTF-8");

@@ -46,6 +46,7 @@ public class PromotionService {
      * 部署時先以關閉狀態上線作為可回退基準，確認後再開啟（見 COMMERCE_V3_SERVER_HANDOFF.md）。
      */
     private final boolean enabled;
+    @org.springframework.beans.factory.annotation.Autowired private LoyaltyService loyalty;
     public PromotionService(JdbcTemplate db, ObjectMapper json, FulfillmentMapper staff,
                             @org.springframework.beans.factory.annotation.Value("${shop.promotions.enabled:false}") boolean enabled) {
         this.db = db; this.json = json; this.staff = staff; this.enabled = enabled;
@@ -148,7 +149,12 @@ public class PromotionService {
         var candidates = new ArrayList<PromotionEngine.Promo>();
         for (var d : defs.values()) {
             String why = audienceAndLimits(customer, d);
-            if (why != null) { rejected.add(new RejectedPromotion(d.id(), d.name(), sources.get(d.id()).code(), sources.get(d.id()).couponId(), why)); continue; }
+            if (why != null) {
+                // 自動活動不符資格不是顧客的要求，不列入 rejected（否則會被當成無效優惠碼而擋下結帳）
+                var src = sources.get(d.id());
+                if (src.code() != null || src.couponId() != null) rejected.add(new RejectedPromotion(d.id(), d.name(), src.code(), src.couponId(), why));
+                continue;
+            }
             candidates.add(promo(d));
         }
         var attrs = attributes(lines.stream().map(CartLine::productId).collect(Collectors.toCollection(TreeSet::new)));
@@ -197,7 +203,12 @@ public class PromotionService {
     private String audienceAndLimits(String customer, Def d) {
         switch (d.audience()) {
             case "NEW_MEMBER" -> { if (hasPaidOrder(customer)) return "此優惠限首次購物的新會員"; }
-            case "BIRTHDAY", "TIER" -> { return "此優惠需會員等級功能，目前尚未開放"; }
+            case "BIRTHDAY" -> { if (!loyalty.enabled() || !loyalty.birthdayMonth(customer)) return "此優惠限當月壽星"; }
+            case "TIER" -> {
+                @SuppressWarnings("unchecked") var tiers = (List<String>) d.rules().getOrDefault("tierIds", List.of());
+                String tier = loyalty.enabled() ? loyalty.tierId(customer) : null;
+                if (tier == null || !tiers.contains(tier)) return "此優惠限指定會員等級";
+            }
             default -> {}
         }
         if (d.totalLimit() != null && d.usedCount() >= d.totalLimit()) return "優惠名額已用完";
@@ -311,6 +322,7 @@ public class PromotionService {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public void onClosed(String kind, String orderId) {
+        loyalty.restoreTenders(kind, orderId, false);
         for (var r : redemptionsOf(kind, orderId, true)) {
             String id = (String) r.get("id"), group = (String) r.get("checkout_group_id");
             long reversed = reverseLines(id, kind, orderId);
@@ -339,6 +351,8 @@ public class PromotionService {
     /** 子單整筆退款：回沖這張子單的折扣（預算歸還），會員券不重新發放。在退款交易內呼叫。 */
     @Transactional(propagation = Propagation.MANDATORY)
     public void onRefunded(String kind, String orderId) {
+        String owner = db.queryForObject("SELECT customer_id FROM " + (kind.equals("STOCK") ? "customer_order" : "preorder_order") + " WHERE id=?", String.class, orderId);
+        loyalty.onRefund(owner, kind, orderId);
         for (var r : redemptionsOf(kind, orderId, true)) {
             long reversed = reverseLines((String) r.get("id"), kind, orderId);
             if (reversed == 0) continue;
@@ -665,8 +679,12 @@ public class PromotionService {
         if (!in.endsAt().isAfter(in.startsAt())) throw fail(400, "結束時間必須晚於開始時間");
         if (in.endsAt().isAfter(in.startsAt().plusYears(2))) throw fail(400, "活動期間最長兩年");
         String audience = or(in.audience(), "ALL");
-        if (audience.equals("BIRTHDAY") || audience.equals("TIER")) throw fail(400, "生日與會員等級對象需會員等級功能啟用後才能使用");
+        if (audience.equals("TIER")) {
+            if (in.tierIds() == null || in.tierIds().isEmpty()) throw fail(400, "會員等級優惠需指定等級");
+            for (String t : in.tierIds()) if (db.queryForObject("SELECT COUNT(*) FROM member_tier WHERE id=?", Integer.class, t) == 0) throw fail(400, "會員等級不存在");
+        } else if (in.tierIds() != null && !in.tierIds().isEmpty()) throw fail(400, "只有會員等級對象可以指定等級");
         var rules = new LinkedHashMap<String, Object>();
+        if (audience.equals("TIER")) rules.put("tierIds", new ArrayList<>(new LinkedHashSet<>(in.tierIds())));
         switch (in.kind()) {
             case "AMOUNT_OFF" -> rules.put("amountTwd", require(in.amountTwd(), "請輸入折抵金額"));
             case "PERCENT_OFF" -> rules.put("percent", require(in.percent(), "請輸入折扣百分比"));

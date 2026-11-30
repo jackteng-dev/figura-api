@@ -40,6 +40,7 @@ public class CheckoutService {
     private final ShippingService shipping;
     private final com.fasterxml.jackson.databind.ObjectMapper json;
     private final PromotionService promotions;
+    @org.springframework.beans.factory.annotation.Autowired private LoyaltyService loyalty;
 
     public CheckoutService(ShoppingService shopping, ShoppingMapper shoppingMapper, CatalogMapper catalog, CatalogMasterService masters,
                            OrderService orders, PreorderOrderService preorders, JdbcTemplate db, ShippingService shipping,
@@ -56,17 +57,28 @@ public class CheckoutService {
     public Quote quote(String customer, String method, String strategy) { return quote(customer, method, strategy, List.of(), List.of()); }
     @Transactional(readOnly = true)
     public Quote quote(String customer, String method, String strategy, List<String> codes, List<String> couponIds) {
-        return priced(customer, shopping.cart(customer), method, strategy, codes, couponIds).quote();
+        return quote(customer, method, strategy, codes, couponIds, 0, 0);
+    }
+    @Transactional(readOnly = true)
+    public Quote quote(String customer, String method, String strategy, List<String> codes, List<String> couponIds, long points, long credit) {
+        return priced(customer, shopping.cart(customer), method, strategy, codes, couponIds, points, credit).quote();
     }
 
     /** 報價與內部定價結果（下單時需要分攤細節）。 */
-    record Priced(Quote quote, PromotionService.Priced promotion) {}
+    record Priced(Quote quote, PromotionService.Priced promotion, Map<String, long[]> tenders) {}
 
     /**
      * 先算不含折扣的分組與運費，再交給促銷計算折扣，最後把折扣套回各組：
      * 全額組應付＝小計＋運費−折扣；訂金組只折尾款（現在付的訂金不變）。
      */
     Priced priced(String customer, ShoppingPayloads.CartView cart, String methodCode, String strategy, List<String> codes, List<String> couponIds) {
+        return priced(customer, cart, methodCode, strategy, codes, couponIds, 0, 0);
+    }
+    /**
+     * 點數與購物金在促銷之後套用（先點數再購物金），各子單仍至少留 1 元、訂金單只折尾款；
+     * 分配依各子單剩餘可折額度比例（最大餘數法）。要求超過餘額或可折額度時只套用可用的部分，下單時必須與要求相同。
+     */
+    Priced priced(String customer, ShoppingPayloads.CartView cart, String methodCode, String strategy, List<String> codes, List<String> couponIds, long points, long credit) {
         var base = quoteOf(cart, methodCode, strategy);
         var lines = new ArrayList<PromotionService.CartLine>();
         for (var g : base.groups())
@@ -77,18 +89,29 @@ public class CheckoutService {
         var cartGroups = base.groups().stream().map(g -> new PromotionService.CartGroup(g.key(), g.kind(), g.shippingTwd(),
                 Math.max(0, g.totalTwd() - ("DEPOSIT".equals(g.paymentMode()) ? g.payNowTwd() : 0) - 1), carries.getOrDefault(g.key(), Set.of(g.key())))).toList();
         var promo = promotions.price(customer, lines, cartGroups, codes, couponIds);
+        var balances = loyalty.balances(customer);
+        var keys = base.groups().stream().map(QuoteGroup::key).toList();
+        long[] room = new long[keys.size()];
+        for (int i = 0; i < keys.size(); i++) room[i] = Math.max(0, cartGroups.get(i).capTwd() - promo.discountByGroup().getOrDefault(keys.get(i), 0L));
+        long[] pts = PromotionEngine.waterFill(Math.min(Math.max(0, points), balances.points()), room, room);
+        for (int i = 0; i < room.length; i++) room[i] -= pts[i];
+        long[] cr = PromotionEngine.waterFill(Math.min(Math.max(0, credit), balances.credit()), room, room);
+        var tenders = new HashMap<String, long[]>();
         var groups = new ArrayList<QuoteGroup>();
-        for (var g : base.groups()) {
-            long d = promo.discountByGroup().getOrDefault(g.key(), 0L), total = g.totalTwd() - d;
+        for (int i = 0; i < keys.size(); i++) {
+            var g = base.groups().get(i);
+            long d = promo.discountByGroup().getOrDefault(g.key(), 0L), total = g.totalTwd() - d - pts[i] - cr[i];
+            if (pts[i] > 0 || cr[i] > 0) tenders.put(g.key(), new long[]{pts[i], cr[i]});
             long now = "DEPOSIT".equals(g.paymentMode()) ? g.payNowTwd() : total;
             groups.add(new QuoteGroup(g.key(), g.kind(), g.title(), g.batchId(), g.arrivalFrom(), g.arrivalTo(), g.arrivalMonth(), g.deadlineAt(), g.lines(),
-                    g.subtotalTwd(), g.shippingTwd(), total, now, total - now, g.ready(), g.paymentMode(), d));
+                    g.subtotalTwd(), g.shippingTwd(), total, now, total - now, g.ready(), g.paymentMode(), d, pts[i], cr[i]));
         }
-        long discount = promo.pricing().discountTwd();
-        var q = new Quote(base.cartVersion(), groups, base.subtotalTwd(), base.shippingTwd(), base.totalTwd() - discount,
+        long discount = promo.pricing().discountTwd(), usedPoints = Arrays.stream(pts).sum(), usedCredit = Arrays.stream(cr).sum();
+        var q = new Quote(base.cartVersion(), groups, base.subtotalTwd(), base.shippingTwd(), base.totalTwd() - discount - usedPoints - usedCredit,
                 groups.stream().mapToLong(QuoteGroup::payNowTwd).sum(), groups.stream().mapToLong(QuoteGroup::payLaterTwd).sum(), base.ready(),
-                base.shippingMethod(), base.deliveryStrategy(), base.shipments(), base.methods(), base.shippingAvailable(), discount, promo.pricing());
-        return new Priced(q, promo);
+                base.shippingMethod(), base.deliveryStrategy(), base.shipments(), base.methods(), base.shippingAvailable(), discount, promo.pricing(),
+                usedPoints, usedCredit, balances.points(), balances.credit());
+        return new Priced(q, promo, tenders);
     }
 
     /** 分組＋運費：先依商品分組，再依配送策略決定出貨單與每張出貨單的運費（記在承運組）。 */
@@ -118,13 +141,13 @@ public class CheckoutService {
             // 運費跟著該訂單：全額／現貨現在付；訂金訂單加在尾款
             long now = "DEPOSIT".equals(g.paymentMode()) ? g.payNowTwd() : total;
             groups.add(new QuoteGroup(g.key(), g.kind(), g.title(), g.batchId(), g.arrivalFrom(), g.arrivalTo(), g.arrivalMonth(), g.deadlineAt(), g.lines(),
-                    g.subtotalTwd(), fee, total, now, total - now, g.ready(), g.paymentMode(), 0));
+                    g.subtotalTwd(), fee, total, now, total - now, g.ready(), g.paymentMode(), 0, 0, 0));
         }
         long subtotal = groups.stream().mapToLong(QuoteGroup::subtotalTwd).sum();
         int shippingTwd = groups.stream().mapToInt(QuoteGroup::shippingTwd).sum();
         long payNow = groups.stream().mapToLong(QuoteGroup::payNowTwd).sum(), payLater = groups.stream().mapToLong(QuoteGroup::payLaterTwd).sum();
         return new Quote(cart.version(), groups, subtotal, shippingTwd, subtotal + shippingTwd, payNow, payLater, cart.checkoutReady() && method.enabled(),
-                method.code(), effective, shipments, methods, method.enabled(), 0, dev.jackteng.figura.dto.PromotionPayloads.Pricing.none());
+                method.code(), effective, shipments, methods, method.enabled(), 0, dev.jackteng.figura.dto.PromotionPayloads.Pricing.none(), 0, 0, 0, 0);
     }
 
     static List<QuoteGroup> groupsOf(ShoppingPayloads.CartView cart) {
@@ -133,7 +156,7 @@ public class CheckoutService {
             var lines = cart.items().stream().map(i -> new QuoteLine(i.productId(), i.skuId(), null, i.title(), i.label(), i.quantity(),
                     i.unitPriceTwd() == null ? 0 : i.unitPriceTwd(), i.lineTotalTwd() == null ? 0 : i.lineTotalTwd(), i.issue())).toList();
             groups.add(new QuoteGroup("STOCK", "STOCK", "現貨", null, null, null, null, null, lines, cart.subtotalTwd(), 0, cart.subtotalTwd(),
-                    cart.subtotalTwd(), 0, cart.ready(), "FULL", 0));
+                    cart.subtotalTwd(), 0, cart.ready(), "FULL", 0, 0, 0));
         }
         for (var p : cart.preorders()) {
             var line = new QuoteLine(p.productId(), p.skuId(), p.batchId(), p.title(), p.label(), p.quantity(), p.unitPriceTwd(), p.lineTotalTwd(), p.issue());
@@ -142,7 +165,7 @@ public class CheckoutService {
             // 付款條件依批次：訂金批次現在只付訂金，尾款到貨通知後再付
             long now = "DEPOSIT".equals(p.paymentMode()) && p.depositTwd() != null ? Math.min(total, (long) p.depositTwd() * p.quantity()) : total;
             groups.add(new QuoteGroup("PREORDER:" + p.batchId(), "PREORDER", p.batchName(), p.batchId(), p.arrivalFrom(), p.arrivalTo(), month, p.deadlineAt(),
-                    List.of(line), total, 0, total, now, total - now, p.issue() == null, p.paymentMode(), 0));
+                    List.of(line), total, 0, total, now, total - now, p.issue() == null, p.paymentMode(), 0, 0, 0));
         }
         return groups;
     }
@@ -154,7 +177,8 @@ public class CheckoutService {
         boolean legacy = in.shippingMethod() == null && in.deliveryStrategy() == null && in.pickupStoreId() == null;
         String fingerprint = sha256(String.join("|", "CHECKOUT", in.cartVersion().toString(), in.addressId(), in.addressVersion().toString(), in.expectedTotalTwd().toString())
                 + (legacy ? "" : "|" + in.method() + "|" + in.strategy() + "|" + Objects.toString(in.pickupStoreId(), ""))
-                + (in.codes().isEmpty() && in.coupons().isEmpty() ? "" : "|codes=" + String.join(",", in.codes()) + "|coupons=" + String.join(",", in.coupons())));
+                + (in.codes().isEmpty() && in.coupons().isEmpty() ? "" : "|codes=" + String.join(",", in.codes()) + "|coupons=" + String.join(",", in.coupons()))
+                + (in.points() == 0 && in.credit() == 0 ? "" : "|points=" + in.points() + "|credit=" + in.credit()));
         var prior = db.queryForList("SELECT id, fingerprint FROM checkout_group WHERE customer_id=? AND request_id=?", customer, in.requestId());
         if (!prior.isEmpty()) {
             if (!fingerprint.equals(prior.get(0).get("fingerprint"))) throw fail(HttpStatus.CONFLICT, "操作編號已用於不同內容，請核對訂單");
@@ -179,15 +203,17 @@ public class CheckoutService {
         var locked = shopping.cart(customer);
         if (!locked.checkoutReady()) throw fail(HttpStatus.CONFLICT, "庫存或配額已變更，請重新核對");
         // 運費規則在交易內重讀：與畫面金額（含運費）不同就停
-        var priced = priced(customer, locked, in.method(), in.strategy(), in.codes(), in.coupons());
+        var priced = priced(customer, locked, in.method(), in.strategy(), in.codes(), in.coupons(), in.points(), in.credit());
         var quote = priced.quote();
         if (!quote.shippingAvailable()) throw fail(HttpStatus.CONFLICT, "此配送方式暫停使用，請改選其他方式");
         // 顧客要求的優惠碼／優惠券無效就停（不默默放棄折扣）
         if (PromotionService.hasInvalidRequest(quote.promotions())) throw fail(HttpStatus.CONFLICT, "優惠碼或優惠券無法使用，請重新核對");
+        if (quote.pointsTwd() != in.points() || quote.creditTwd() != in.credit()) throw fail(HttpStatus.CONFLICT, "點數或購物金可用額度已變更，請重新核對");
         if (quote.totalTwd() != in.expectedTotalTwd()) throw fail(HttpStatus.CONFLICT, "金額、運費或優惠已變更，請重新核對後再下單");
         var feeOf = new HashMap<String, Integer>();
         var discountOf = new HashMap<String, Long>();
-        quote.groups().forEach(g -> { feeOf.put(g.key(), g.shippingTwd()); discountOf.put(g.key(), g.discountTwd()); });
+        // 子單的 discount_twd＝促銷＋點數＋購物金（非現金折抵合計）；組成另記在 order_discount_line／order_tender_line
+        quote.groups().forEach(g -> { feeOf.put(g.key(), g.shippingTwd()); discountOf.put(g.key(), g.discountTwd() + g.pointsTwd() + g.creditTwd()); });
 
         String groupId = UUID.randomUUID().toString();
         db.update("INSERT INTO checkout_group(id,customer_id,request_id,fingerprint,cart_version,address_id,address_version,expected_total_twd,shipping_method,delivery_strategy,shipping_twd) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
@@ -236,6 +262,7 @@ public class CheckoutService {
         var refs = new HashMap<String, PromotionService.OrderRef>();
         orderOf.forEach((k, v) -> refs.put(k, new PromotionService.OrderRef(v[0], v[1])));
         promotions.reserve(customer, groupId, priced.promotion(), refs);
+        loyalty.redeem(customer, groupId, priced.tenders(), refs);
         db.update("DELETE FROM customer_cart_preorder WHERE customer_id=?", customer);
         shoppingMapper.bumpCart(customer);
         return current(customer, groupId, false);

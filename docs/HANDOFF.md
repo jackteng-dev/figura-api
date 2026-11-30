@@ -1,5 +1,21 @@
 # Figura（原 ELPSY Shop） 後端交接
 
+
+## 2026-11-30：Commerce V3 開工（P1 促銷優惠券、P2 會員等級點數購物金）
+
+- **計畫、進度、契約**：都在 `docs/commerce-v3/`。PLAN 是總計畫，PROGRESS 是證據與待辦，API_CONTRACT §1–§2，DATABASE，SERVER_HANDOFF。
+- **分支**：
+  - `feat/v3-promotions`：P1，draft PR #21，未 merge。
+  - `feat/v3-loyalty`：P2，疊在 P1 上。
+- **受保護路徑**：V35、V36 都在 `src/main/resources`，需要受控切換。兩者都會寫入權限資料（286–302）。
+- **兩個總開關**：`SHOP_PROMOTIONS_ENABLED`、`SHOP_LOYALTY_ENABLED`，預設都關閉。部署分兩步：先以關閉狀態上線，作為回退基準，確認後再開啟。
+- **測試**：
+  - P1：`PromotionEngineTest` 7 項、`PromotionIntegrationTest` 6 項、`PromotionDisabledIntegrationTest` 1 項。
+  - P2：`LoyaltyIntegrationTest` 4 項。
+  - P1 全套 391 項：本次造成的權限上限回歸已修正，剩 2 項既有測試環境問題（StaffAccess 角色分頁）。
+- **本機測試環境**：必須用 JDK 21（`work/test-env.sh` 已設定 JAVA_HOME）。系統預設的 JDK 25 會讓 Lombok 失效，造成大量「找不到 getter」的假錯誤。
+- **下一步**：P2 的 Codex 審查與 Web／App 介面，接著依 PLAN 進行 P9、P3、P4 等。
+
 ## 2026-11-27：公開沙盒初始化入口（spec 2.4，分支 `feat/sandbox-seeder`，PR #20；#19 已由作者合併，本 PR 未合併）
 
 - **完成**：

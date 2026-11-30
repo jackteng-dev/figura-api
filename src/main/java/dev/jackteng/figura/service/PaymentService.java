@@ -11,6 +11,7 @@ import java.time.Instant;
 import java.util.*;
 @Service
 public class PaymentService {
+ @org.springframework.beans.factory.annotation.Autowired private LoyaltyService loyalty;
  @org.springframework.beans.factory.annotation.Autowired private PromotionService promotions;
  private final PaymentMapper payments;private final OrderMapper orders;private final ShoppingMapper shopping;private final CatalogMapper catalog;private final OrderService orderService;private final MockPaymentGateway gateway;
  private final NotificationCapture notifications;private final EcpayGateway ecpay;
@@ -101,6 +102,7 @@ public class PaymentService {
     var lines=orders.lines(o.getId());for(String product:lines.stream().map(CustomerOrderLine::getProductId).distinct().sorted().toList()){catalog.lock(product);catalog.lockSkus(product);}
     for(var l:lines){if(payments.consume(l.getSkuId(),l.getQuantity())!=1)throw new IllegalStateException("付款保留庫存不一致");orders.event(o.getId(),l.getSkuId(),"CONSUME",l.getQuantity());}
     promotions.onPaid("STOCK",o.getId());
+    loyalty.onPayment(o.getCustomerId(),"STOCK",o.getId(),"FULL",o.getSubtotalTwd()+o.getShippingTwd()-o.getDiscountTwd());
     if(payments.paid(o.getId())!=1)throw new IllegalStateException("付款訂單狀態競爭");payments.state(p.getId(),"SUCCEEDED");disposition="APPLIED";
    }
   }
