@@ -27,7 +27,7 @@ public class OrderCenterService {
     /** 兩種訂單的共同欄位；stage 依原始狀態推導（付款待核對優先於履約進度）。 */
     /** 兩種訂單的共同欄位。現貨明細以「本人訂單」範圍內的彙總 join 取得（不對每筆訂單跑多個子查詢）。 */
     private static final String UNION = """
-        SELECT 'STOCK' kind, o.id, o.status, o.created_at, o.subtotal_twd + o.shipping_twd total_twd, o.expires_at,
+        SELECT 'STOCK' kind, o.id, o.status, o.created_at, o.subtotal_twd + o.shipping_twd - o.discount_twd total_twd, o.expires_at,
                NULL arrival_from, NULL arrival_to, NULL arrival_status, o.fulfillment_status,
                COALESCE(a.line_count,0) line_count, COALESCE(a.quantity,0) quantity, fl.title, fl.product_id,
                EXISTS(SELECT 1 FROM mock_payment p WHERE p.order_id=o.id AND p.status='REVIEW_REQUIRED'
@@ -41,7 +41,7 @@ public class OrderCenterService {
           LEFT JOIN customer_order_line fl ON fl.order_id=o.id AND CONCAT(fl.product_id,'|',fl.sku_id)=a.first_key
          WHERE o.customer_id=:customer
         UNION ALL
-        SELECT 'PREORDER', p.id, p.status, p.created_at, p.subtotal_twd + p.shipping_twd, p.expires_at,
+        SELECT 'PREORDER', p.id, p.status, p.created_at, p.subtotal_twd + p.shipping_twd - p.discount_twd, p.expires_at,
                p.arrival_from, p.arrival_to, p.arrival_status, p.fulfillment_status,
                1, p.quantity, p.product_title, b.product_id,
                EXISTS(SELECT 1 FROM preorder_mock_payment m LEFT JOIN preorder_refund_event f ON f.payment_id=m.id

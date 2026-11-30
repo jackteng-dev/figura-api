@@ -11,6 +11,7 @@ import java.time.Instant;
 import java.util.*;
 @Service
 public class PaymentService {
+ @org.springframework.beans.factory.annotation.Autowired private PromotionService promotions;
  private final PaymentMapper payments;private final OrderMapper orders;private final ShoppingMapper shopping;private final CatalogMapper catalog;private final OrderService orderService;private final MockPaymentGateway gateway;
  private final NotificationCapture notifications;private final EcpayGateway ecpay;
  public PaymentService(PaymentMapper payments,OrderMapper orders,ShoppingMapper shopping,CatalogMapper catalog,OrderService orderService,MockPaymentGateway gateway,NotificationCapture notifications,EcpayGateway ecpay){this.ecpay=ecpay;this.notifications=notifications;this.payments=payments;this.orders=orders;this.shopping=shopping;this.catalog=catalog;this.orderService=orderService;this.gateway=gateway;}
@@ -25,11 +26,11 @@ public class PaymentService {
   var prior=payments.request(customer,input.requestId());if(prior!=null){if(!prior.getOrderId().equals(id)||!"MOCK".equals(prior.getProvider())||prior.getExpectedOrderVersion()!=input.expectedOrderVersion())throw conflict("付款操作編號已用於不同內容");return new Started(view(prior),true);}
   if(o.getVersion()!=input.expectedOrderVersion())throw conflict("訂單已變更，請重新核對");
   if(!canStart(o,payments.list(id)))throw conflict("目前不可建立新付款，請核對既有付款或訂單狀態");
-  var p=new MockPayment();p.setId(UUID.randomUUID().toString());p.setOrderId(id);p.setCustomerId(customer);p.setRequestId(input.requestId());p.setExpectedOrderVersion(input.expectedOrderVersion());p.setTransactionId("mock_"+p.getId());p.setAmountTwd(o.getSubtotalTwd()+o.getShippingTwd());payments.insert(p);return new Started(view(payments.find(p.getId())),false);
+  var p=new MockPayment();p.setId(UUID.randomUUID().toString());p.setOrderId(id);p.setCustomerId(customer);p.setRequestId(input.requestId());p.setExpectedOrderVersion(input.expectedOrderVersion());p.setTransactionId("mock_"+p.getId());p.setAmountTwd(o.getSubtotalTwd()+o.getShippingTwd()-o.getDiscountTwd());payments.insert(p);return new Started(view(payments.find(p.getId())),false);
  }
  /** 未完成的綠界付款可被同一顧客的新付款取代；之後才到的成功通知會依既有規則轉為待人工核對，不會重複扣庫。 */
  private boolean supersedable(MockPayment p){return "ECPAY".equals(p.getProvider())&&"INITIATED".equals(p.getStatus());}
- private boolean canStartEcpay(CustomerOrder o,List<MockPayment> all){return canStart(o,all.stream().filter(p->!supersedable(p)).toList())&&all.size()<20&&o.getSubtotalTwd()+o.getShippingTwd()>0;}
+ private boolean canStartEcpay(CustomerOrder o,List<MockPayment> all){return canStart(o,all.stream().filter(p->!supersedable(p)).toList())&&all.size()<20&&o.getSubtotalTwd()+o.getShippingTwd()-o.getDiscountTwd()>0;}
  private EcpayStarted ecpayStarted(MockPayment p,boolean replayed){
   var checkout="INITIATED".equals(p.getStatus())?new EcpayCheckout(ecpay.checkoutUrl(),ecpay.checkoutFields(p.getTransactionId(),p.getAmountTwd(),p.getOrderId())):null;
   return new EcpayStarted(view(p),replayed,checkout);
@@ -44,7 +45,7 @@ public class PaymentService {
    payments.state(old.getId(),"FAILED");
    var event=new MockPaymentEvent();event.setEventId(UUID.randomUUID().toString());event.setPaymentId(old.getId());event.setFingerprint(sha256("ECPAY_SUPERSEDED|"+old.getId()+"|"+input.requestId()));event.setOutcome("FAILURE");event.setDisposition("PAYMENT_FAILED");payments.append(event);
   }
-  var p=new MockPayment();p.setId(UUID.randomUUID().toString());p.setOrderId(id);p.setCustomerId(customer);p.setRequestId(input.requestId());p.setExpectedOrderVersion(input.expectedOrderVersion());p.setTransactionId(ecpay.newTradeNo());p.setProvider("ECPAY");p.setAmountTwd(o.getSubtotalTwd()+o.getShippingTwd());
+  var p=new MockPayment();p.setId(UUID.randomUUID().toString());p.setOrderId(id);p.setCustomerId(customer);p.setRequestId(input.requestId());p.setExpectedOrderVersion(input.expectedOrderVersion());p.setTransactionId(ecpay.newTradeNo());p.setProvider("ECPAY");p.setAmountTwd(o.getSubtotalTwd()+o.getShippingTwd()-o.getDiscountTwd());
   try{payments.insert(p);}catch(DuplicateKeyException e){throw conflict("付款編號衝突，請重試同一操作");}
   return ecpayStarted(payments.find(p.getId()),false);
  }
@@ -99,6 +100,7 @@ public class PaymentService {
    else {
     var lines=orders.lines(o.getId());for(String product:lines.stream().map(CustomerOrderLine::getProductId).distinct().sorted().toList()){catalog.lock(product);catalog.lockSkus(product);}
     for(var l:lines){if(payments.consume(l.getSkuId(),l.getQuantity())!=1)throw new IllegalStateException("付款保留庫存不一致");orders.event(o.getId(),l.getSkuId(),"CONSUME",l.getQuantity());}
+    promotions.onPaid("STOCK",o.getId());
     if(payments.paid(o.getId())!=1)throw new IllegalStateException("付款訂單狀態競爭");payments.state(p.getId(),"SUCCEEDED");disposition="APPLIED";
    }
   }

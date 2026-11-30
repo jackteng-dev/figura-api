@@ -15,9 +15,16 @@ public class CheckoutController {
     public CheckoutController(CheckoutService service) { this.service = service; }
     /** 報價含運費：shippingMethod＝HOME／CVS、deliveryStrategy＝SPLIT／COMBINED（省略為宅配、分開寄）。 */
     @GetMapping("/quote") public Result<Quote> quote(@AuthenticationPrincipal CustomerPrincipal user,
-            @RequestParam(defaultValue = "HOME") String shippingMethod, @RequestParam(defaultValue = "SPLIT") String deliveryStrategy) {
+            @RequestParam(defaultValue = "HOME") String shippingMethod, @RequestParam(defaultValue = "SPLIT") String deliveryStrategy,
+            @RequestParam(required = false) java.util.List<String> couponCodes, @RequestParam(required = false) java.util.List<String> couponIds) {
         if (!shippingMethod.matches("HOME|CVS") || !deliveryStrategy.matches("SPLIT|COMBINED")) throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST, "配送選項不正確");
-        return Result.success(service.quote(user.id(), shippingMethod, deliveryStrategy));
+        // Commerce V3：優惠碼與會員優惠券（各最多 3 個）
+        var codes = couponCodes == null ? java.util.List.<String>of() : couponCodes.stream().map(c -> c.trim().toUpperCase(java.util.Locale.ROOT)).distinct().sorted().toList();
+        var coupons = couponIds == null ? java.util.List.<String>of() : couponIds.stream().distinct().sorted().toList();
+        if (codes.size() > 3 || coupons.size() > 3 || codes.stream().anyMatch(c -> !c.matches("[A-Z0-9][A-Z0-9_-]{2,31}"))
+                || coupons.stream().anyMatch(c -> !c.matches("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")))
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST, "優惠碼或優惠券格式不正確");
+        return Result.success(service.quote(user.id(), shippingMethod, deliveryStrategy, codes, coupons));
     }
     /** 超商取貨的測試門市（test adapter，不是真實門市資料）。 */
     @GetMapping("/pickup-stores") public Result<java.util.List<dev.jackteng.figura.dto.ShippingPayloads.PickupStore>> stores() { return Result.success(dev.jackteng.figura.service.ShippingService.TEST_STORES); }

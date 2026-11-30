@@ -19,7 +19,7 @@ public class NotificationCapture {
  @Transactional(propagation=Propagation.MANDATORY)
  public void enqueue(CustomerOrder order,String kind,String source){
   if(!Set.of("ORDER_PLACED","ORDER_CANCELLED","ORDER_EXPIRED","PAYMENT_SUCCEEDED","PAYMENT_FAILED","PAYMENT_REVIEW_REQUIRED","ORDER_SHIPPED","ORDER_DELIVERED","ORDER_REFUNDED","REVIEW_REFUNDED","RETURN_REQUESTED","RETURN_RECEIVED","RETURN_REJECTED").contains(kind))throw new IllegalArgumentException("Unknown notification event");
-  String payload;try{payload=json.writeValueAsString(Map.of("orderId",order.getId(),"eventKind",kind,"orderVersion",order.getVersion(),"orderStatus",order.getStatus(),"fulfillmentStatus",order.getFulfillmentStatus(),"totalTwd",order.getSubtotalTwd()+order.getShippingTwd()));}catch(Exception e){throw new IllegalStateException(e);}
+  String payload;try{payload=json.writeValueAsString(Map.of("orderId",order.getId(),"eventKind",kind,"orderVersion",order.getVersion(),"orderStatus",order.getStatus(),"fulfillmentStatus",order.getFulfillmentStatus(),"totalTwd",order.getSubtotalTwd()+order.getShippingTwd()-order.getDiscountTwd()));}catch(Exception e){throw new IllegalStateException(e);}
   db.update("INSERT INTO notification_outbox(id,event_kind,source_id,order_id,recipient_ref,payload) VALUES(?,?,?,?,?,?)",UUID.randomUUID().toString(),kind,source,order.getId(),order.getCustomerId(),payload);
  }
 }

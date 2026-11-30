@@ -20,7 +20,7 @@ public final class CheckoutPayloads {
      */
     public record QuoteGroup(String key, String kind, String title, String batchId, LocalDate arrivalFrom, LocalDate arrivalTo, String arrivalMonth,
                              OffsetDateTime deadlineAt, List<QuoteLine> lines, long subtotalTwd, int shippingTwd, long totalTwd,
-                             long payNowTwd, long payLaterTwd, boolean ready, String paymentMode) {}
+                             long payNowTwd, long payLaterTwd, boolean ready, String paymentMode, long discountTwd) {}
     /** 結帳預覽：不保留庫存或配額。cartVersion 與 totalTwd 送出時要原樣帶回核對。 */
     /**
      * 一張出貨單（Phase 5）：SPLIT 每組一張；COMBINED 全部合成一張（現貨等預購到貨一起寄）。
@@ -28,7 +28,8 @@ public final class CheckoutPayloads {
      */
     public record QuoteShipment(String key, List<String> groupKeys, String carrierKey, long goodsTwd, int feeTwd) {}
     public record Quote(int cartVersion, List<QuoteGroup> groups, long subtotalTwd, int shippingTwd, long totalTwd, long payNowTwd, long payLaterTwd, boolean ready,
-                        String shippingMethod, String deliveryStrategy, List<QuoteShipment> shipments, List<ShippingPayloads.Method> methods, boolean shippingAvailable) {}
+                        String shippingMethod, String deliveryStrategy, List<QuoteShipment> shipments, List<ShippingPayloads.Method> methods, boolean shippingAvailable,
+                        long discountTwd, PromotionPayloads.Pricing promotions) {}
 
     public record Place(@NotBlank @Pattern(regexp = UUID) String requestId,
                         @NotNull @Min(1) Integer cartVersion,
@@ -38,10 +39,15 @@ public final class CheckoutPayloads {
                         // Phase 5：省略＝宅配、分開寄。超商取貨需選測試門市；金額（含運費）以 expectedTotalTwd 核對
                         @Pattern(regexp = "HOME|CVS") String shippingMethod,
                         @Pattern(regexp = "SPLIT|COMBINED") String deliveryStrategy,
-                        @Size(max = 32) String pickupStoreId) {
+                        @Size(max = 32) String pickupStoreId,
+                        // Commerce V3：優惠碼與會員優惠券（皆可省略）。totalTwd 已含折扣，送出時一起核對
+                        @Size(max = 3) List<@Pattern(regexp = "[A-Za-z0-9][A-Za-z0-9_-]{2,31}") String> couponCodes,
+                        @Size(max = 3) List<@Pattern(regexp = UUID) String> couponIds) {
         @JsonAnySetter public void unknown(String name, Object value) { throw new IllegalArgumentException("不支援的欄位"); }
         public String method() { return shippingMethod == null ? "HOME" : shippingMethod; }
         public String strategy() { return deliveryStrategy == null ? "SPLIT" : deliveryStrategy; }
+        public List<String> codes() { return couponCodes == null ? List.of() : couponCodes.stream().map(c -> c.trim().toUpperCase(java.util.Locale.ROOT)).distinct().sorted().toList(); }
+        public List<String> coupons() { return couponIds == null ? List.of() : couponIds.stream().distinct().sorted().toList(); }
     }
     /** 建立結果中的一張子訂單（詳情與付款走各自既有 API）。 */
     public record PlacedOrder(String kind, String id, String status, long totalTwd, OffsetDateTime expiresAt, String title) {}

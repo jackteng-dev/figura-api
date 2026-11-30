@@ -61,10 +61,10 @@ public class OpsService {
         // 排行：已付款（含後來退款者不計）現貨明細＋預購件數
         var top = db.query("""
                 SELECT product_id,MAX(title) title,SUM(q) qty,SUM(a) amt FROM (
-                  SELECT l.product_id,l.title,l.quantity q,l.quantity*l.unit_price_twd a FROM customer_order_line l JOIN customer_order o ON o.id=l.order_id
+                  SELECT l.product_id,l.title,l.quantity q,l.quantity*l.unit_price_twd-COALESCE((SELECT SUM(d.amount_twd) FROM order_discount_line d WHERE d.order_kind='STOCK' AND d.order_id=o.id AND d.line_type='GOODS' AND d.sku_id=l.sku_id),0) a FROM customer_order_line l JOIN customer_order o ON o.id=l.order_id
                    WHERE o.status='PAID' AND o.paid_at>=? AND o.paid_at<?
                   UNION ALL
-                  SELECT b.product_id,p.product_title,p.quantity,p.subtotal_twd FROM preorder_order p JOIN preorder_batch b ON b.id=p.batch_id
+                  SELECT b.product_id,p.product_title,p.quantity,p.subtotal_twd-COALESCE((SELECT SUM(d.amount_twd) FROM order_discount_line d WHERE d.order_kind='PREORDER' AND d.order_id=p.id AND d.line_type='GOODS'),0) FROM preorder_order p JOIN preorder_batch b ON b.id=p.batch_id
                    WHERE p.status='PAID' AND p.paid_at>=? AND p.paid_at<?
                 ) x GROUP BY product_id ORDER BY qty DESC,amt DESC LIMIT 10""",
                 (rs, i) -> new Ranked(rs.getString("product_id"), rs.getString("title"), rs.getLong("qty"), rs.getLong("amt")), start, end, start, end);

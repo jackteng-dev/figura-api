@@ -5,7 +5,7 @@ import java.util.List;
 @Mapper
 public interface FulfillmentMapper {
  @Select("SELECT * FROM customer_order WHERE id=#{id}") CustomerOrder find(String id);
- @Select("SELECT id,status,version,subtotal_twd,shipping_twd,fulfillment_status,created_at,paid_at FROM customer_order WHERE (#{status} IS NULL OR status=#{status}) AND (#{fulfillment} IS NULL OR fulfillment_status=#{fulfillment}) ORDER BY created_at DESC,id DESC LIMIT #{limit} OFFSET #{offset}") List<CustomerOrder> list(@Param("status") String status,@Param("fulfillment") String fulfillment,@Param("limit") int limit,@Param("offset") int offset);
+ @Select("SELECT id,status,version,subtotal_twd,shipping_twd,discount_twd,fulfillment_status,created_at,paid_at FROM customer_order WHERE (#{status} IS NULL OR status=#{status}) AND (#{fulfillment} IS NULL OR fulfillment_status=#{fulfillment}) ORDER BY created_at DESC,id DESC LIMIT #{limit} OFFSET #{offset}") List<CustomerOrder> list(@Param("status") String status,@Param("fulfillment") String fulfillment,@Param("limit") int limit,@Param("offset") int offset);
  @Select("SELECT COUNT(*) FROM customer_order WHERE (#{status} IS NULL OR status=#{status}) AND (#{fulfillment} IS NULL OR fulfillment_status=#{fulfillment})") long count(@Param("status") String status,@Param("fulfillment") String fulfillment);
  @Select("SELECT username FROM user WHERE id=#{id} AND is_stop='F' FOR UPDATE") String lockActor(int id);
  @Select("SELECT p.id FROM user_role ur JOIN role r ON r.id=ur.role_id AND r.enabled=TRUE JOIN role_permission rp ON rp.role_id=ur.role_id JOIN permissions_backend p ON p.id=rp.permission_id WHERE ur.user_id=#{actor} AND p.code=#{code} FOR SHARE") List<Integer> lockPermission(@Param("actor") int actor,@Param("code") String code);

@@ -34,7 +34,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain) throws ServletException, IOException {
         String path = request.getServletPath();
-        if ("GET".equals(request.getMethod()) && (path.equals("/api/catalog/preorders") || matcher.match("/api/catalog/preorders/*",path) || path.equals("/api/catalog/products") || path.equals("/api/catalog/facets") || matcher.match("/api/catalog/products/*",path) || matcher.match("/api/catalog/products/*/image/*",path) || matcher.match("/api/catalog/products/*/image",path) || path.startsWith("/api/seo/") || path.equals("/api/site-pages") || matcher.match("/api/site-pages/*",path))) {
+        if ("GET".equals(request.getMethod()) && (path.equals("/api/catalog/preorders") || matcher.match("/api/catalog/preorders/*",path) || path.equals("/api/catalog/products") || path.equals("/api/catalog/facets") || path.equals("/api/catalog/promotions") || matcher.match("/api/catalog/products/*",path) || matcher.match("/api/catalog/products/*/image/*",path) || matcher.match("/api/catalog/products/*/image",path) || path.startsWith("/api/seo/") || path.equals("/api/site-pages") || matcher.match("/api/site-pages/*",path))) {
             chain.doFilter(request,response); return;
         }
         if ("POST".equals(request.getMethod()) && (path.equals("/api/payments/mock/callback") || path.equals("/api/preorder-payments/mock/callback") || path.equals("/api/payments/ecpay/callback"))) { chain.doFilter(request,response); return; }
@@ -138,7 +138,12 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                     || (matcher.match("/api/customer/shipments/*/tracking",path)&&method.equals("GET"))
                     || (path.equals("/api/customer/support-tickets")&&(method.equals("GET")||method.equals("POST")))
                     || (matcher.match("/api/customer/support-tickets/*",path)&&method.equals("GET"))
-                    || (matcher.match("/api/customer/support-tickets/*/messages",path)&&method.equals("POST"));
+                    || (matcher.match("/api/customer/support-tickets/*/messages",path)&&method.equals("POST"))
+                    // Commerce V3 Phase 1：促銷活動、領券、我的優惠券、訂單折扣明細
+                    || (path.equals("/api/customer/promotions")&&method.equals("GET"))
+                    || (matcher.match("/api/customer/promotions/*/claim",path)&&method.equals("POST"))
+                    || (path.equals("/api/customer/coupons")&&method.equals("GET"))
+                    || (matcher.match("/api/customer/order-discounts/*/*",path)&&method.equals("GET"));
     }
     private void errorCode(HttpServletResponse response, int status, String code, String message) throws IOException {
         response.setStatus(status); response.setContentType("application/json"); response.setCharacterEncoding("UTF-8");
