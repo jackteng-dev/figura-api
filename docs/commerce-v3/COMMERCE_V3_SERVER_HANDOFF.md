@@ -37,3 +37,14 @@
   - 只回退到 V3 第 1 步的版本，因為它會正確處理折扣。
   - 若一定要回到 main，必須先把活動全部 ENDED，並讓含折扣的待付款訂單逾期。
   - 已付款的含折扣訂單在 main 上無法退款（金額比對會不符），所以不建議回到 main。
+
+## Phase 5：行事曆、評價、推薦（V40，未部署）
+
+- `SHOP_REVIEWS_ENABLED`（`shop.reviews.enabled`）：程式預設 false；false 時顧客評價寫入 404、公開列表空、摘要為零、圖片 404。審核／回覆／檢舉寫入同樣關閉。行事曆、規則推薦與瀏覽偏好不受此開關影響。
+- `SHOP_RECOMMENDATIONS_JOB_ENABLED`（`shop.recommendations.job-enabled`）：預設 false。true 後每日台北 03:15 計算 180 天 PAID 共購；可用 `shop.recommendations.cron` 覆寫時間。每商品一個短交易，退款後下次重算移除不再達門檻的 affinity；未計算時不回 BOUGHT_TOGETHER。
+- 評價圖片使用既有 `shop.images.enabled`、私有 S3／SeaweedFS bucket、cleanup worker 與設定；不新增公開 bucket 或分享 token。只開 reviews 不會自動開啟圖片基礎設施，未設定儲存時上傳 503。沿用原私有憑證，勿打印或提交。
+- `V40__calendar_reviews_recommendations.sql` 新增九張表與權限 407–413（V39 最大 406），role 1 全部、role 2 四項唯讀；**有 schema 變更，需受控切換後才 merge**：暫停 CD → 備份 → 隔離副本試套／整合測試／舊版回退演練 → 正常 PR、verify CI → 受控 merge／發布／套正式 → 恢復 CD。V1–V39 不改 checksum；不得讓一般 CD 自動套 V40。
+- 先維持兩個新 flag=false，驗證 schema／權限／唯讀行事曆後再按需求啟用。關閉 job 不撤回正在執行的短交易；不刪 command／audit／檢舉歷史。V40 不改舊表、不改交易金額與庫存。
+- 私人 ICS 必須保留 `private, no-store`，反向代理不可覆寫或快取；沒有長效訂閱 URL。只有月份的發售事件為無日期 VEVENT＋月份 extension，部分客戶端可能略過，不能假造日期來補齊。
+- 正式資料不建立 is_demo 評價；P14 日後示範評價才設 is_demo=true 並顯示虛構標記，AI 概念商品拒絕評價。同角色推薦本階段不做；P11 再檢視個人化預設開啟的同意政策。
+- 本輪僅離線 compile／指定單元測試；ReviewCommerceIntegrationTest 12 項＋ReviewDisabledIntegrationTest 1 項已編譯、未跑。執行前明確設定隔離 DB／Redis；圖片另需 SHOP_IMAGES_INTEGRATION=true 與名稱含 test／integration 的隔離 bucket。未啟動 Docker、未連任何 DB、未套 V40、未 commit／push／PR。

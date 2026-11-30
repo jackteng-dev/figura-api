@@ -60,7 +60,8 @@ public final class CatalogPayloads {
      * AI_CONCEPT 商品的 specs.materials 一律為空，設定材質只在 conceptMaterials。
      */
     public record PublicView(String id,String title,String brand,String category,String description,List<PublicSku> skus,ImagePayloads.Image image,String work,
-                             Specs specs,String contentOrigin,String availability,Integer minPriceTwd,PreorderSummary preorder,java.time.OffsetDateTime updatedAt) {}
+                              Specs specs,String contentOrigin,String availability,Integer minPriceTwd,PreorderSummary preorder,java.time.OffsetDateTime updatedAt,
+                              dev.jackteng.figura.service.ReviewService.RatingSummary ratingSummary) {}
     public record Page<T>(List<T> items,int page,int pageSize,long total) {}
     /** 商品搜尋條件（全部可省略）。多值欄位以 OR 比對，不同欄位以 AND。 */
     public record Search(String q,List<String> brandIds,List<String> workIds,List<String> categoryIds,List<String> manufacturers,

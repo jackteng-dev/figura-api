@@ -20,7 +20,8 @@ public class CatalogService {
     private final InventoryMapper inventory;
     private final dev.jackteng.figura.mapper.ImageMapper images;
     private final org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate sql;
-    public CatalogService(CatalogMapper mapper,InventoryMapper inventory,dev.jackteng.figura.mapper.ImageMapper images,dev.jackteng.figura.mapper.FulfillmentMapper authorization,CatalogMasterService masters,org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate sql){this.masters=masters;this.mapper=mapper;this.inventory=inventory;this.images=images;this.authorization=authorization;this.sql=sql;}
+    private final ReviewService reviews;
+    public CatalogService(CatalogMapper mapper,InventoryMapper inventory,dev.jackteng.figura.mapper.ImageMapper images,dev.jackteng.figura.mapper.FulfillmentMapper authorization,CatalogMasterService masters,org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate sql,ReviewService reviews){this.masters=masters;this.mapper=mapper;this.inventory=inventory;this.images=images;this.authorization=authorization;this.sql=sql;this.reviews=reviews;}
     private ResponseStatusException bad(String reason){return new ResponseStatusException(HttpStatus.BAD_REQUEST,reason);}
     private ResponseStatusException conflict(String reason){return new ResponseStatusException(HttpStatus.CONFLICT,reason);}
     private CatalogProduct require(CatalogProduct product){if(product==null)throw new ResponseStatusException(HttpStatus.NOT_FOUND,"找不到商品");return product;}
@@ -68,14 +69,15 @@ public class CatalogService {
     private AdminView view(CatalogProduct p){return new AdminView(p.getId(),p.getTitle(),masters.find("BRAND",p.getBrandId()).name(),masters.find("CATEGORY",p.getCategoryId()).name(),p.getDescription(),p.getStatus(),p.getVersion(),mapper.skus(p.getId()).stream().map(s->new Sku(s.getId(),s.getCode(),s.getLabel(),s.getPriceTwd(),s.isEnabled())).toList(),dev.jackteng.figura.dto.ImagePayloads.Image.from(images.cover(p.getId()),false),p.getBrandId(),p.getCategoryId(),p.getWorkId(),work(p),specsOf(p,false),p.getContentOrigin());}
     private static java.time.OffsetDateTime taipei(Object v){if(v==null)return null;var t=v instanceof java.sql.Timestamp ts?ts.toLocalDateTime():(java.time.LocalDateTime)v;return t.atOffset(java.time.ZoneOffset.ofHours(8));}
     private static java.time.LocalDate day(Object v){return v==null?null:v instanceof java.sql.Date d?d.toLocalDate():(java.time.LocalDate)v;}
-    private PublicView publicView(CatalogProduct p){
+    private PublicView publicView(CatalogProduct p){return publicView(p,false);}
+    private PublicView publicView(CatalogProduct p,boolean detail){
         var skus=mapper.skus(p.getId()).stream().filter(CatalogSku::isEnabled).map(s->new PublicSku(s.getId(),s.getLabel(),s.getPriceTwd(),s.getQuantity()>0)).toList();
         var b=mapper.openBatch(p.getId());
         PreorderSummary preorder=b==null?null:new PreorderSummary((String)b.get("batchId"),taipei(b.get("openedAt")),taipei(b.get("deadlineAt")),day(b.get("arrivalFrom")),day(b.get("arrivalTo")),((Number)b.get("priceTwd")).intValue(),((Number)b.get("remaining")).intValue()>0);
         String availability=skus.stream().anyMatch(PublicSku::available)?"IN_STOCK":preorder!=null&&preorder.orderingEnabled()?"PREORDER":"SOLD_OUT";
         Integer min=skus.stream().map(PublicSku::priceTwd).min(Integer::compare).orElse(null);
         return new PublicView(p.getId(),p.getTitle(),masters.find("BRAND",p.getBrandId()).name(),masters.find("CATEGORY",p.getCategoryId()).name(),p.getDescription(),skus,dev.jackteng.figura.dto.ImagePayloads.Image.from(images.cover(p.getId()),true),work(p),
-                specsOf(p,true),p.getContentOrigin(),availability,min,preorder,p.getUpdatedAt()==null?null:p.getUpdatedAt().atOffset(java.time.ZoneOffset.ofHours(8)));
+                specsOf(p,true),p.getContentOrigin(),availability,min,preorder,p.getUpdatedAt()==null?null:p.getUpdatedAt().atOffset(java.time.ZoneOffset.ofHours(8)),detail?reviews.summary(p.getId()):null);
     }
     private String work(CatalogProduct p){return p.getWorkId()==null?null:masters.find("WORK",p.getWorkId()).name();}
     @Transactional(readOnly=true) public Page<AdminView> adminList(int page,int pageSize){pagination(page,pageSize);return new Page<>(mapper.list(false,pageSize,(page-1)*pageSize).stream().map(this::view).toList(),page,pageSize,mapper.count(false));}
@@ -162,7 +164,7 @@ public class CatalogService {
                 group("p.product_type","p.product_type",where,args),group("p.edition","p.edition",where,args),
                 price.get("lo")==null?null:((Number)price.get("lo")).intValue(),price.get("hi")==null?null:((Number)price.get("hi")).intValue(),((Number)price.get("c")).longValue());
     }
-    @Transactional(readOnly=true) public PublicView publicDetail(String id){return publicView(require(mapper.publicFind(id)));}
+    @Transactional(readOnly=true) public PublicView publicDetail(String id){return publicView(require(mapper.publicFind(id)),true);}
     /** 收藏／提醒用：只回目前公開的商品（下架或無可用款式者略過）。 */
     @Transactional(readOnly=true) public Map<String,PublicView> publicViews(List<String> ids){
         var out=new LinkedHashMap<String,PublicView>();for(String id:ids){var p=mapper.publicFind(id);if(p!=null)out.put(id,publicView(p));}return out;}

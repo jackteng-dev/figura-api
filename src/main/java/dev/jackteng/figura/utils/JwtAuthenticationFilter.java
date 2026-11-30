@@ -34,7 +34,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain) throws ServletException, IOException {
         String path = request.getServletPath();
-        if ("GET".equals(request.getMethod()) && (path.equals("/api/catalog/preorders") || matcher.match("/api/catalog/preorders/*",path) || path.equals("/api/catalog/products") || path.equals("/api/catalog/facets") || path.equals("/api/catalog/promotions") || matcher.match("/api/catalog/products/*",path) || matcher.match("/api/catalog/products/*/image/*",path) || matcher.match("/api/catalog/products/*/image",path) || path.startsWith("/api/seo/") || path.equals("/api/site-pages") || matcher.match("/api/site-pages/*",path))) {
+        if ("GET".equals(request.getMethod()) && (path.equals("/api/catalog/calendar") || path.equals("/api/catalog/calendar.ics") || path.equals("/api/catalog/home-sections") || matcher.match("/api/catalog/products/*/recommendations",path) || matcher.match("/api/catalog/products/*/reviews",path) || matcher.match("/api/catalog/reviews/*/images/*",path) || path.equals("/api/catalog/preorders") || matcher.match("/api/catalog/preorders/*",path) || path.equals("/api/catalog/products") || path.equals("/api/catalog/facets") || path.equals("/api/catalog/promotions") || matcher.match("/api/catalog/products/*",path) || matcher.match("/api/catalog/products/*/image/*",path) || matcher.match("/api/catalog/products/*/image",path) || path.startsWith("/api/seo/") || path.equals("/api/site-pages") || matcher.match("/api/site-pages/*",path))) {
             chain.doFilter(request,response); return;
         }
         if ("POST".equals(request.getMethod()) && (path.equals("/api/payments/mock/callback") || path.equals("/api/preorder-payments/mock/callback") || path.equals("/api/payments/ecpay/callback"))) { chain.doFilter(request,response); return; }
@@ -97,6 +97,18 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     public static boolean customerRouteAllowed(String path,String method) {
         var matcher=new AntPathMatcher();
         return (path.equals("/api/customer/me")&&method.equals("GET"))
+                    || (path.equals("/api/customer/calendar.ics")&&method.equals("GET"))
+                    || (matcher.match("/api/customer/catalog/products/*",path)&&method.equals("GET"))
+                    || (path.equals("/api/customer/browsing")&&(method.equals("GET")||method.equals("DELETE")))
+                    || (matcher.match("/api/customer/browsing/*",path)&&method.equals("POST"))
+                    || (path.equals("/api/customer/personalization")&&(method.equals("GET")||method.equals("PUT")))
+                    || (path.equals("/api/customer/reviews")&&method.equals("GET"))
+                    || (matcher.match("/api/customer/reviews/products/*",path)&&method.equals("PUT"))
+                    || (matcher.match("/api/customer/reviews/*",path)&&method.equals("DELETE"))
+                    || (matcher.match("/api/customer/reviews/*/images",path)&&method.equals("POST"))
+                    || (matcher.match("/api/customer/reviews/*/images/*",path)&&(method.equals("DELETE")||method.equals("GET")))
+                    || (matcher.match("/api/customer/reviews/*/vote",path)&&method.equals("PUT"))
+                    || (matcher.match("/api/customer/reviews/*/reports",path)&&method.equals("POST"))
                     || (path.equals("/api/customer/email/verification")&&method.equals("POST"))
                     || (path.equals("/api/customer/cart")&&method.equals("GET"))
                     || (matcher.match("/api/customer/cart/items/*",path)&&(method.equals("PUT")||method.equals("DELETE")))

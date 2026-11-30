@@ -1,5 +1,19 @@
 # Figura（原 ELPSY Shop） 後端交接
 
+## 2026-11-30：Commerce V3 Phase 5（V40，draft PR，需受控切換）
+
+- 整合驗證與審查修正見 `docs/commerce-v3/COMMERCE_V3_PROGRESS.md`「P5 證據」：隔離 DB／圖片儲存套用 V40，整合 14、單元 13 通過；Codex 審查 4 個 P2 已修正（瀏覽紀錄改 POST、App 圖片網址、ICS、已刪評價的檢舉）。以下為實作當時的紀錄。
+
+- 分支 `feat/v3-reviews`，疊在 P1／P2／P9／P3／P4；權威合約 `docs/commerce-v3/COMMERCE_V3_API_CONTRACT.md` §6。
+- 完成：公開 JSON／RFC 5545 ICS 與本人私人 ICS；月份資訊不假造日期；概念展示標記。本人評價資格、唯一評價／墓碑、審核／編輯重新審核、商家回覆、投票、檢舉三筆重新審核、評分摘要與示範標記。PNG／JPEG 解碼、去 metadata、私有物件與 V11 cleanup queue；本人／員工讀待審圖，公開只 APPROVED。
+- 推薦：同作品／品牌／分類／共購來源與去重，首頁熱銷／新品／即將發售；每日共購短交易預計算。Cookie／Bearer 本人瀏覽記錄、50 筆上限、清除／關閉個人化。角色推薦因無主檔不做。
+- 重要新增：`ReviewService`／`RecommendationService`／`CalendarService`、`ReviewController`／`DiscoveryController`、`ReviewPayloads`、`V40__calendar_reviews_recommendations.sql`。既有改動：`CatalogService`／`CatalogController`／`CatalogPayloads` 詳情摘要與登入瀏覽、兩個安全 allowlist、`ImageMapper.referenced`。未修改 Import*、Commerce*Export／Report 檔案；V1–V39 不動。
+- `shop.reviews.enabled`、`shop.recommendations.job-enabled` 都預設 false；圖片沿用既有 images 基礎設施。V39 權限最大 406，V40 用 407–413；role 1 全部、role 2 只有讀取。本人所有評價 command 共用 customer 內 UUID；員工 audit 全域 UUID；鎖序按 §6.2，版本衝突 409。
+- 驗證：JDK 21，預設 Maven 快取缺 parent，改用 `-Dmaven.repo.local=work/p4-maven-repository` 離線 compile 成功；新單元／合約 12 項與既有 JwtAuthenticationFilterTest／ImageDecoderTest 通過。MySQL 整合 13 項已編譯、依要求未執行；沒有 Docker、DB／bucket 連線或 migration 套用，未宣稱部署／瀏覽器／App 驗收。
+- 遠端：git fetch 因 `.git/FETCH_HEAD` 權限失敗；GitHub 連線已核對 main commit `f74480db00bc0cda73f7e21ebc07d698f86b4bba`、tree `ca380b43eb39e16fc997d01d9582fa8f86637da6` 與遠端 HANDOFF；本地 origin/main 同 SHA。保留堆疊分支，未更動 Git refs。
+- **部署限制／下一步**：V40 位於受保護 `src/main/resources`，有 schema 與權限資料變更，作者需伺服器受控切換後才能 merge。先於隔離空 DB／Redis／test bucket 執行 ReviewCommerceIntegrationTest、ReviewDisabledIntegrationTest，驗證交易／競爭／回退與 migration；再做 Web／App／瀏覽器整合。私人 ICS 月份 extension 在部分客戶端可能不顯示，此為不捏造日期的已知相容性限制。P11 再檢視個人化同意預設。
+- 依本輪要求不 commit／push／開 PR；工作樹保留本機修改與新增檔案，不是乾淨狀態。具體路徑／payload、schema／測試界線見 `COMMERCE_V3_DATABASE.md` V40 節，開關見 `COMMERCE_V3_SERVER_HANDOFF.md`。
+
 ## 2026-11-30：Commerce V3 P4 匯入匯出與報表（`feat/v3-imports`，draft PR，需受控切換）
 
 - 整合驗證與審查修正見 `docs/commerce-v3/COMMERCE_V3_PROGRESS.md`「P4 證據」：隔離 DB 套用 V39，整合 12 項、單元 21 項通過；Codex 審查 1 P1／2 P2 已修正。以下為實作當時的紀錄。

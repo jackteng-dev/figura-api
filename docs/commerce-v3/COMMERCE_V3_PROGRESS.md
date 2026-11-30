@@ -9,7 +9,9 @@
 | Repo | P1 | P2 | P9 | P3 | P4 |
 |---|---|---|---|---|---|
 | figura-api（基準 main `f74480d`） | #21 | #22 | #23 | #24 | #25 |
-| figura-web（基準 main `9dfd1bf`） | #27 | #28 | #29 | #30 | 進行中 |
+
+P5：API 分支 `feat/v3-reviews`（疊在 P4 上）。
+| figura-web（基準 main `9dfd1bf`） | #27 | #28 | #29 | #30 | #31 |
 | figura-app（基準 main `8029a7d`） | #13 | #14 | #15 | 不適用 | 不適用 |
 
 API 的 V35–V39 都是受保護路徑（schema／權限資料），需作者在伺服器安排受控切換後才能 merge。
@@ -22,7 +24,7 @@ API 的 V35–V39 都是受保護路徑（schema／權限資料），需作者�
 | P2 會員等級／點數／購物金 | ✅ V36、ledger、等級、生日、推薦、結帳折抵、排程（`LoyaltyIntegrationTest` 4 項；Codex 審查 1 個 P1、8 個 P2 已修正） | ✅ PR #28（尚未瀏覽器實測） | ✅ PR #14（尚未真機測試） | ✅（Web） | 到期提醒通知併入 P6 |
 | P3 供應商／採購／多倉 | ✅ V38、多倉 ledger、採購、盤點、報表（單元 15、整合 15 通過；Codex 審查 2 P1／3 P2 已修正）PR #24 | ✅ PR #30（Codex 審查 3 P2 已修正；尚未瀏覽器實測） | 不適用（純員工後台） | ✅（Web） | 需受控切換；`shop.stock.enabled` 預設關閉 |
 | P4 匯入匯出與報表 | ✅ V39、四類匯入、四類匯出、六種報表（單元 21、整合 12 通過；Codex 審查 1 P1／3 P2 已修正） | 進行中 | 不適用（純員工後台） | 進行中 | `feat/v3-imports`；需受控切換；匯入開關預設關閉 |
-| P5 行事曆／評價／推薦 | 未開始 | | | | |
+| P5 行事曆／評價／推薦 | ✅ V40、行事曆＋ICS、評價（審核／回覆／投票／檢舉／圖片）、規則推薦、瀏覽紀錄（單元 13、整合 14 通過；Codex 審查 4 個 P2 已修正） | 進行中 | 進行中 | 進行中 | `feat/v3-reviews`；需受控切換；`shop.reviews.enabled` 預設關閉 |
 | P6 通知中心／第三方登入 | 未開始 | | | | |
 | P7 AI | 未開始 | | | | 需要本機 GPU／模型，需本人確認 |
 | P8 3D／AR | 未開始 | | | | |
@@ -102,7 +104,20 @@ API 的 V35–V39 都是受保護路徑（schema／權限資料），需作者�
   - **P2** 去重鍵只在整列驗證成功後才計數，無效的重複列不會讓有效的那列失效。改為先由原始欄位（trim＋大寫）取鍵計數（`invalidTwinStillInvalidatesItsValidDuplicate`）。
 - 沒有 commit、push、PR 或部署；原始檔不存物件儲存或 DB，只存 SHA-256／正規化列；每列獨立交易，取消不回滾已完成列。
 
+## P5 證據（2026-11-30）
+
+- 本機隔離 MySQL／Redis／SeaweedFS（`SHOP_IMAGES_INTEGRATION=true`），V40 實際套用：`ReviewCommerceIntegrationTest` 13、`ReviewDisabledIntegrationTest` 1；單元 `CalendarIcsTest` 3、`ReviewMathTest` 3、`RecommendationRulesTest` 2、`ReviewContractTest` 3、`ReviewDisabledTest` 2。
+- **Claude 審查修正**：公開商品頁在登入服務故障時會回 503，改為退回匿名；「一起買」SQL 用了 MySQL 8 保留字 `lines`（首頁推薦 500）；`CatalogIntegrationTest` 的公開欄位白名單加入 `ratingSummary`；測試時間截到秒、圖片測試改為檢查本機隔離端點。
+- **Codex 唯讀審查**（4 個 P2，全部修正）：
+  - 商品詳情 GET 會寫入瀏覽紀錄且無 CSRF，同站頁面可塞入紀錄。改為 `POST /customer/browsing/{id}` 明確記錄，詳情 GET 全部唯讀，也移除了公開商品頁的 Cookie 驗證。
+  - App（Bearer）取得的本人評價圖片網址落在 Cookie 路徑會 401。改為依呼叫者路徑產生（`ownerImageUrlsStayInTheCallersRealm`）。
+  - ICS 宣告 `METHOD:PUBLISH` 卻缺 `ORGANIZER`，只有月份的事件沒有 `DTSTART`。改為被動匯出，月份事件以整月全天區間呈現並註明日期未定。
+  - 顧客刪除評價後，原本未處理的檢舉無法再處理。改為允許處理已刪除評價的檢舉，其他操作仍拒絕（`reportsOnADeletedReviewRemainHandleable`）。
+- 已知限制：「同角色」推薦因沒有角色主檔不做；可分享的行事曆訂閱網址延到 P6 評估。
+
 ## 最近一次全套測試
+
+2026-11-30（P5 後，含圖片整合），`mvn package`：512 項，失敗 0、錯誤 2（既有角色分頁環境問題）、略過 2。
 
 2026-11-30（P4 後），`mvn package`：485 項，失敗 0、錯誤 2（既有角色分頁環境問題）、略過 21。
 
@@ -119,4 +134,4 @@ API 的 V35–V39 都是受保護路徑（schema／權限資料），需作者�
 
 ## 下一個工作項目
 
-P4 Web 後台（匯入工作、匯出、報表），接著 P5 行事曆／評價／推薦，以及 P6–P8、P10–P15。
+P5 Web／App（行事曆、評價、推薦、瀏覽紀錄與評價審核後台），接著 P6 通知中心／第三方登入，以及 P7、P8、P10–P15。

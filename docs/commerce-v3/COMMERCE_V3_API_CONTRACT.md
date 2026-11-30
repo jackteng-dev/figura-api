@@ -421,7 +421,7 @@
   - `RELEASE`：`catalog_product.release_date`（精確日）或 `release_month`（只有月份，`allDay`＋`monthOnly=true`，不捏造日期）。
   - `PREORDER_DEADLINE`：`preorder_batch.deadline_at`（OPEN 且未過期）。
   - `PREORDER_ARRIVAL`：`arrival_from`～`arrival_to`（區間事件，標示「預估」）。
-- `GET /catalog/calendar.ics?from&months`：RFC 5545，`text/calendar; charset=utf-8`，UID＝`<type>-<id>@figura`，DTSTAMP 用伺服器時間；文字欄位依 RFC 5545 跳脫（`\`、`;`、`,`、換行），每行 75 octet 折行。不含任何個資，不需登入。
+- `GET /catalog/calendar.ics?from&months`：RFC 5545 被動匯出（不帶 `METHOD`），只有月份的發售以整月全天區間（DTSTART＝當月 1 日、DTEND＝次月 1 日）呈現並註明「日期未定」，`text/calendar; charset=utf-8`，UID＝`<type>-<id>@figura`，DTSTAMP 用伺服器時間；文字欄位依 RFC 5545 跳脫（`\`、`;`、`,`、換行），每行 75 octet 折行。不含任何個資，不需登入。
 - 顧客端（Cookie 與 Bearer 同內容）：`GET /customer/calendar.ics` 只多一項「我的預購到貨／尾款期限」，需登入，回應 `Cache-Control: private, no-store`。不產生可分享的訂閱網址（避免把私人資料放進長效 token），P6 另評估。
 - AI 概念商品（`content_origin='AI_CONCEPT'`）照常列出，但事件標題加「（概念展示）」。
 
@@ -443,7 +443,7 @@
 - `GET /catalog/products/{id}/recommendations`：同作品 → 同品牌 → 同分類，排除本身、未上架、不可購買；各最多 8 筆，合併去重後最多 12 筆，每筆帶 `reason`（`SAME_WORK`／`SAME_BRAND`／`SAME_CATEGORY`／`BOUGHT_TOGETHER`）。
 - **搭配購買**：過去 180 天同一筆已付款結帳群組內共同出現次數 ≥2 的商品（排除退款訂單），以每日排程預先計算到 `product_affinity`（`shop.recommendations.job-enabled` 預設 false；未計算時省略此來源）。
 - `GET /catalog/home-sections`：熱銷（30 天已付款數量，排除模擬付款以外的測試資料規則沿用 OpsService）、新品（最近上架）、即將發售（行事曆 60 天內）。
-- **瀏覽紀錄**（需登入，`/customer/browsing`）：商品詳情被登入顧客開啟時記錄（同商品只保留最新一筆，每人最多 50 筆，超過刪最舊），`GET` 最近瀏覽、`DELETE` 全部清除、`PUT /customer/personalization {enabled}` 關閉個人化（關閉時立即清除紀錄且不再記錄）。預設開啟需在 P11 行銷同意上線時再檢視；目前只用於「最近瀏覽」與推薦，不用於行銷。
+- **瀏覽紀錄**（需登入，`/customer/browsing`）：前端開啟商品詳情後以 `POST /customer/browsing/{productId}`（Cookie＋CSRF，或 App Bearer）明確記錄；商品詳情的 GET 一律唯讀、不寫入（同商品只保留最新一筆，每人最多 50 筆，超過刪最舊），`GET` 最近瀏覽、`DELETE` 全部清除、`PUT /customer/personalization {enabled}` 關閉個人化（關閉時立即清除紀錄且不再記錄）。預設開啟需在 P11 行銷同意上線時再檢視；目前只用於「最近瀏覽」與推薦，不用於行銷。
 - 「同角色」推薦：目前資料模型沒有角色主檔，**本階段不做**，記入待辦。
 
 ### 6.4 資料（V40，只新增）
