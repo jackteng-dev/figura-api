@@ -1,5 +1,29 @@
 # Commerce V3 資料庫變更
 
+## V39 匯入匯出與報表（Phase 4，2026-11-30）
+
+`feat/v3-imports` 疊在 P1／P2／P9／P3 上；新增 `V39__imports_exports_reports.sql`，V1–V38 bytes 不變。**這次有 schema 與權限資料變更，位於受保護路徑；作者須先完成伺服器端受控切換，不能一般 merge 後等待自動 CD。** 本輪不連 DB，未套 migration、未提交。
+
+| 物件 | 用途與約束 |
+|---|---|
+| `import_job` | 四類工作；狀態、SHA-256、顯示用安全檔名、統計、建立／確認員工、版本、時間；type／SHA／完成時間索引查 30 天重複 |
+| `import_row` | 每工作 1–5000 列；正規化 JSON、驗證／執行錯誤、結果、唯一決定性業務 requestId；不保存原始檔 |
+| `import_command` | 上傳／確認／取消共用全域 UUID 空間；核對 actor／action／fingerprint，重播不可變結果快照；GET 另讀目前工作狀態 |
+| `export_audit` | 每次成功的四類匯出與六種報表 CSV：actor／kind／條件／實際列數；不存 CSV 內容 |
+| 權限 383–406 | 24 條獨立 URL／method；role 1 全部；role 2 僅匯入工作讀取／下載範本與錯誤、報表與不含 orders 的匯出；選單 `/admin/imports` 與 `/admin/business-reports` |
+
+- 舊版不讀寫新增表；不變更既有業務表或 V1–V38 migration。POI 5.4.1 只本機解析 XLSX，保持 zip-bomb 預設，另限制單一項目解壓 16 MB／全部 32 MB／1000 項目；拒絕巨集及所有外部關聯。只讀第一張表與公式快取，沒有快取時拒絕，不計算公式。
+- 上傳／確認／取消鎖序為 actor／grant → job。Worker 先用 `SKIP LOCKED` 短交易認領 job／row，提交後才呼叫業務服務；每次最多 100 列。`PENDING` 加 token／5 分鐘租期表達處理中，不新增與 §5 不符的列狀態。
+- 每列執行先鎖確認者 actor → row，既有服務再即時核對業務 grant → 資源；**不持有 import_job 鎖呼叫業務服務**。業務 SQL 與 DONE 同交易提交，失敗全部回滾後另交易保存 FAILED／原錯誤。基礎設施異常保留 PENDING；程序中斷在租期後可重新認領。token 與列鎖防止過期執行者覆寫新認領。
+- `CatalogService` 沒有單獨 SKU 改價 API／requestId；handler 讀目前商品及完整 SKU 集合，只改目標價格，再走 `update`。原 DRAFT 限制及錯誤照舊；業務改價、含 job／row／requestId 的結果稽核與 DONE 同一 SQL 交易，確保重啟不重複改價。規格傳 null 表示不修改。
+- 供應品項新增 `PurchasingService.item` overload 支援 enabled／來源註記，沿用原授權／鎖／版本／stock_command；保留既有 supplierSku／moq，新品項預設 SKU code／moq 1；普通 API 既有指紋不變。優惠碼來源註記寫既有 promotion_audit；原普通 API 的重播指紋不變。
+- 庫存 note 最多 420 字元，另保留「匯入工作 UUID 第 N 列」的稽核註記空間。預覽回傳讀取當下 currentValues／newValues，含庫存預計 quantity／available；確認之後按執行當下版本處理，期間人工修改可能被覆寫。取消不回滾 DONE，只跳過尚未執行的 VALID／PENDING，保留 INVALID 證據。
+- 匯出上限 50,000 列，超過 409「請縮小日期範圍」；orders／promotion-redemptions 與所有報表期間起含迄不含、最長 366 天。CSV 全格 quote、BOM、`= + - @ Tab CR` 防護，沿用 `FinanceCsv`；訂單不輸出 customer ID、姓名、電話、地址或 Email，庫存不輸出成本。
+- 報表均有 mock／test／real 欄；目前 ECPay 永遠為 test，real 為 0。預購／供應交期以期間建立批次／期間審核 PO 為母體，數量與收貨進度為目前快照；營收／退款取期間事件。供應交期與付款來源無關，營收欄為 0。轉換只計期間建立的結帳群組、觀察至 to，不含瀏覽；回購依 §5.5 計成功付款事件（包含訂金／尾款），另有跨來源去重顧客總計。活動使用只計 CONSUMED，折抵為扣回沖後金額，另列保留／釋放／回沖與原折抵；同活動同筆付款只計一次。
+- 驗證：JDK 21、離線編譯與 20 項指定單元測試通過；10 項 opt-in 整合案例已編譯、未執行。未實測 MySQL DDL／SQL／鎖競爭、伺服器切換與回退，不能宣稱完成部署或資料庫驗收。
+
+## 既有 migration 與受控切換規則
+
 V1–V34 不修改。每個 migration 都放在受保護路徑 `src/main/resources/db/demo-migration`，需要作者受控切換：暫停 CD → 備份 → 隔離副本試套 → merge／發布 → 套用正式 → 恢復 CD。
 
 ## V38 供應商、採購與多倉進銷存（Phase 3）

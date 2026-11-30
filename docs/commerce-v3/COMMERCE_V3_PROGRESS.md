@@ -4,11 +4,15 @@
 
 ## 分支與 PR
 
-| Repo | 分支 | 基準 | 狀態 |
-|---|---|---|---|
-| figura-api | `feat/v3-promotions`（PR #21，draft）→ `feat/v3-loyalty`（疊在 P1 上） | main `f74480d` | P1 PR #21、P2 PR #22（base 為 P1 分支），都是 draft。V35／V36 都是受保護路徑，需受控切換，不合併 |
-| figura-web | `feat/v3-promotions`（PR #27，draft）→ `feat/v3-loyalty` | main `9dfd1bf` | P1 PR #27、P2 PR #28，都是 draft |
-| figura-app | `feat/v3-promotions`（PR #13，draft）→ `feat/v3-loyalty` | main `8029a7d` | P1 PR #13、P2 PR #14，都是 draft |
+分支依序堆疊：`feat/v3-promotions`（P1）→ `feat/v3-loyalty`（P2）→ `feat/v3-finance`（P9）→ `feat/v3-inventory`（P3）→ `feat/v3-imports`（P4）。每個 PR 的 base 是前一個分支，全部是 draft，不 merge。
+
+| Repo | P1 | P2 | P9 | P3 | P4 |
+|---|---|---|---|---|---|
+| figura-api（基準 main `f74480d`） | #21 | #22 | #23 | #24 | #25 |
+| figura-web（基準 main `9dfd1bf`） | #27 | #28 | #29 | #30 | 進行中 |
+| figura-app（基準 main `8029a7d`） | #13 | #14 | #15 | 不適用 | 不適用 |
+
+API 的 V35–V39 都是受保護路徑（schema／權限資料），需作者在伺服器安排受控切換後才能 merge。
 
 ## 階段狀態
 
@@ -16,8 +20,8 @@
 |---|---|---|---|---|---|
 | P1 促銷優惠券 | ✅ V35、引擎、結帳／付款／取消／退款整合 | ✅（尚未瀏覽器實測） | ✅（尚未真機測試） | ✅（Web） | 直接購買與直接預購尚未支援優惠（見待辦） |
 | P2 會員等級／點數／購物金 | ✅ V36、ledger、等級、生日、推薦、結帳折抵、排程（`LoyaltyIntegrationTest` 4 項；Codex 審查 1 個 P1、8 個 P2 已修正） | ✅ PR #28（尚未瀏覽器實測） | ✅ PR #14（尚未真機測試） | ✅（Web） | 到期提醒通知併入 P6 |
-| P3 供應商／採購／多倉 | ✅ V38、多倉 ledger、採購、盤點、報表（單元 15 項、整合 15 項通過；Codex 審查 2 個 P1、3 個 P2 已修正） | 進行中 | 進行中 | 進行中 | 需受控切換；開關 `shop.stock.enabled` 預設關閉 |
-| P4 匯入匯出與報表 | 未開始 | | | | |
+| P3 供應商／採購／多倉 | ✅ V38、多倉 ledger、採購、盤點、報表（單元 15、整合 15 通過；Codex 審查 2 P1／3 P2 已修正）PR #24 | ✅ PR #30（Codex 審查 3 P2 已修正；尚未瀏覽器實測） | 不適用（純員工後台） | ✅（Web） | 需受控切換；`shop.stock.enabled` 預設關閉 |
+| P4 匯入匯出與報表 | ✅ V39、四類匯入、四類匯出、六種報表（單元 21、整合 12 通過；Codex 審查 1 P1／3 P2 已修正） | 進行中 | 不適用（純員工後台） | 進行中 | `feat/v3-imports`；需受控切換；匯入開關預設關閉 |
 | P5 行事曆／評價／推薦 | 未開始 | | | | |
 | P6 通知中心／第三方登入 | 未開始 | | | | |
 | P7 AI | 未開始 | | | | 需要本機 GPU／模型，需本人確認 |
@@ -81,7 +85,26 @@
 - 另補：V38 為 5 個列表權限設定後台選單路由（`/admin/stock`、`/admin/stocktakes`、`/admin/stock-reports`、`/admin/suppliers`、`/admin/purchasing`）。
 - 已知限制：已初始化款式在出貨倉（預設 MAIN）庫存不足時，付款回呼會整筆 409 回滾，需先調撥再讓金流重送。預購 COGS 使用連結的已審核 PO 單價，沒有連結時為 null 並標記。
 
+## P4 證據（2026-11-30）
+
+- 依 `COMMERCE_V3_API_CONTRACT.md` §5；分支 `feat/v3-imports` 疊在 P1／P2／P9／P3 上。
+- `ImportFilesTest` 8 項：UTF-8／BOM、RFC 4180（跨行、逗號、雙引號）、2 MB／5,000 列／40 欄／1,000 字元、第一張工作表、只讀公式快取、缺快取拒絕、巨集改副檔名、外部關聯、解壓硬上限。
+- `ImportRowHandlersTest` 5 項：四類欄位驗證、去重鍵、參照存在、決定性 UUID、只改目標 SKU 並保留 CatalogService 的草稿限制及原錯誤。
+- `ImportContractTest` 3 項：JSON 未知欄位、24 條權限互不覆蓋／選單／員工唯讀範圍、CSV 公式防護／BOM／列數與日期限制／個資欄位排除。
+- `ImportServiceTest` 4 項：全域命令重播與 actor／action／fingerprint、版本衝突、確認前業務權限、關閉開關在 DB 存取前回 404。
+- JDK 21 離線 compile 及帶上述 20 項指定測試的 package 通過，使用忽略的 `work/p4-maven-repository` 快取；沒有跑全套回歸或連線 DB。
+- `ImportCommerceIntegrationTest` 9 項及 `ImportDisabledIntegrationTest` 1 項已編譯。案例含庫存與供應品項完整流程、預覽、錯誤 CSV、30 天重複確認、Worker 重跑／過期認領重啟、權限撤銷、取消剩餘列、100 列分批上限、商品草稿規則、優惠碼業務稽核、個資排除／CSV 防護、六種報表來源分欄、版本／未知欄位與關閉開關。
+- **已驗證**（本機隔離 MySQL／Redis，V39 實際套用）：`ImportCommerceIntegrationTest` 11、`ImportDisabledIntegrationTest` 1 通過；單元 `ImportFilesTest` 9、`ImportRowHandlersTest` 5、`ImportContractTest` 3、`ImportServiceTest` 4。
+- **Claude 審查修正**：Worker 只攔業務 409／403，其他例外會讓該列永遠停在 PENDING、整個工作卡住。改為死結／鎖逾時留待重試，其餘標 FAILED。測試的時間參數 `+` 被 MockMvc 重複編碼，改用 UTC。
+- **Codex 唯讀審查**（1 個 P1、2 個 P2，加上我追加 1 項，全部修正）：
+  - **P1** 匯入供應品項可帶 `enabled=false` 停用品項，卻只核對 `purchasing.items.update`，繞過停用權限。確認時與業務服務內都改為另外核對 `purchasing.items.delete`（測試 `disablingSupplierItemByImportNeedsTheDisablePermission`）。
+  - **P2** XLSX 用 `XSSFWorkbook` 會先載入所有工作表再檢查限制。改為 SAX 串流只讀第一個工作表，列／欄／字元限制在讀取中即中止；數字輸出不帶千分位；沒有快取值的公式仍拒絕（`xlsxReadsOnlyFirstSheetWithPlainNumbersAndRowLimit`）。
+  - **P2** 去重鍵只在整列驗證成功後才計數，無效的重複列不會讓有效的那列失效。改為先由原始欄位（trim＋大寫）取鍵計數（`invalidTwinStillInvalidatesItsValidDuplicate`）。
+- 沒有 commit、push、PR 或部署；原始檔不存物件儲存或 DB，只存 SHA-256／正規化列；每列獨立交易，取消不回滾已完成列。
+
 ## 最近一次全套測試
+
+2026-11-30（P4 後），`mvn package`：485 項，失敗 0、錯誤 2（既有角色分頁環境問題）、略過 21。
 
 2026-11-30（P3 後），`mvn package`：452 項，失敗 0、錯誤 2（既有角色分頁環境問題，同下）、略過 21。
 
@@ -96,4 +119,4 @@
 
 ## 下一個工作項目
 
-P3 的 Web 後台與 App（員工唯讀），接著 P4 匯入匯出與報表，以及 P5–P8、P10–P15。
+P4 Web 後台（匯入工作、匯出、報表），接著 P5 行事曆／評價／推薦，以及 P6–P8、P10–P15。

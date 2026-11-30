@@ -331,3 +331,82 @@
   - `GET reports/turnover?from&to`。
   - `GET reports/margin?from&to`：營收（實付金額；模擬交易與真實交易分欄，延續 V30 報表）、成本（order_line_cost）、毛利、毛利率，依商品、品牌、分類分列。
 - **規則**：所有寫入都有全域 requestId 稽核、版本控制，未知欄位回 400；匯出 CSV 時防公式注入。
+
+---
+
+## §5 匯入匯出與報表（Phase 4，V39）
+
+### 5.1 原則
+
+- **匯入不開後門**：每一列都透過既有業務服務寫入（商品、庫存調整、供應品項、優惠碼），沿用原本的權限即時核對、上鎖順序、版本、稽核與錯誤訊息。匯入工作本身只負責解析、驗證、排程與記錄結果。
+- **每列一筆獨立交易**：一列失敗不影響其他列；整份檔案不是原子操作，介面與文件都要清楚寫出這一點。
+- **冪等**：每列的業務 requestId ＝ `UUID.nameUUIDFromBytes("figura-import:"+jobId+":"+rowNo)`。工作重啟、worker 重試都用同一個 ID，既有服務的重送規則保證不會重複寫入。
+- **開關**：`shop.imports.enabled`（預設 false，關閉時所有匯入寫入 404「匯入功能尚未啟用」）、`shop.imports.worker-enabled`（預設 false）。匯出與報表是唯讀，不受開關影響。
+- **免費**：XLSX 解析使用 Apache POI（Apache-2.0，Maven Central），不呼叫任何外部服務。
+
+### 5.2 匯入類型
+
+| type | 每列透過 | 必要欄位 | 去重鍵 |
+|---|---|---|---|
+| `INVENTORY_ADJUST` | `InventoryService.adjust`（人工調整） | skuCode, delta, reason, note | skuCode |
+| `SKU_PRICE` | 既有 SKU 價格更新服務（只限 DRAFT 或允許改價的狀態，沿用原規則） | skuCode, priceTwd | skuCode |
+| `SUPPLIER_ITEM` | `PurchasingService.item`（P3） | supplierCode, skuCode, unitCost, leadDays, enabled | supplierCode+skuCode |
+| `PROMOTION_CODE` | `PromotionService` 新增優惠碼 | promotionId, code | code |
+
+- 版本欄位不由檔案提供：worker 執行該列時讀取目前版本（`expectedVersion`），稽核記錄「匯入工作 jobId 第 N 列」。這代表匯入會覆寫期間的人工修改，因此**預覽與確認畫面必須顯示目前值與新值**，並在確認後才執行。
+- 未來要加新類型，只能加一個 RowHandler，不能直接寫表。
+
+### 5.3 流程與狀態
+
+`UPLOADED → VALIDATED → QUEUED → RUNNING → COMPLETED | COMPLETED_WITH_ERRORS | CANCELLED`；`VALIDATED` 也可直接 `CANCELLED`。
+
+1. **上傳**（`POST /admin/imports`，multipart：`file`、`type`、`requestId`）：
+   - 限制 2 MB、5,000 列、40 欄、每格 1,000 字元。副檔名與內容都要檢查（CSV UTF-8／含 BOM；XLSX 以 POI 解析，只讀第一個工作表，拒絕巨集檔、外部連結、公式儲存格取快取值以外的計算）。POI 的 zip bomb 防護保持預設以上。
+   - 檔案不落地到物件儲存；解析後只把每列正規化 JSON 存在 `import_row`，原始檔只保留 SHA-256。
+   - 同步驗證（格式、必填、型別、在檔內重複、參照存在），得到 `VALIDATED`，每列 `VALID` 或 `INVALID`＋錯誤訊息。
+   - 同一 type 的相同 SHA-256 在 30 天內已有 `COMPLETED*` 工作時，回應 `duplicateOfJobId`，確認時必須帶 `acknowledgeDuplicate=true`。
+2. **預覽**（`GET /admin/imports/{id}`、`GET /admin/imports/{id}/rows?status=&page=`）：每列顯示目前值與新值（讀取當下的資料）。
+3. **確認**（`POST /admin/imports/{id}/confirm`，`requestId`、`expectedVersion`、`acknowledgeDuplicate`）：只處理 `VALID` 列，狀態改為 `QUEUED`。確認者必須擁有該 type 對應的業務權限（例如 `INVENTORY_ADJUST` 需要庫存調整權限）。
+4. **Worker**（`ImportJob`，排程每 5 秒，`SKIP LOCKED` 取一個 `QUEUED`／`RUNNING` 工作）：一次處理最多 100 列，每列獨立交易，用確認者身分呼叫業務服務（服務內仍即時核對確認者的權限，權限被收回就該列失敗）。列狀態 `DONE` 或 `FAILED`＋錯誤訊息（業務 409 訊息原樣保留）。全部處理完畢後依是否有失敗設定最終狀態。程序中斷後重啟，從 `PENDING` 列繼續；已送出但不知結果的列以同一 requestId 重送。
+5. **取消**（`POST /admin/imports/{id}/cancel`）：`VALIDATED`／`QUEUED`／`RUNNING` 可取消；已完成的列不回滾，剩下的列改為 `SKIPPED`。
+6. **錯誤列下載**（`GET /admin/imports/{id}/errors.csv`）：原始欄位＋錯誤訊息，套用公式注入防護。
+7. **範本下載**（`GET /admin/imports/templates/{type}.csv`）。
+
+### 5.4 匯出（唯讀，`GET /admin/exports/{kind}.csv`）
+
+| kind | 內容 | 不含 |
+|---|---|---|
+| `products` | 商品、SKU、價格、狀態、品牌／作品／分類 | 內部稽核 |
+| `inventory` | 每個 SKU 的 quantity／reserved／available，已初始化者加各倉數量 | 成本（成本另由 P3 毛利報表與權限控管） |
+| `orders` | 訂單編號、時間、狀態、金額明細（小計、運費、折扣、點數、購物金、應付）、付款來源（模擬／測試／真實） | 姓名、電話、地址、Email（個資匯出在 P11 另做） |
+| `promotion-redemptions` | 活動、優惠碼、訂單、折抵金額、狀態 | 顧客個資 |
+
+- 全部套用公式注入防護（`=`、`+`、`-`、`@`、Tab、CR 開頭加單引號），UTF-8 BOM。
+- 上限 50,000 列；超過回 409「請縮小日期範圍」。`orders`／`promotion-redemptions` 必須帶 `from`／`to`，最多 366 天。
+- 每次匯出寫一筆 `export_audit`（操作者、類型、條件、列數），不存內容。
+
+### 5.5 報表（`GET /admin/reports/...`，延續 OpsService 的模擬／測試／真實分欄）
+
+| 路徑 | 內容 |
+|---|---|
+| `/reports/repurchase` | 期間內有付款的顧客數、回購顧客數（期間內 ≥2 筆付款或之前已有付款）、回購率 |
+| `/reports/conversion` | 建立的結帳群組數 → 有付款的群組數 → 退款群組數（只算網站可觀測的步驟，不含瀏覽轉換；P5 瀏覽紀錄上線後再加） |
+| `/reports/promotions` | 每個活動：使用次數、折抵總額、相關訂單營收、取消／釋放數 |
+| `/reports/preorders` | 每個批次：配額、已付款、到貨、已出貨、退款數量，達成率 |
+| `/reports/refunds` | 退款筆數與金額，依原因（訂單退款／核對退款／退貨退款）與付款來源分欄 |
+| `/reports/supplier-lead-time` | 每個供應商：採購單審核到首次收貨、到全部收齊的天數（平均、最長）、短少與瑕疵比例 |
+
+- 所有報表都帶 `from`／`to`（最多 366 天），金額為整數 TWD；綠界一律列入「測試」欄（理由同 P3 毛利報表）。
+- 都提供 `.csv` 匯出（`/reports/{name}.csv`），同樣的防護與稽核。
+
+### 5.6 資料（V39，只新增）
+
+- `import_job`（id、type、status、file_name（只顯示用，不信任）、file_sha256、row_count、valid_count、done_count、failed_count、duplicate_of、created_by、confirmed_by、version、時間）
+- `import_row`（job_id、row_no、status `VALID|INVALID|PENDING|DONE|FAILED|SKIPPED`、data_json、error、result_ref、request_id 唯一）
+- `import_command`（全域 requestId 重送紀錄，沿用 P3 `stock_command` 的作法）
+- `export_audit`
+- 權限從 383 起；管理員全部，一般員工只有讀取報表與匯出（不含 `orders` 匯出）與查看匯入工作。
+
+### 5.7 上鎖順序
+
+上傳／確認／取消：actor/grant → `import_job`。Worker 每列：先取得工作列鎖（`import_row FOR UPDATE SKIP LOCKED`）並提交標記為處理中，再呼叫業務服務（業務服務自己的順序：actor/grant → 資源），不在持有 `import_job` 鎖時呼叫業務服務，避免和員工直接操作反向等待。

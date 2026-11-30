@@ -587,9 +587,15 @@ public class PromotionService {
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public Applied addCodes(String id, AddCodes in, CustomUserDetails actor) {
+        return addCodes(id,in,actor,null);
+    }
+
+    /** Import origin is recorded in the existing immutable business audit. */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public Applied addCodes(String id, AddCodes in, CustomUserDetails actor, String importNote) {
         String username = authorize(actor, "promotions.codes");
         var codes = normalizeCodes(in.codes());
-        String fingerprint = sha256("CODES|" + id + "|" + in.expectedVersion() + "|" + String.join(",", new TreeSet<>(codes)));
+        String fingerprint = sha256("CODES|" + id + "|" + in.expectedVersion() + "|" + String.join(",", new TreeSet<>(codes))+(importNote==null?"":"|"+importNote));
         var replay = replay(in.requestId(), "CODES", fingerprint, actor);
         if (replay != null) return replay;
         var d = load(id, true);
@@ -599,7 +605,7 @@ public class PromotionService {
         insertCodes(id, codes);
         db.update("UPDATE promotion SET version=version+1,updated_at=CURRENT_TIMESTAMP(6) WHERE id=?", id);
         var after = load(id, false);
-        audit(in.requestId(), after, actor, username, "CODES", fingerprint, d.version(), "新增 " + codes.size() + " 個優惠碼");
+        audit(in.requestId(), after, actor, username, "CODES", fingerprint, d.version(), importNote==null?"新增 " + codes.size() + " 個優惠碼":importNote);
         return new Applied(detail(after), false);
     }
 
