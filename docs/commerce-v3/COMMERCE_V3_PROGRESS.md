@@ -6,16 +6,16 @@
 
 | Repo | 分支 | 基準 | 狀態 |
 |---|---|---|---|
-| figura-api | `feat/v3-promotions`（PR #21，draft）→ `feat/v3-loyalty`（疊在 P1 上） | main `f74480d` | P1 已 commit；P2 API 已完成並通過測試，審查中。V35／V36 都是受保護路徑，需受控切換，不合併 |
-| figura-web | `feat/v3-promotions`（PR #27，draft）→ `feat/v3-loyalty` | main `9dfd1bf` | P1 已 commit；P2 介面由 Codex 實作中 |
-| figura-app | `feat/v3-promotions`（PR #13，draft）→ `feat/v3-loyalty` | main `8029a7d` | P1 已 commit；P2 介面由 Codex 實作中 |
+| figura-api | `feat/v3-promotions`（PR #21，draft）→ `feat/v3-loyalty`（疊在 P1 上） | main `f74480d` | P1 PR #21、P2 PR #22（base 為 P1 分支），都是 draft。V35／V36 都是受保護路徑，需受控切換，不合併 |
+| figura-web | `feat/v3-promotions`（PR #27，draft）→ `feat/v3-loyalty` | main `9dfd1bf` | P1 PR #27、P2 PR #28，都是 draft |
+| figura-app | `feat/v3-promotions`（PR #13，draft）→ `feat/v3-loyalty` | main `8029a7d` | P1 PR #13、P2 PR #14，都是 draft |
 
 ## 階段狀態
 
 | 階段 | API | Web | App | 後台 | 備註 |
 |---|---|---|---|---|---|
 | P1 促銷優惠券 | ✅ V35、引擎、結帳／付款／取消／退款整合 | ✅（尚未瀏覽器實測） | ✅（尚未真機測試） | ✅（Web） | 直接購買與直接預購尚未支援優惠（見待辦） |
-| P2 會員等級／點數／購物金 | ✅ V36、ledger、等級、生日、推薦、結帳折抵、排程（`LoyaltyIntegrationTest` 4 項） | 進行中 | 進行中 | 進行中（Web） | 到期提醒通知併入 P6 |
+| P2 會員等級／點數／購物金 | ✅ V36、ledger、等級、生日、推薦、結帳折抵、排程（`LoyaltyIntegrationTest` 4 項；Codex 審查 1 個 P1、8 個 P2 已修正） | ✅ PR #28（尚未瀏覽器實測） | ✅ PR #14（尚未真機測試） | ✅（Web） | 到期提醒通知併入 P6 |
 | P3 供應商／採購／多倉 | 未開始 | | | | |
 | P4 匯入匯出與報表 | 未開始 | | | | |
 | P5 行事曆／評價／推薦 | 未開始 | | | | |
@@ -71,3 +71,13 @@
 2026-11-30，本機隔離 MySQL／Redis／SeaweedFS，`mvn package`：391 項，失敗 1、錯誤 2、略過 21。
 - 失敗 1 項是本次造成，已修正：V35 新增 9 個權限後全部權限共 101 個，但角色 API 的 `permissionIds` 上限是 100，管理員無法建立含全部權限的角色。已把 `AccessPayloads` 的上限改為 500；重跑 `StaffAccessIntegrationTest` 後這項通過。
 - 錯誤 2 項是既有的測試環境問題：測試 DB 累積了 131 個角色，測試只查第 1 頁（50 筆），找不到新建的角色。與本次修改無關，交接文件已記錄過同一情況。
+
+
+## 工具狀態（2026-11-30 16:40）
+
+- Codex 用量已達上限，20:59 前無法使用。P2 的 Web／App 程式在達上限前已完成，由 Claude 補上最後修正與審查。
+- Codex 恢復前，由 Claude 單獨推進，並在可用後補做 Codex 審查。
+
+## 下一個工作項目
+
+P9 財務架構（對帳、電子發票 mock、物流揀貨與出貨批次），接著是 P3 進銷存與 P4 匯入匯出報表。詳見 PLAN §2。
