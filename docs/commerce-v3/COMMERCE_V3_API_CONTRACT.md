@@ -190,3 +190,71 @@
 - 人工調整：員工／授權 → 顧客 → 帳戶。
 - 推薦：依 ID 排序鎖兩位顧客。
 - 排程：顧客 → 帳戶 → 點數 bucket。
+
+---
+
+## §3 財務對帳、電子發票（模擬）、出貨作業（Phase 9，V37）
+
+原則：
+- 不串接真實金流、發票或物流。Provider 一律以介面加 Mock 實作。
+- 模擬資料在 API、畫面與匯出檔中都要明確標示「模擬」。產生的文件不可冒充政府核發的電子發票。
+- 開關：
+  - `shop.finance.enabled`：預設 false，控制對帳與發票的寫入。
+  - `shop.invoices.auto-issue`：預設 false，控制付款成功時自動開立模擬發票。
+  - 出貨批次與揀貨不受開關影響，只要求員工權限。
+- 員工寫入規則同 §1：每次寫入帶全域 `requestId`、版本核對、即時檢查授權與稽核。上鎖順序依序是員工／授權 → 業務資料。
+
+### 3.1 金流對帳
+- 資料表：
+  - `recon_batch`：id、provider（MOCK／ECPAY_TEST）、期間、狀態（DRAFT／CLOSED）、筆數與金額統計、建立者、version。
+  - `recon_item`：batch、來源（STOCK／PREORDER）、payment_id、order_id、transaction_id、系統金額、對帳單金額、手續費、狀態（MATCHED／AMOUNT_MISMATCH／MISSING_IN_STATEMENT／MISSING_IN_SYSTEM）、處理結果（OPEN／RESOLVED，附原因與處理人）。
+- `POST /admin/finance/recon-batches {requestId, provider, from, to}`：建立批次，帶入期間內所有 SUCCEEDED 付款（現貨與預購），作為系統端資料。
+- `POST /admin/finance/recon-batches/{id}/statement {requestId, expectedVersion, csv}`：
+  - 匯入模擬對帳單。CSV 欄位依序為 transaction_id、amount_twd、fee_twd、settled_at。
+  - 上限 5,000 列、1 MB；格式錯誤的列回報行號，整批不寫入。
+  - 依 transaction_id 比對後產生各列狀態。
+- `POST /admin/finance/recon-items/{id}/resolve {requestId, expectedVersion, note}`：差異列標記為已處理，原因必填。
+- `POST /admin/finance/recon-batches/{id}/close`：還有未處理的差異列時，不能結案。
+- 唯讀：`GET` 批次列表與詳情、`GET /admin/finance/recon-batches/{id}/export.csv`。匯出時，以 `= + - @` 開頭的值加單引號前綴，防止公式注入。
+- 報表：`GET /admin/finance/summary?from&to`，依 provider 分列收款、退款、手續費、淨額，模擬與真實分開。
+
+### 3.2 電子發票（Mock Provider）
+- `InvoiceProvider` 介面提供 issue／void／allowance；目前只有 `MockInvoiceProvider`。
+  - 號碼格式為 `MK` 加 8 位數字，並標記 `mock=true`。
+- 資料表：
+  - `customer_invoice_profile`（每位顧客一筆）：type 為 PERSONAL／COMPANY／DONATION。
+    - carrier_type：NONE／MOBILE（手機條碼）／CITIZEN（自然人憑證）／MEMBER（會員載具）。
+    - 另有 carrier_id、tax_id（統編）、company_name、donation_code、version。
+  - `invoice`：order_kind／order_id 唯一、customer、買受人快照、金額（含稅總額，稅額＝round(總額×5/105)）、number、status（ISSUED／VOIDED）、issued_at、void_reason、provider、mock。
+  - `invoice_allowance`：發票的退貨折讓；金額加總不可超過發票金額。
+- 驗證：
+  - 統編必須通過財政部 8 碼檢查碼規則（含第 7 碼為 7 的特例）。
+  - 手機條碼：`/` 加 7 碼 `[0-9A-Z+\-.]`。
+  - 自然人憑證：2 個大寫英文字母加 14 位數字。
+  - 捐贈碼：3–7 位數字。
+- 顧客端：
+  - `GET/PUT /customer/invoice-profile`，網站與 mobile 相同；PUT 需帶 expectedVersion。
+  - `GET /customer/invoices`：本人的發票與折讓，資料標示「模擬」。
+- 開立：
+  - 訂單付款成功時，若 `auto-issue` 開啟，依當下設定檔快照開立。
+  - 冪等：每張訂單只開一張；預購以全額付款或付清尾款的時點開立，訂金不另開。
+  - 員工也可以 `POST /admin/finance/invoices/issue {requestId, orderKind, orderId}` 補開。
+- 作廢與折讓：
+  - 整筆退款時：發票開立的當月就作廢，跨月則開立全額折讓。
+  - 員工可以 `POST /admin/finance/invoices/{id}/void|allowances`，原因必填。
+- 唯讀：`GET /admin/finance/invoices?status&from&to&q`、`GET .../{id}`。
+
+### 3.3 出貨作業
+- 沿用 V23／V28 的 `shipment`，不另建配送主體。
+- 資料表：
+  - `ship_batch`：OPEN → PICKING → SHIPPED／CANCELLED，記錄建立者與 version。
+  - `ship_batch_item`：shipment_id 唯一，同一出貨單只能在一個未結束的批次中。
+  - `shipment_exception`：shipment、type（DAMAGED／LOST／RETURNED／ADDRESS／OTHER）、note、status（OPEN／RESOLVED）、處理人。
+- API：
+  - `POST /admin/fulfillment/batches {requestId, shipmentIds[]}`：只接受待出貨的出貨單，單次 1–200 張。
+  - `GET /admin/fulfillment/batches/{id}/pick-list`：依 SKU 彙總的數量，以及每張出貨單的明細。
+  - `GET /admin/fulfillment/batches/{id}/labels`：HTML 模擬標籤，每張都有「模擬物流標籤，非真實託運單」浮水印。
+  - `POST /admin/fulfillment/batches/{id}/status {requestId, expectedVersion, status}`：批次改為 SHIPPED 時，對每張出貨單呼叫既有的出貨流程（測試物流 adapter），維持既有規則與稽核；任一張失敗就整批回滾。
+  - 例外：`POST/GET /admin/fulfillment/exceptions`、`POST .../{id}/resolve`。
+  - `GET /admin/fulfillment/batches/{id}/export.csv`：同樣做公式注入防護。
+- 權限：303 起依序新增，管理員擁有全部；一般員工只有唯讀與揀貨清單。
