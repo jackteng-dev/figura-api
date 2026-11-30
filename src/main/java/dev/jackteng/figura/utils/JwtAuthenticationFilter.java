@@ -38,6 +38,14 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             chain.doFilter(request,response); return;
         }
         if ("POST".equals(request.getMethod()) && (path.equals("/api/payments/mock/callback") || path.equals("/api/preorder-payments/mock/callback") || path.equals("/api/payments/ecpay/callback"))) { chain.doFilter(request,response); return; }
+        if (oidcPublicRoute(path,request.getMethod())) {
+            String token=JwtUtil.extractCookieToken(request,CustomerSessionService.ACCESS_COOKIE);
+            if(token!=null && !path.endsWith("/providers")) {
+                try {var c=customers.authenticate(token);SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(new CustomerPrincipal(c.getId()),null,List.of()));}
+                catch(RuntimeException ignored){ /* LOGIN is public; LINK still requires an active bound session. */ }
+            }
+            try {chain.doFilter(request,response);} finally {SecurityContextHolder.clearContext();}return;
+        }
         if (PUBLIC.contains(path)) { chain.doFilter(request, response); return; }
         if (path.equals("/api/user") || path.startsWith("/api/user/")) { error(response, 410, "舊會員 API 已停用"); return; }
         if (path.equals("/api/customer") || path.startsWith("/api/customer/")) {
@@ -94,9 +102,24 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(principal, null, authorities));
         try { chain.doFilter(request, response); } finally { SecurityContextHolder.clearContext(); }
     }
+    public static boolean oidcPublicRoute(String path,String method) {
+        var matcher=new AntPathMatcher();
+        String base=path.startsWith("/api/mobile/")?"/api/mobile/customer/auth/oidc/":"/api/customer/auth/oidc/";
+        return (method.equals("GET")&&path.equals(base+"providers"))
+            || (method.equals("POST")&&matcher.match(base+"*/start",path))
+            || (method.equals(base.contains("/mobile/")?"POST":"GET")&&matcher.match(base+"*/callback",path));
+    }
     public static boolean customerRouteAllowed(String path,String method) {
         var matcher=new AntPathMatcher();
-        return (path.equals("/api/customer/me")&&method.equals("GET"))
+        return (path.equals("/api/customer/auth/reauth")&&method.equals("POST"))
+                    || (path.equals("/api/customer/identities")&&method.equals("GET"))
+                    || (matcher.match("/api/customer/identities/*",path)&&method.equals("DELETE"))
+                    || (path.equals("/api/customer/notifications/unread-count")&&method.equals("GET"))
+                    || (path.equals("/api/customer/notifications/read-all")&&method.equals("POST"))
+                    || (path.equals("/api/customer/push-devices")&&(method.equals("GET")||method.equals("POST")))
+                    || (matcher.match("/api/customer/push-devices/*",path)&&method.equals("DELETE"))
+                    || (path.equals("/api/customer/push/config")&&method.equals("GET"))
+                    || (path.equals("/api/customer/me")&&method.equals("GET"))
                     || (path.equals("/api/customer/calendar.ics")&&method.equals("GET"))
                     || (matcher.match("/api/customer/catalog/products/*",path)&&method.equals("GET"))
                     || (path.equals("/api/customer/browsing")&&(method.equals("GET")||method.equals("DELETE")))

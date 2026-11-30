@@ -25,7 +25,7 @@ API 的 V35–V39 都是受保護路徑（schema／權限資料），需作者�
 | P3 供應商／採購／多倉 | ✅ V38、多倉 ledger、採購、盤點、報表（單元 15、整合 15 通過；Codex 審查 2 P1／3 P2 已修正）PR #24 | ✅ PR #30（Codex 審查 3 P2 已修正；尚未瀏覽器實測） | 不適用（純員工後台） | ✅（Web） | 需受控切換；`shop.stock.enabled` 預設關閉 |
 | P4 匯入匯出與報表 | ✅ V39、四類匯入、四類匯出、六種報表（單元 21、整合 12 通過；Codex 審查 1 P1／3 P2 已修正） | 進行中 | 不適用（純員工後台） | 進行中 | `feat/v3-imports`；需受控切換；匯入開關預設關閉 |
 | P5 行事曆／評價／推薦 | ✅ V40、行事曆＋ICS、評價（審核／回覆／投票／檢舉／圖片）、規則推薦、瀏覽紀錄（單元 13、整合 14 通過；Codex 審查 4 個 P2 已修正） | 進行中 | 進行中 | 進行中 | `feat/v3-reviews`；需受控切換；`shop.reviews.enabled` 預設關閉 |
-| P6 通知中心／第三方登入 | 未開始 | | | | |
+| P6 通知中心／第三方登入 | 已實作 V41；離線編譯與單元 27 項通過，整合測試僅編譯、待隔離環境執行 | 待串接 | 待串接 | API 唯讀查詢已實作 | `feat/v3-notify`；未 commit；需受控切換，push worker／Web Push／OIDC 預設 false；真推播未實作 |
 | P7 AI | 未開始 | | | | 需要本機 GPU／模型，需本人確認 |
 | P8 3D／AR | 未開始 | | | | |
 | P9 對帳／發票／物流 | ✅ V37、對帳、Mock 發票、出貨批次（14 項單元測試、11 項整合測試通過；Codex 審查 2 個 P2 已修正）PR #23 | ✅ PR #29（尚未瀏覽器實測） | ✅ PR #15（尚未真機測試） | ✅（Web） | 需受控切換；開關預設關閉 |
@@ -35,6 +35,18 @@ API 的 V35–V39 都是受保護路徑（schema／權限資料），需作者�
 | P13 體驗升級 | 未開始 | | | | |
 | P14 沙盒展示資料 | 未開始 | | | | |
 | P15 部署交付 | 未開始 | | | | |
+
+## P6 證據（2026-12-01，本輪不連 DB／Redis）
+
+- 分支 `feat/v3-notify`，未 commit／push／PR。V41 為受保護 schema 變更，待作者受控切換；V1–V40 未改。
+- JDK 21.0.13；預設離線 Maven cache 缺 Spring parent，改用 repo 已有 `work/p4-maven-repository`，沒有下載新依賴。離線 compile 通過。
+- 單元命令：`mvn -q -o -Dmaven.repo.local=work/p4-maven-repository test -Dtest=OidcTokensTest,NotificationCenterTest,NotificationOidcContractTest -Dsurefire.failIfNoSpecifiedTests=false`。PowerShell 需將各 `-D...` 參數整組引號括住；首次未括住 surefire 參數被 shell 拆分，已修正重跑。
+- `OidcTokensTest` **15 項**：RSA／P-256 JWK 轉換與非法點、弱 key、RS256／ES256／LINE HS256、錯誤簽章／aud／iss／nonce／exp／iat／algorithm／azp、RFC 7636 S256 向量、returnTo、完整本機 discovery／JWKS／code token exchange、完整 provider 設定／HTTPS 限制。無外部 OIDC HTTP。
+- `NotificationCenterTest` **8 項**：AES-GCM nonce／AAD／篡改、末六碼遮罩、交易 INBOX／PROMOTION 預設、缺 key 404／config 不洩漏私鑰、disabled worker／OIDC 無 DB／Redis 呼叫、機密 request toString 不洩漏。
+- `NotificationOidcContractTest` **4 項**：寬鬆 Jackson 下仍拒絕 forged owner／未知欄位、V40 最大 413 → V41 414–415、兩個 staff 路由各唯一匹配／GET 授權、Cookie／Bearer allowlist／精確公開 auth verbs。
+- 最終追加既有 `JwtAuthenticationFilterTest` **7 項**與 `ReviewContractTest` **3 項**回歸，最終指定五類共 **37 項全部通過，0 failure/error/skip**。最後命令的 `-Dtest` 為 `OidcTokensTest,NotificationCenterTest,NotificationOidcContractTest,JwtAuthenticationFilterTest,ReviewContractTest`；未選任何 DB／Redis 整合測試。V1–V40 共 40 個 migration 逐一比對 HEAD blob hash，零差異；diff whitespace 檢查通過。
+- `NotificationOidcCommerceIntegrationTest` **17 項**＋`NotificationOidcDisabledIntegrationTest` **1 項**已加入並編譯，**未執行**。涵蓋 provider 隱藏、綁定登入正常 Cookie／refresh／logout、相同 Email 不建帳／合併、state 重放、token 竄改、LINK reauth／防搶綁／revoke、unlink 最後登入方式、App challenge／Bearer／refresh／logout、read-all cutoff／原結果重播／owner 隔離、偏好／舊欄位版本、FCM cap／WEB_PUSH 機密加密與遮罩、mock SENT 不重送／GONE 停用／五次退避／偏好 SKIPPED／provider 接受後 caller rollback 重試同 key、權限即時撤回與 disabled gates。所有 DB fixture 限本測試顧客與資源；last-method 案例用明確 synthetic 無密碼資料與 marker 觸達 guard，非正式免密碼再驗證入口。
+- 尚未完成：隔離 MySQL 套 V41／執行上述 18 個整合案例、真實 OIDC credentials／callback／Apple response mode、Web／App 串接驗收、真 Web Push／FCM（僅 interface／config／待辦，無 HTTP sender）。本輪不跑 `mvn package`、不啟動 Docker、不連任何 DB／Redis，不能聲稱部署／真實登入／推播完成。
 
 ## P1 證據（2026-11-30）
 

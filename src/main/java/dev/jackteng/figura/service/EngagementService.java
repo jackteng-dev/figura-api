@@ -143,39 +143,22 @@ public class EngagementService {
         return List.copyOf(kinds);
     }
 
-    // ---- 通知偏好 ----
-    @Transactional(readOnly = true)
-    public Preferences preferences(String customer) {
-        var rows = db.queryForList("SELECT email_enabled,order_updates,product_alerts,version FROM customer_notification_preference WHERE customer_id=?", customer);
-        boolean verified = Boolean.TRUE.equals(db.queryForObject("SELECT email IS NOT NULL AND email_verified_at IS NOT NULL FROM customer WHERE id=?", Boolean.class, customer));
-        if (rows.isEmpty()) return new Preferences(false, true, true, verified, email.active(), 0);
-        var r = rows.get(0);
-        return new Preferences(bool(r.get("email_enabled")), bool(r.get("order_updates")), bool(r.get("product_alerts")), verified, email.active(), ((Number) r.get("version")).intValue());
-    }
-
-    @Transactional
-    public Preferences savePreferences(String customer, PreferencesWrite in) {
-        lockCustomer(customer);
-        var rows = db.queryForList("SELECT version FROM customer_notification_preference WHERE customer_id=? FOR UPDATE", Integer.class, customer);
-        int version = rows.isEmpty() ? 0 : rows.get(0);
-        if (version != in.expectedVersion()) throw fail(HttpStatus.CONFLICT, "通知設定已在其他裝置變更，請重新載入");
-        if (rows.isEmpty()) db.update("INSERT INTO customer_notification_preference(customer_id,email_enabled,order_updates,product_alerts,version) VALUES(?,?,?,?,1)", customer, in.emailEnabled(), in.orderUpdates(), in.productAlerts());
-        else db.update("UPDATE customer_notification_preference SET email_enabled=?,order_updates=?,product_alerts=?,version=version+1,updated_at=CURRENT_TIMESTAMP(6) WHERE customer_id=?", in.emailEnabled(), in.orderUpdates(), in.productAlerts(), customer);
-        return preferences(customer);
-    }
-
+    // V41 extends the original preference/version row; legacy request bodies remain supported.
+    @org.springframework.beans.factory.annotation.Autowired private NotificationCenterService center;
+    @Transactional(readOnly=true) public Preferences preferences(String customer) { return center.preferences(customer); }
+    @Transactional public Preferences savePreferences(String customer, PreferencesWrite in) { return center.savePreferences(customer,in); }
     // ---- 站內通知匣 ----
     @Transactional(readOnly = true)
     public Inbox inbox(String customer, int page, int size, boolean unreadOnly) {
         page(page, size);
-        String where = " FROM notification_outbox WHERE recipient_ref=?" + (unreadOnly ? " AND read_at IS NULL" : "");
+        String where = " FROM notification_outbox WHERE recipient_ref=?" + NotificationCenterService.INBOX_VISIBLE + (unreadOnly ? " AND read_at IS NULL" : "");
         long total = Objects.requireNonNullElse(db.queryForObject("SELECT COUNT(*)" + where, Long.class, customer), 0L);
         var items = db.query("SELECT id,event_kind,order_id,preorder_order_id,product_id,payload,created_at,read_at" + where + " ORDER BY created_at DESC,id DESC LIMIT ? OFFSET ?",
                 (r, n) -> notice(r.getString("id"), r.getString("event_kind"), r.getString("order_id"), r.getString("preorder_order_id"), r.getString("product_id"), r.getString("payload"),
                         r.getObject("created_at", LocalDateTime.class), r.getObject("read_at", LocalDateTime.class)), customer, size, (page - 1) * size);
         return new Inbox(items, page, size, total, unread(customer));
     }
-    private long unread(String customer) { return Objects.requireNonNullElse(db.queryForObject("SELECT COUNT(*) FROM notification_outbox WHERE recipient_ref=? AND read_at IS NULL", Long.class, customer), 0L); }
+    private long unread(String customer) { return Objects.requireNonNullElse(db.queryForObject("SELECT COUNT(*) FROM notification_outbox WHERE recipient_ref=? AND read_at IS NULL"+NotificationCenterService.INBOX_VISIBLE, Long.class, customer), 0L); }
 
     @Transactional
     public ReadResult markRead(String customer, MarkRead in) {
@@ -194,6 +177,7 @@ public class EngagementService {
     private Notice notice(String id, String kind, String order, String preorder, String product, String payload, LocalDateTime created, LocalDateTime read) {
         JsonNode p; try { p = json.readTree(payload); } catch (Exception e) { p = json.createObjectNode(); }
         var text = NoticeText.of(kind, p);
+        // Keep the V27 display projection stable; per-channel preference categories are resolved separately.
         return new Notice(id, kind, product != null ? "PRODUCT" : "ORDER", text[0], text[1], order, preorder, product, created, read);
     }
     private static boolean bool(Object v) { return v instanceof Boolean b ? b : v instanceof Number n && n.intValue() != 0; }

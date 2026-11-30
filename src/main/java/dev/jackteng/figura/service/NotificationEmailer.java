@@ -19,8 +19,9 @@ public class NotificationEmailer {
     public boolean onSent(String recipient, String kind, String payload, String productId) {
         if (!sender.active()) return false;
         boolean product = productId != null;
-        var rows = db.queryForList("SELECT c.email FROM customer c JOIN customer_notification_preference n ON n.customer_id=c.id WHERE c.id=? AND c.enabled=TRUE AND c.email IS NOT NULL AND c.email_verified_at IS NOT NULL AND n.email_enabled=TRUE AND "
-                + (product ? "n.product_alerts=TRUE" : "n.order_updates=TRUE"), String.class, recipient);
+        String category=kind.startsWith("PREORDER_")?"PREORDER":kind.startsWith("PROMOTION_")?"PROMOTION":kind.startsWith("LOYALTY_")?"LOYALTY":product?"PRODUCT_ALERT":"ORDER";
+        var rows = db.queryForList("SELECT c.email FROM customer c LEFT JOIN customer_notification_preference n ON n.customer_id=c.id WHERE c.id=? AND c.enabled=TRUE AND c.email IS NOT NULL AND c.email_verified_at IS NOT NULL AND COALESCE((SELECT ch.enabled FROM customer_notification_channel ch WHERE ch.customer_id=c.id AND ch.category=? AND ch.channel='EMAIL'), (?<>'PROMOTION' AND n.email_enabled=TRUE AND "
+                + (product ? "n.product_alerts=TRUE" : "n.order_updates=TRUE")+"))=TRUE", String.class, recipient,category,category);
         if (rows.isEmpty()) return false;
         com.fasterxml.jackson.databind.JsonNode p;
         try { p = json.readTree(payload); } catch (Exception e) { p = json.createObjectNode(); }

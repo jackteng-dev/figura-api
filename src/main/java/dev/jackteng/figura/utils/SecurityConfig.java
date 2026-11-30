@@ -27,6 +27,7 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth.requestMatchers(org.springframework.http.HttpMethod.POST,
                         "/api/mobile/customer/auth/register","/api/mobile/customer/auth/login",
                         "/api/mobile/customer/auth/refresh","/api/mobile/customer/auth/logout").permitAll()
+                        .requestMatchers(request -> JwtAuthenticationFilter.oidcPublicRoute(request.getServletPath(),request.getMethod())).permitAll()
                         .anyRequest().authenticated());
         return http.build();
     }
@@ -55,6 +56,7 @@ public class SecurityConfig {
                         "/api/customer/auth/register", "/api/customer/auth/login", "/api/customer/auth/refresh", "/api/customer/auth/logout",
                         "/api/customer/auth/email/verify", "/api/customer/auth/password/forgot", "/api/customer/auth/password/reset").permitAll()
                         .requestMatchers(org.springframework.http.HttpMethod.POST,"/api/payments/mock/callback","/api/preorder-payments/mock/callback","/api/payments/ecpay/callback").permitAll()
+                        .requestMatchers(request -> JwtAuthenticationFilter.oidcPublicRoute(request.getServletPath(),request.getMethod())).permitAll()
                         .anyRequest().authenticated());
         return http.build();
     }
