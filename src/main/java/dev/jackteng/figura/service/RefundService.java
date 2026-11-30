@@ -12,6 +12,7 @@ import org.springframework.web.server.ResponseStatusException;
 import java.util.*;
 @Service
 public class RefundService {
+ @org.springframework.beans.factory.annotation.Autowired private StockLedger stockLedger;
  @org.springframework.beans.factory.annotation.Autowired private PromotionService promotions;
  private final RefundMapper refunds;private final FulfillmentMapper staff;private final OrderMapper orders;private final PaymentMapper payments;private final CatalogMapper catalog;private final OrderService orderService;private final ReturnMapper returns;private final boolean enabled,returnsEnabled;
  private final NotificationCapture notifications;
@@ -50,7 +51,7 @@ public class RefundService {
   if(reviewPayment==null){
    if(!returned||"RESTOCK".equals(returnRequest.getDisposition())){
    var lines=orders.lines(id);for(String product:lines.stream().map(CustomerOrderLine::getProductId).distinct().sorted().toList()){catalog.lock(product);catalog.lockSkus(product);}
-   for(var l:lines){if(refunds.restock(l.getSkuId(),l.getQuantity())!=1)throw conflict("回補後庫存超過上限，請先核對庫存");orders.event(id,l.getSkuId(),"RETURN",l.getQuantity());}
+   for(var l:lines){if(refunds.restock(l.getSkuId(),l.getQuantity())!=1)throw conflict("回補後庫存超過上限，請先核對庫存");stockLedger.legacyChange(l.getSkuId(),l.getQuantity(),"RETURN",id,input.requestId(),actor.getId());stockLedger.checkIfInitialized(l.getSkuId());orders.event(id,l.getSkuId(),"RETURN",l.getQuantity());}
    }
    if((returned?refunds.refundReturn(id,o.getVersion()):refunds.refund(id,o.getVersion()))!=1)throw conflict("退款狀態已變更");
   }else if(refunds.reviewed(id,o.getVersion())!=1)throw conflict("核對狀態已變更");

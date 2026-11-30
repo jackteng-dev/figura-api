@@ -11,6 +11,7 @@ import java.time.Instant;
 import java.util.*;
 @Service
 public class PaymentService {
+ @org.springframework.beans.factory.annotation.Autowired private StockLedger stockLedger;
  @org.springframework.beans.factory.annotation.Autowired private InvoiceService invoices;
  @org.springframework.beans.factory.annotation.Autowired private LoyaltyService loyalty;
  @org.springframework.beans.factory.annotation.Autowired private PromotionService promotions;
@@ -101,7 +102,7 @@ public class PaymentService {
    if(!"PENDING_PAYMENT".equals(o.getStatus())||payments.unresolvedReviews(o.getId())>0){payments.state(p.getId(),"REVIEW_REQUIRED");disposition="REVIEW_REQUIRED";}
    else {
     var lines=orders.lines(o.getId());for(String product:lines.stream().map(CustomerOrderLine::getProductId).distinct().sorted().toList()){catalog.lock(product);catalog.lockSkus(product);}
-    for(var l:lines){if(payments.consume(l.getSkuId(),l.getQuantity())!=1)throw new IllegalStateException("付款保留庫存不一致");orders.event(o.getId(),l.getSkuId(),"CONSUME",l.getQuantity());}
+    for(var l:lines){if(payments.consume(l.getSkuId(),l.getQuantity())!=1)throw new IllegalStateException("付款保留庫存不一致");stockLedger.sale(l.getSkuId(),l.getQuantity(),o.getId(),input.eventId());stockLedger.checkIfInitialized(l.getSkuId());orders.event(o.getId(),l.getSkuId(),"CONSUME",l.getQuantity());}
     promotions.onPaid("STOCK",o.getId());
     loyalty.onPayment(o.getCustomerId(),"STOCK",o.getId(),"FULL",o.getSubtotalTwd()+o.getShippingTwd()-o.getDiscountTwd());
     if(payments.paid(o.getId())!=1)throw new IllegalStateException("付款訂單狀態競爭");payments.state(p.getId(),"SUCCEEDED");invoices.onPaid("STOCK",o.getId());disposition="APPLIED";

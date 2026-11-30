@@ -258,3 +258,76 @@
   - 例外：`POST/GET /admin/fulfillment/exceptions`、`POST .../{id}/resolve`。
   - `GET /admin/fulfillment/batches/{id}/export.csv`：同樣做公式注入防護。
 - 權限：303 起依序新增，管理員擁有全部；一般員工只有唯讀與揀貨清單。
+
+---
+
+## §4 供應商、採購、多倉進銷存（Phase 3，V38）
+
+### 4.1 不變條件（最重要）
+- **可售量的唯一來源**：仍然是 `sku_inventory`（quantity＝實體可售、reserved＝保留、available＝兩者之差）。既有的購物、付款、退款、預購流程完全不改語意。
+- **多倉帳**：`stock_balance(sku, warehouse, location)` 記錄各倉、各儲位的實體數量。
+  - 對每個已啟用多倉的 SKU，恆成立：Σ(SELLABLE 倉的 on_hand) ＝ `sku_inventory.quantity`。
+  - QUARANTINE（隔離、瑕疵）與 SCRAP 倉的數量不計入可售量。
+- **延遲初始化**（不在 migration 回填資料）：
+  - SKU 第一次被多倉模組觸碰時，在同一個交易、同樣的鎖之下，建立預設倉 `MAIN`（若不存在），並寫入 `MAIN on_hand = sku_inventory.quantity`，同時記一筆 `INIT` 異動。
+  - 沒被觸碰過的 SKU 完全維持舊行為。
+- **既有流程的對應**：會改變 `sku_inventory.quantity` 的既有流程，對已初始化的 SKU 要同步調整「出貨倉」（設定 `shop.inventory.default-warehouse=MAIN`）的 on_hand，並記一筆異動，必須同一個交易。涵蓋的流程：
+  - 付款扣庫（CONSUME）。
+  - 退款或退貨回補（RETURN）。
+  - 員工庫存調整（InventoryService）。
+
+  出貨倉不足時（例如貨都已調到其他倉）回 409，要求先調撥。
+- **新流程**：多倉模組的寫入（入庫、調撥、盤點、隔離、報廢）同時更新 `stock_balance`；改變可售量時也同步更新 `sku_inventory.quantity`（含版本）。
+  - 可售量不能降到低於 `reserved`。
+  - 上鎖順序：員工／授權 → 商品（ID 排序）→ sku_inventory → stock_balance（倉別、儲位排序）→ 單據。
+- **私人倉庫不混用**：顧客的私人暫存倉庫（V28 的 `warehouse_item`）是另一個概念。新的表一律用 `stock_` 前綴，API 路徑用 `/admin/inventory/...`。
+
+### 4.2 資料
+- `stock_warehouse`：code、name、type（SELLABLE／QUARANTINE／SCRAP）、enabled、version。
+- `stock_location`：warehouse、code、enabled。
+- `stock_balance`：sku、warehouse、location（可為 NULL）、on_hand ≥ 0、version，(sku, warehouse, location) 唯一。
+- `stock_movement`：不可修改。
+  - 欄位：sku、from、to（倉與儲位）、qty、kind、ref、unit_cost、actor、request_id、created_at。
+  - kind：INIT／RECEIVE／TRANSFER／COUNT_GAIN／COUNT_LOSS／QUARANTINE／RELEASE／SCRAP／SALE／RETURN／ADJUST／PURCHASE_RETURN。
+- `stock_lot`：sku、warehouse、received_at、qty_remaining、unit_cost、po_line。用於庫齡、批次追蹤與 FIFO 報表。
+- `sku_cost`：sku、avg_cost（移動加權平均，整數 TWD 四捨五入，另存分子與分母避免累積誤差）、basis_qty。
+  - 入庫：(舊成本總額＋本次成本) ÷ (舊數量＋本次數量)。
+  - 出庫不改變單價。
+- `order_line_cost`：付款扣庫時寫入 order_kind、order_id、sku、qty、unit_cost 快照，作為銷貨成本與毛利的依據。
+- `sku_stock_policy`：safety_stock、reorder_point、reorder_qty。
+- 供應商與採購：
+  - `supplier`：code、name、contact、phone、email、payment_terms、lead_days、enabled、version。
+  - `supplier_item`：supplier、sku、supplier_sku、unit_cost、moq、lead_days。
+  - `purchase_request`：sku、qty、reason、status（OPEN／CONVERTED／REJECTED）。
+  - `purchase_order`：supplier、status（DRAFT→SUBMITTED→APPROVED→PARTIAL→RECEIVED→CLOSED；DRAFT 或 SUBMITTED 可 CANCELLED）、expected_at、payment_status（UNPAID／PARTIAL／PAID）、paid_twd、version。
+  - `purchase_order_line`：sku、qty、unit_cost、received、accepted、defective、short、preorder_batch_id（可為 NULL，關聯預購批次）。
+  - `purchase_order_event`：變更紀錄，記錄修改前後。
+  - `goods_receipt`：po、warehouse、lines。每行的 accepted 進 SELLABLE 倉，defective 進 QUARANTINE 倉。
+  - `purchase_return`：po_line、qty、從哪個倉扣。
+  - `supplier_payment`：po、amount、paid_at、note。只是付款紀錄，不實際轉帳。
+- 盤點：`stocktake` 綁一個倉，狀態 OPEN→COUNTED→POSTED／CANCELLED；`stocktake_line` 記錄 sku、location、system_qty（建立時的快照）、counted_qty。
+  - 過帳時以「目前數量」與實盤數的差額產生 COUNT_GAIN 或 COUNT_LOSS。
+  - 若期間有其他異動，以差額公式處理並在報表標示。
+- 權限：從 326 起依序新增。管理員擁有全部權限；一般員工可唯讀、可盤點（填數量），不可過帳、審核或付款紀錄。
+
+### 4.3 API（`/admin/inventory`、`/admin/purchasing`）
+- **倉庫**：倉庫、儲位 CRUD；`GET balances?sku&warehouse`。
+- **調撥**：`POST transfers {requestId, skuId, from, to, qty}`。
+- **隔離、解除、報廢**：`POST quarantine|release|scrap`。
+- **庫存政策與低庫存**：`PUT policies/{skuId}`；`GET low-stock`。
+  - 低庫存條件：可售量 ≤ safety_stock 或 ≤ reorder_point。
+  - 回傳建議採購量：max(reorder_qty, reorder_point − available − 在途數量)。
+- **盤點**：建立；`PUT lines`（批次填數）；`POST count`；`POST post`（過帳）；`POST cancel`。
+- **供應商**：CRUD 與供應品項；`GET suppliers/{id}/stats`：交期準時率、平均交期、瑕疵率、短缺率、採購金額。
+- **採購**：
+  - 需求單：建立、轉採購單、拒絕。
+  - 採購單：建立、修改（DRAFT）、submit、approve（審核者不能是建立者）、cancel、close。
+  - 收貨：`POST receipts`，支援分批。
+  - 其他：退貨、付款紀錄、變更紀錄。
+  - 未到貨追蹤：`GET purchasing/open-lines`，含逾期標記。
+- **報表**：
+  - `GET reports/aging`：依 stock_lot 分 0–30／31–90／91–180／>180 天。
+  - `GET reports/slow-moving?days=`。
+  - `GET reports/turnover?from&to`。
+  - `GET reports/margin?from&to`：營收（實付金額；模擬交易與真實交易分欄，延續 V30 報表）、成本（order_line_cost）、毛利、毛利率，依商品、品牌、分類分列。
+- **規則**：所有寫入都有全域 requestId 稽核、版本控制，未知欄位回 400；匯出 CSV 時防公式注入。

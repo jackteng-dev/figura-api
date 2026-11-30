@@ -17,6 +17,11 @@
   - 確認穩定後才設為 true（理由見 `COMMERCE_V3_DATABASE.md`「回退風險與部署順序」）。
   - 沙盒可以直接設為 true。
 
+- `SHOP_STOCK_ENABLED`（`shop.stock.enabled`）：預設 false，P3 多倉／採購／盤點寫入的總開關。
+  - 第 1 步部署時維持 false；確認穩定後才設 true（理由見 `COMMERCE_V3_DATABASE.md` V38 節）。
+  - 開過 true 之後，只能回退到含 P3 hooks 的版本。
+- `SHOP_INVENTORY_DEFAULT_WAREHOUSE`：出貨倉代碼，預設 `MAIN`。
+
 ## 回退
 
 - **開關為 false 期間**：可以回退到 main。

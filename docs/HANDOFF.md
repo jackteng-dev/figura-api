@@ -1,5 +1,16 @@
 # Figura（原 ELPSY Shop） 後端交接
 
+## 2026-11-30：Commerce V3 P3 供應商／採購／多倉（draft PR，需受控切換）
+
+- 分支 `feat/v3-inventory`，疊在 P1／P2／P9 上；Codex 實作、Claude 審查整合後 commit／push、開 draft PR，不 merge。
+- 實作：`StockCommerceController`、`StockPayloads`、`StockSupport`（P3 全域 UUID／原輸入／回應 audit）、`StockLedger`／`StockCost`、`StockInventoryService`、`PurchasingService`／`PurchasingRules`、`StockReportService`。供應商／品項、需求轉單、不同建立者審核、分批良瑕短收貨、採購退貨／付款紀錄／歷程、倉儲調撥／隔離／解除／報廢、盤點、庫齡／滯銷／週轉／毛利與安全 CSV。
+- `InventoryService`／`PaymentService`／`RefundService` 於原交易同步已啟用 SKU；INIT 在原 quantity 鎖下建立 MAIN 餘額，SELLABLE sum＝quantity、quantity≥reserved。reserve／release 語意不變。出貨倉預設 MAIN（可設 `SHOP_INVENTORY_DEFAULT_WAREHOUSE`），不足回 409，需先調撥；消耗該倉的儲位，退款／人工補量回無儲位餘額。已出貨 RESTOCK 經原 RefundService 回補，NO_RESTOCK 不動庫存。
+- 成本以精確有理數 total cost／basis qty 保存，讀時 HALF_UP；付款成本快照保留精確分數供退款。未知期初成本不編造，回 null／missing。`PreorderMoneyService` 僅在 FULL／BALANCE 付清時取連結的已審核 PO 加權單價快照，缺來源則 null 並標記；完全不啟用或修改預購現貨庫存。
+- V38 僅 additive，新空表＋guard／權限資料，沒有庫存回填或自動排程，V1–V37 未改；不混用 V28 私人暫存倉庫。**受保護 schema／權限變更（326–382），作者在伺服器安排受控切換後才可 merge。** 多倉初始化後，回退 binary 必須有 hooks，或先停止庫存相關寫入。
+- 總開關 `shop.stock.enabled`（`SHOP_STOCK_ENABLED`）預設 false：關閉時 P3 寫入一律 404、不初始化任何款式；已初始化款式的 hooks 照常。部署分兩步，見 DATABASE V38 節。
+- 驗證（本機隔離 MySQL／Redis）：單元 15 項、`StockCommerceIntegrationTest` 14 項、`StockDisabledIntegrationTest` 1 項通過；全套 `mvn package` 只剩既有 2 個 `StaffAccessIntegrationTest` 角色分頁環境錯誤。Codex 唯讀審查 2 個 P1、3 個 P2 已修正（細節見 PROGRESS）。
+- 下一步：P3 Web 後台與 App；伺服器受控切換由作者安排。
+
 ## 2026-11-30：Commerce V3 P9 財務與出貨批次（本機未提交）
 
 - 分支 `feat/v3-finance`，保留原本未提交的 API_CONTRACT §3。本輪未 commit／push／開 PR，依作者本輪明確要求；未碰任何 DB、未跑 Docker。
