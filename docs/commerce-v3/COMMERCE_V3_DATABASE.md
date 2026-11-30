@@ -166,3 +166,56 @@ erDiagram
 - JDK 21.0.13，使用 repo 內既有離線快取 `-Dmaven.repo.local=work/maven-repository`：`mvn -q -o compile` 通過；指定 `*Invoice*Test,*Recon*Test` 單元測試通過（14 項）。預設使用者 Maven 快取缺 Spring Boot parent，第一次指令失敗，未下載新依賴。
 - 新增 `ReconciliationIntegrationTest`（2）、`FinanceInvoiceIntegrationTest`（5）、`FinanceInvoiceManualIntegrationTest`（1）、`FulfillmentBatchIntegrationTest`（3），共 11 項整合測試已編譯，沒有 `SHOP_MYSQL_INTEGRATION` 時略過。涵蓋比對四狀態、resolve／close、auto／manual issue、設定檔驗證、付款及退款 provider 故障回滾、當月作廢／跨月折讓、預購尾款、版本／冪等／權限、批次揀貨／標籤／原流程出貨／整批回滾／例外解決。
 - **未實測**：隔離 MySQL 套 V37、以上 11 項整合案例、瀏覽器及列印、伺服器受控切換／回退。依本輪要求不跑 Docker、不連任何 DB、不 commit。審查者須在隔離空 DB 跑整合測試後再判定 P9 驗收。
+
+## V40：行事曆、評價、推薦（Phase 5，2026-11-30）
+
+分支 `feat/v3-reviews`，疊在 P1／P2／P9／P3／P4 上。權威規則為 `COMMERCE_V3_API_CONTRACT.md` §6。**新增 migration 位於受保護路徑，有 schema／權限變更，需作者受控切換後才能 merge；本輪未連任何資料庫、未套 migration、未 commit／push。V1–V39 未修改。**
+
+| 新物件 | 用途與約束 |
+|---|---|
+| `product_review` | UNIQUE(product_id,customer_id)；PENDING／APPROVED／REJECTED／HIDDEN／DELETED；評分 1–5；version；is_demo 預設 false；墓碑清空 title／body／reply，不允許重建 |
+| `product_review_image` | 每則 position 0–2；私有、不可變隨機 object_key；解碼後 width／height／SHA／content_type／size；同交易沿用 V11 cleanup queue |
+| `review_vote` | PK(review_id,customer_id)；同交易維護 helpful_count；不能投自己；可撤回 |
+| `review_report` | UNIQUE(review_id,customer_id)；原因 SPAM／ABUSE／INAPPROPRIATE／OTHER；OPEN／DISMISS／HIDE；處理人僅內部保存 |
+| `review_command` | PK(customer_id,request_id)，跨評價寫入共用顧客內空間；指紋核對 action／target／原版本／正規化內容；重播目前狀態，不復活墓碑 |
+| `review_audit` | 評價域全域 requestId；actor／action／fingerprint／前後狀態與版本；員工改動與稽核同交易 |
+| `customer_browsing` | PK(customer_id,product_id)，同商品更新最新時間；顧客鎖序列化後刪超出 50 筆的最舊紀錄 |
+| `customer_personalization` | 每人一筆；未設定視為 true；關閉立即清除且停止記錄。用途僅最近瀏覽／推薦，P11 再檢視預設同意政策 |
+| `product_affinity` | PK(product_id,other_id)，非自己且 score≥2；每日每商品一個短交易，原子替換該商品的來源 |
+
+### 權限與安全
+
+V39 最大權限為 406，V40 使用 407–413：reviews.list（GET /admin/reviews，admin_router `/admin/reviews`）、reviews.moderate、reviews.reply、reviews.reports.list、reviews.reports、reviews.detail、reviews.images.read。role 1 全部；role 2 只有 407、410、412、413 四個 GET。獨立 path／verb；詳情 UUID pattern 不會吃到其他路徑，合約測試逐一驗證 AntPathMatcher 唯一匹配。
+
+顧客寫入：customer → product FOR SHARE → review；投票／檢舉：customer → review；員工：live actor/grant → review → report。`expectedVersion` 不符回 409。商品身分不可改，圖片／刪除先非鎖定讀 product hint，再依上述順序取得鎖。review_command／audit 唯一鍵衝突回 409 並回滾。所有 JSON command 在全域寬鬆 Jackson 下仍拒絕未知欄位；owner 只取 CustomerPrincipal。Cookie、CSRF 與 `/mobile/customer` Bearer 共用 allowlist，不新增 CSRF 豁免。
+
+圖片沿用 ImageDecoder（PNG/JPEG、5 MB、4096 邊長、1600 萬像素、重新編碼去 metadata）、ImageObjectStore 私有 bucket、ImageCleanupService 獨立已提交 reservation。主交易鎖 queue 後 put，成功綁定才 unqueue；失敗保留 orphan。ImageMapper.referenced 增加 review image，避免刪掉有效引用。不是 SQL/S3 分散式原子交易。本人與員工可讀待審圖，公開圖僅 APPROVED＋上架非 AI 商品，全部 no-store，不公開 object key。
+
+### 行事曆與推薦決策
+
+- 日期區間以開始日含、結束日不含呈現；批次 arrival_to 轉 ICS DTEND 時加一日。期限從台北時間轉 UTC；DTSTAMP 為伺服器 UTC。UTF-8 75 octet 折行包含續行空白；CRLF；反斜線、逗號、分號、換行跳脫。
+- RFC 5545 的 DATE 不支援只有月份。月份事件保留 JSON `month`＋`monthOnly=true`、start/end=null；ICS 使用 METHOD:PUBLISH 的無日期 VEVENT＋`X-FIGURA-RELEASE-MONTH` 與日期未定說明，不假造月初。部分行事曆客戶端可能略過無日期事件；精確日期確認後同一 UID 才帶 DTSTART。
+- 私人 ICS 只附本人有效預購的預估到貨與 DUE 尾款期限，不含收件資料；`Cache-Control: private, no-store`；不發訂閱 token。
+- 推薦優先 SAME_WORK → SAME_BRAND → SAME_CATEGORY → BOUGHT_TOGETHER，每來源最多 8，合併最多 12 且排自己／不可買。沿用 CatalogService 現貨可售量與可下單預購判斷；沒有 affinity 時省略。
+- affinity 用 180 天 PAID 的 checkout_group_order，現貨／預購 UNION 去重，每群組每商品只算一次，排除已退款訂單；共購至少兩組。排程預設關閉，分頁讀商品；180 天彙總在不持有資源鎖時完成，再以每商品短交易替換最多八個關聯。來源與關聯商品的 FK 鎖按 ID 排序（來源 FOR UPDATE，其餘 FOR SHARE），避免多個 job 的反向等待。
+- 熱銷用 OpsService 相同的 PAID 現貨／預購件數來源，30 天、排除退款，含模擬／綠界測試並附說明；新品依上架後 updated_at 排序；即將發售保留 60 天內月份精度資訊。
+- 登入顧客開公開商品詳情會記錄；App 透過本人詳情入口取得相同公開商品資訊並記錄。關閉個人化後不記錄。**同角色推薦不做**，缺角色主檔，留待後續選擇性擴充。
+
+### API 補充（路徑省略 /api）
+
+公開：`GET /catalog/calendar|calendar.ics?from=YYYY-MM&months=1..6`、`GET /catalog/products/{id}/reviews?page=1`、`GET /catalog/products/{id}/recommendations`、`GET /catalog/home-sections`。商品詳情新增 `ratingSummary {average,stars,total}`；列表／搜尋不計分，欄位為 null。公開 review 有 displayName 遮罩、purchased、isDemo／demoLabel、商家回覆標籤，不回 owner／Email／訂單／員工姓名。
+
+顧客以下路徑同時有 `/mobile/customer/...` Bearer 別名（圖片 URL 的 /customer 前綴亦可替換）：
+
+- `GET /customer/reviews`、`PUT /customer/reviews/products/{productId}`：`{requestId,expectedVersion,rating,title,body}`；新增版本 0，編輯帶目前版本；回 `{id,status,version,replayed}`。
+- `DELETE /customer/reviews/{id}`：`{requestId,expectedVersion}`；DELETE 圖片 `/images/{position}` 同 body。
+- `POST /customer/reviews/{id}/images`：multipart `command` JSON `{requestId,expectedVersion}`、`file`；最多三張，成功重新審核。`GET` 本人圖片 `/images/{position}` 可在待審時預覽。
+- `PUT /customer/reviews/{id}/vote`：`{requestId,expectedVersion,helpful}`；false 撤回。
+- `POST /customer/reviews/{id}/reports`：`{requestId,expectedVersion,reason,note}`；第三筆 OPEN 同交易改 PENDING。
+- `GET /customer/calendar.ics`（同公開篩選）；`GET|DELETE /customer/browsing`；`GET|PUT /customer/personalization`（PUT `{enabled}`）；`GET /customer/catalog/products/{id}`。
+
+員工：`GET /admin/reviews?status=`、`GET /admin/reviews/{id}`（含圖與唯讀 audit）、`GET /admin/reviews/{id}/images/{position}`、`GET /admin/review-reports`；`POST /admin/reviews/{id}/moderation {requestId,expectedVersion,status}`；`PUT .../reply {requestId,expectedVersion,body}`；`POST .../reports/{reportId}/handle {requestId,expectedVersion,action}`（DISMISS／HIDE）。審核 APPROVED 前需將 OPEN 數處理到三筆以下。
+
+### 驗證界線
+
+新增純單元／合約測試 12 項：CalendarIcsTest（3）、ReviewMathTest（2）、RecommendationRulesTest（2）、ReviewContractTest（3）、ReviewDisabledTest（2）。整合 ReviewCommerceIntegrationTest（12，其中圖片另需 SHOP_IMAGES_INTEGRATION=true）與 ReviewDisabledIntegrationTest（1）已編譯，**本輪不執行**；需在明確隔離的全新 MySQL／Redis／圖片 bucket 驗證 V40、交易與權限。圖片測試生成 in-memory PNG，拒絕未標示 test／integration 的 bucket，僅刪除自己的 object keys。沒有部署、正式收款、App 真機或瀏覽器驗收證據。
