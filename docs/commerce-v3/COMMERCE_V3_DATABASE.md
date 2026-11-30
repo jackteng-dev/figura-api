@@ -1,5 +1,35 @@
 # Commerce V3 資料庫變更
 
+## V41：通知中心與 OIDC（Phase 6，2026-12-01）
+
+`feat/v3-notify`，權威契約 §7。**新增 schema／權限位於受保護路徑，需作者在伺服器執行受控切換後才可 merge；本輪未套 migration、未連 DB／Redis、未 commit。V1–V40 bytes 不變。**
+
+| 新物件 | 契約與保存內容 |
+|---|---|
+| `customer_notification_channel` | customer＋category＋channel 主鍵，五類×三管道；CHECK 禁止關閉 ORDER／PREORDER INBOX。無列時 PROMOTION 全關、其他 INBOX／PUSH 開；EMAIL 繼承 V27 欄位 |
+| `customer_push_device` | 全域 endpoint_hash 唯一；endpoint_ciphertext 是包含 endpoint/token、p256dh、auth 的完整 AES-GCM envelope，另存末六碼；customer/device 作 AAD，12-byte 隨機 nonce；最多十台啟用裝置 |
+| `push_delivery` | outbox＋device 唯一；PENDING／SENT／FAILED／DEAD／SKIPPED，最多五次；固定 UUID 作 provider delivery key；無機密內容 |
+| `mock_push_receipt` | 獨立已提交 mock 接受證據，無資源 FK，主交易回滾後仍可冪等核對；只存 delivery key／安全 payload SHA |
+| `notification_command` | 顧客內 requestId 空間，READ_ALL 與 REGISTER 共用；保存 fingerprint＋原結果 JSON，不保存裝置機密；同 ID 改內容 409 |
+| `customer_identity` | provider＋subject 唯一、customer＋provider 唯一；僅明確 LINK 新增，不依 Email 建帳號／合併；解除實際刪除關聯，audit 保留 |
+| `customer_identity_audit` | LINK／UNLINK／LOGIN、customer／provider／IP SHA256／時間；無 code、token、subject 或 provider credentials |
+
+沿用 V14／V27 outbox、recipient_ref、read_at。新增 nullable `notification_outbox.push_expanded_at` 與索引供短交易展開；不改 capture、不回填歷史資料。Worker 開啟後逐筆標記未展開 outbox，只使用通知建立前已存在的啟用裝置，避免新裝置補收舊通知。角色權限 414 `push.deliveries.list`（選單 `/admin/push-deliveries`）、415 `identities.read`；role 1／2 均只有這兩個 GET，staff projection 不含 subject／Email。
+
+### 寫入與相容規則
+
+- 偏好／裝置：customer FOR UPDATE → 對應列；read-all 用 customer FOR SHARE → unique command reservation → outbox，避免與既有 email dispatch 的 outbox → customer FK share lock 形成反向等待。相同 requestId 的並發 INSERT 等原交易提交後回原結果，不重做更新。expectedVersion 沿用 V27。GET 偏好回完整 15 格；PUT `channels:[{category,channel,enabled}]` 可局部更新；禁止混用 channels 與舊三個 Boolean。舊 body 仍支援，emailEnabled=false 關閉全部 Email，true 不默認開啟 PROMOTION；PROMOTION 只能明確 opt-in。新欄位為權威，舊 email_enabled 是任一 Email 開啟、order_updates 是 ORDER／PREORDER Email 的 OR、product_alerts 對應商品 Email。
+- INBOX 偏好影響清單／未讀計數，原 outbox 列保留；交易 INBOX 永遠保留。既有 read API 與 inbox 的 PRODUCT／ORDER 顯示分類不變，管道偏好另用五類內部分類。read-all `{requestId,before}` 以 API 既有 local datetime（台北）為截止，created_at<=before，重送回原 updated／unread，不把新通知標掉。裝置重送亦回原安全投影；再 GET 可核對現在狀態。
+- 裝置解除／revokeAll 採停用，保留 delivery 歷史；只計啟用裝置的十台上限。跨顧客使用相同 subscription 回 409，不能轉移裝置。私鑰未設或少於 32 字元，註冊回 404「推播尚未啟用」。清單僅回 `******`＋末六碼。
+- Push expansion：outbox SKIP LOCKED → 插入 delivery；dispatch：delivery SKIP LOCKED → device。每筆短交易，送前重查偏好／顧客／裝置啟用；失效裝置或偏好關閉改 SKIPPED；失敗 5/10/20/40 秒退避，第五次 DEAD，GONE／UNREGISTERED 立即 DEAD 並停用裝置。MOCK 無網路 I/O；未來真 adapter 必須先增加 lease/fencing／有界 timeout／reconcile，不能直接把 HTTP 放在持鎖交易內。
+- OIDC：設定的 exact redirect URI 白名單，不接受請求覆寫。Redis state（600 秒）Lua 原子 GET＋DEL；web 保存 verifier，App 只保存 challenge 並於 POST callback 送 verifier。PKCE、nonce、provider／realm 均須吻合。10 分鐘 reauth marker 綁目前 session（含 jti）與 password stamp；refresh、revoke／reset 均令舊 marker 無效。LINK callback 即使 Strict Cookie 未隨跨站 GET 送出，仍核對原 session 存活＋reauth；不放寬 Cookie。
+- 身分寫入：customer → identity，與稽核同交易；登入在 identity 鎖內發原生 session，DB 回滾會比較 jti 撤回剛發的 session。未綁定回 `UNLINKED`＋「此帳號尚未綁定」，只有 verified Email 可預填；不建立 customer。解除須再驗證且至少留密碼或另一 provider。
+- ID token：java-jwt RS256／ES256，手動 RSA／P-256 JWK 轉換；僅 LINE 可 HS256（channel secret）。核對 issuer、audience（多 aud 另核 azp）、exp、iat 距當下±120 秒、nbf、nonce、subject。JWKS／discovery 最多快取 5 分鐘；HTTP connect 3 秒、request 5 秒、128 KiB 硬上限、不跟 redirect。預設只允 HTTPS，測試才允明確的 127.0.0.1 HTTP。
+
+### 本輪驗證界線
+
+Java 21，`mvn -q -o -Dmaven.repo.local=work/p4-maven-repository compile`；指定單元 `OidcTokensTest`（15）、`NotificationCenterTest`（8）、`NotificationOidcContractTest`（4）。整合 `NotificationOidcCommerceIntegrationTest`／`NotificationOidcDisabledIntegrationTest` 已加入並編譯，需 `SHOP_MYSQL_INTEGRATION=true` 與明確隔離 DB／Redis 才執行；本輪依要求不跑。沒有 migration 實套、正式 OIDC／推播、瀏覽器或 App 驗收證據。最終測試結果同步記錄於 PROGRESS／HANDOFF。
+
 ## V39 匯入匯出與報表（Phase 4，2026-11-30）
 
 `feat/v3-imports` 疊在 P1／P2／P9／P3 上；新增 `V39__imports_exports_reports.sql`，V1–V38 bytes 不變。**這次有 schema 與權限資料變更，位於受保護路徑；作者須先完成伺服器端受控切換，不能一般 merge 後等待自動 CD。** 本輪不連 DB，未套 migration、未提交。

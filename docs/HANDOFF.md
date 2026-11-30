@@ -1,5 +1,30 @@
 # Figura（原 ELPSY Shop） 後端交接
 
+## 2026-12-01：Commerce V3 Phase 6（V41，未 commit／未部署）
+
+- 分支 `feat/v3-notify`（疊在 P1／P2／P9／P3／P4／P5），依 API 契約 §7 實作。`git fetch origin main` 被 `.git/FETCH_HEAD` 寫入權限拒絕；改以已連線 GitHub 工具讀 main HANDOFF／commit，核對實際 main SHA `f74480db00bc0cda73f7e21ebc07d698f86b4bba` 與本地 origin/main／merge-base 一致，保留 stack。
+- 通知：延伸原 outbox／偏好，未讀計數、cutoff read-all 原結果重播、五類×三管道、舊欄位同步；ORDER／PREORDER INBOX 不可關，PROMOTION 預設全關。裝置 cap 10、所有 subscription 機密 AES-GCM envelope、末六碼遮罩、session revokeAll 停用裝置。
+- 推播：PushProvider／MockPushProvider、獨立耐久 mock receipt、PushDispatcher 短交易 SKIP LOCKED／最多五次退避／GONE 或 UNREGISTERED 停用；per-outbox/device 唯一。WebPushProvider／FcmPushProvider 只有 interface／設定契約，沒有真實送出。
+- OIDC：預設 false；完整設定才列 provider；Redis 600 秒一次性 state＋nonce＋PKCE，網站 verifier／App challenge 分離；java.net.http 有界 discovery／JWKS cache，手動 RSA／P-256 JWK＋java-jwt RS256／ES256、LINE HS256；驗簽與 claims。LINK／unlink 須 session 綁定密碼 reauth，身分＋audit 同交易；無 Email 自動建帳／合併。成功沿用 Cookie／Bearer session，state replay 拒絕，回滾撤回剛發 session。
+- 重要檔案：`NotificationCenterService`／`NotificationCenterController`／`PushDeviceCipher`／`PushDispatcher`／`PushJob`／`MockPushProvider`、`OidcSettings`／`OidcTokens`／`OidcService`／`OidcController`、原 CustomerSessionService／EngagementService／NotificationEmailer／安全鏈；V41 權限 414／415（role 1／2 均唯讀，選單 `/admin/push-deliveries`）。
+- 驗證：JDK 21，預設 Maven cache 缺 parent；使用既有 `work/p4-maven-repository` 離線 compile 成功。`OidcTokensTest` 15、`NotificationCenterTest` 8、`NotificationOidcContractTest` 4，加上既有 `JwtAuthenticationFilterTest` 7／`ReviewContractTest` 3，最終 **37 項全部通過（0 failure/error/skip）**；詳細命令與覆蓋見 COMMERCE_V3_PROGRESS。本輪 `mvn package` 未跑，18 項整合測試僅編譯，未連 DB／Redis。
+- 整合來源：`NotificationOidcCommerceIntegrationTest`／`NotificationOidcDisabledIntegrationTest`，以環境 opt-in 與 properties gates；內建 `LocalOidcIssuer`（JDK HttpServer、127.0.0.1、隨機 RSA／discovery／JWKS／token），無真實 provider。需隔離 DB／Redis 實跑後再判定交易／migration／安全鏈驗收。
+- **受保護路徑／schema 變更**：新增 `src/main/resources/db/demo-migration/V41__notification_center_and_oidc.sql`，V1–V40 未改。不可一般自動 CD 套 migration，需作者先受控切換才 merge。本輪依明確要求不啟動 Docker、不碰任何 DB／Redis、不 commit／push／PR；工作留於本地未提交。
+- 待辦：隔離整合與 V41 實套／回退、前端與 App 串接、真 Google／LINE／Apple 與 callback／平台規則驗收、真 Web Push／FCM adapters 另作。flags／私有 keys 見 `commerce-v3/COMMERCE_V3_SERVER_HANDOFF.md`；啟用步驟列 `CLOUD_LOCAL_FOLLOWUP.md` 與新 `COMMERCE_V3_FREE_SERVICES.md`。
+
+本輪檔案清單（35 個，以下 Java 名稱均含 `.java`）：
+
+- `src/main/java/dev/jackteng/figura/controller/`：NotificationCenterController、OidcController。
+- `src/main/java/dev/jackteng/figura/dto/`：EngagementPayloads、NotificationCenterPayloads、OidcPayloads。
+- `src/main/java/dev/jackteng/figura/service/`：CustomerSessionService、EngagementService、NotificationEmailer、NotificationCenterService、PushDeviceCipher、PushProvider、MockPushProvider、WebPushProvider、FcmPushProvider、PushDispatcher、PushJob、OidcSettings、OidcTokens、OidcService。
+- `src/main/java/dev/jackteng/figura/utils/`：JwtAuthenticationFilter、MobileAuthenticationFilter、SecurityConfig。
+- `src/main/resources/db/demo-migration/V41__notification_center_and_oidc.sql`（新增；40 個既有 migration 逐一 git blob hash 核對零差異）。
+- `src/test/java/dev/jackteng/figura/`：NotificationOidcCommerceIntegrationTest、NotificationOidcDisabledIntegrationTest。
+- `src/test/java/dev/jackteng/figura/service/`：LocalOidcIssuer、OidcTokensTest、NotificationCenterTest、NotificationOidcContractTest。
+- `docs/`：HANDOFF.md、CLOUD_LOCAL_FOLLOWUP.md；`docs/commerce-v3/`：COMMERCE_V3_DATABASE.md、COMMERCE_V3_PROGRESS.md、COMMERCE_V3_SERVER_HANDOFF.md、COMMERCE_V3_FREE_SERVICES.md。
+
+最終工作目錄有以上預期未提交修改／新增，staged 為空，分支仍為 feat/v3-notify；diff whitespace 檢查通過。沒有 commit／push 或修改 Git refs。與 origin/main 的 stat 包含前置 stack V35–V40；本輪新增受保護檔案僅 V41（untracked，`git diff --stat` 不會計入，已另核對 status）。
+
 ## 2026-11-30：Commerce V3 Phase 5（V40，draft PR，需受控切換）
 
 - 整合驗證與審查修正見 `docs/commerce-v3/COMMERCE_V3_PROGRESS.md`「P5 證據」：隔離 DB／圖片儲存套用 V40，整合 14、單元 13 通過；Codex 審查 4 個 P2 已修正（瀏覽紀錄改 POST、App 圖片網址、ICS、已刪評價的檢舉）。以下為實作當時的紀錄。

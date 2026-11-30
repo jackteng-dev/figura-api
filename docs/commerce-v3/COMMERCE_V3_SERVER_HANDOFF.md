@@ -1,5 +1,38 @@
 # Commerce V3 伺服器部署交接（持續更新）
 
+## Phase 6：通知中心與 OIDC（V41，未部署）
+
+**有 schema／權限變更，不能一般 CD 自動套用。** `V41__notification_center_and_oidc.sql` 位於受保護 `src/main/resources`；作者須暫停 CD → 備份 → 隔離副本試套 V41／整合驗證／舊版回退演練 → verify CI 通過的 PR 受控 merge／發布／套正式 → 恢復 CD。V1–V40 不改。此次依要求未 commit／push／PR、未啟動 Docker、未碰任何 DB／Redis。
+
+| 設定（私有 env） | 預設／用途 |
+|---|---|
+| `SHOP_PUSH_WORKER_ENABLED` → `shop.push.worker-enabled` | false；只使用 MockPushProvider，true 仍是模擬送達，無外部網路 |
+| `SHOP_PUSH_DEVICE_KEY` | 未設定；至少 32 字元高熵私有 secret，domain-separated SHA256 衍生 AES-256-GCM key；未設註冊 404。需離線保存，不能直接換 key，換前必須規劃重新加密／重新註冊與隔離回復測試 |
+| `SHOP_PUSH_WEB_ENABLED` → `shop.push.web.enabled` | false；且須同時有裝置 key／VAPID 公私鑰，config 才回 enabled:true＋publicKey；此旗標只開訂閱設定，沒有真實 sender |
+| `SHOP_PUSH_WEB_PUBLIC_KEY`／`SHOP_PUSH_WEB_PRIVATE_KEY`／`SHOP_PUSH_WEB_SUBJECT` | VAPID 設定鍵，subject 是未來聯絡 URI；私鑰留私有 env；只有 public key 可回前端 |
+| `SHOP_PUSH_FCM_ENABLED`／`SHOP_PUSH_FCM_PROJECT_ID`／`SHOP_PUSH_FCM_SERVICE_ACCOUNT_PATH` | 預留 FCM adapter 設定鍵（enabled 預設 false）；服務帳號檔唯讀私有掛載，不入 Git；目前設定不會啟用 HTTP sender |
+| `SHOP_OIDC_ENABLED` → `shop.oidc.enabled` | false；providers 回空，其餘 OIDC／reauth／identity API 404 |
+| `SHOP_OIDC_{GOOGLE,LINE,APPLE}_ISSUER` | 固定 issuer；只允 HTTPS，discovery issuer 必須逐字一致 |
+| `SHOP_OIDC_{GOOGLE,LINE,APPLE}_CLIENT_ID` | 伺服器 private config |
+| `SHOP_OIDC_{GOOGLE,LINE}_CLIENT_SECRET` | Google secret／LINE channel secret；LINE HS256 驗證亦使用此值 |
+| `SHOP_OIDC_APPLE_PRIVATE_KEY`／`SHOP_OIDC_APPLE_TEAM_ID`／`SHOP_OIDC_APPLE_KEY_ID` | PKCS8 P-256 PEM，可用字面 `\n`；以 ES256 動態產生 5 分鐘 Apple client_secret；不能進 repo 或日誌 |
+| `SHOP_OIDC_{GOOGLE,LINE,APPLE}_REDIRECT_URI` | 各 provider 事先註冊的 exact web callback URI；不由 request 決定 |
+| `SHOP_OIDC_{GOOGLE,LINE,APPLE}_MOBILE_REDIRECT_URI` | 各 provider／App 白名單的 exact custom scheme／Universal Link；未設就不列於 mobile providers |
+
+`shop.push.fixed-delay-ms` 預設 30000，MOCK 每輪最多 20 筆。`SHOP_OIDC_ALLOW_LOOPBACK_HTTP` 預設 false，**只供測試本機 issuer，正式不得設 true**。無任何正式 provider credentials 已申請／已驗證的聲明。provider 列表只依必填設定完整性顯示，不在 GET 時發 discovery 請求；錯誤金鑰會在交換／驗證時拒絕，不降級。
+
+前端 API 補充（省略 `/api`，顧客除 web GET callback 外均有 `/mobile/customer` 別名）：
+
+- `GET /customer/notifications/unread-count` → `{unread}`；`POST /customer/notifications/read-all {requestId,before}` → 原 `{updated,unread}` 重播。
+- `GET/PUT /customer/notification-preferences`：PUT `{expectedVersion,channels:[{category,channel,enabled}]}`，或完整舊三 Boolean body；不可混用。五類×三管道，交易 INBOX 不可關，PROMOTION 預設全關。
+- `GET/POST /customer/push-devices`、`DELETE /customer/push-devices/{id}`；POST `{requestId,kind,endpoint|token,p256dh?,auth?,label}`，WEB_PUSH 需三個訂閱欄位，FCM 只收 token；回 `endpoint` 遮罩，無任何機密。`GET /customer/push/config` 只回 enabled／公鑰。
+- `GET /customer/auth/oidc/providers` → provider 名稱陣列。POST `.../{provider}/start {intent,returnTo?,deviceId?,rememberMe?,codeChallenge?}` → `{authorizationUrl,state}`。web GET callback 回 JSON `{status,returnTo,email?,session?,message?}`；LOGIN 成功發原 Cookie，未綁定回 UNLINKED，不能自動註冊。前端需明確處理 callback JSON 再導向經驗證的 returnTo，並維持 no-store／no-referrer。
+- App 自產 verifier（43–128 字元）／S256 challenge，start 只送 codeChallenge。provider 導回 App 後，POST `/mobile/customer/auth/oidc/{provider}/callback {code,state,codeVerifier}`；成功的 `session` 為原 `{accessToken,refreshToken,expiresIn,customer}`，原 refresh／logout 照舊。不能把 Bearer 寫 Cookie 或 URL。
+- LINK 前 POST `/customer/auth/reauth {password}`，marker 有效 600 秒、每顧客 10 分鐘最多 10 次；與目前 session／密碼綁定，refresh 後須重驗。GET `/customer/identities`、DELETE `/customer/identities/{provider}`；解除亦需 reauth。Cookie 寫入仍 CSRF，無新增豁免；App Bearer 只走原 mobile 安全鏈。
+- 員工 GET `/admin/push-deliveries?page&pageSize`（≤50）、GET `/admin/customers/{id}/identities`；live actor/grant 核對，無 subject／Email。權限 414／415，role 1／2 唯讀。
+
+部署前待辦見 `CLOUD_LOCAL_FOLLOWUP.md` 與 `COMMERCE_V3_FREE_SERVICES.md`。反向代理應避免記錄 callback query（code/state）與 POST body，保留 no-store／no-referrer；勿把包含 credentials 的 HTTP／SQL debug 開在正式環境。新的 OIDC 應用程式失敗日誌只有固定流程階段／例外類別，audit 無 token。真 Web Push／FCM 需另作 provider adapter、lease/fencing／reconcile 與隔離裝置驗收，現有 worker 不能宣稱真實送達。
+
 **狀態**：尚未部署。這份文件隨每個階段增補，最終版會附完整的 Server Claude 提示詞。
 
 ## 待部署項目

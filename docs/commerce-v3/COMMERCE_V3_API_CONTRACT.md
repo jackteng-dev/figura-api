@@ -459,3 +459,46 @@
 - `product_affinity`（product_id、other_id、score、computed_at）
 - 權限從下一個可用編號起：`reviews.list`（admin_router `/admin/reviews`）、`reviews.moderate`、`reviews.reply`、`reviews.reports`；管理員全部，一般員工只讀。
 - 開關：`shop.reviews.enabled`（預設 false，關閉時顧客寫入 404、公開評價列表回空）。行事曆與規則推薦唯讀，不設開關。
+
+---
+
+## §7 通知中心與第三方登入（Phase 6，V41）
+
+### 7.1 通知中心（延伸 V14／V27，不另建一套）
+
+- **收件匣**沿用 `notification_outbox`（V27 已有 `recipient_ref`、`read_at`）。新增：
+  - `GET /customer/notifications/unread-count`
+  - `POST /customer/notifications/read-all`（`{requestId, before}`：只把 `created_at<=before` 的標為已讀，避免把讀取當下才進來的新通知也標掉；同 requestId 重送回原結果）
+  - 既有 `POST /customer/notifications/read`（單筆／多筆）不變。
+- **偏好設定**擴充 `customer_notification_preference`：每個類別（`ORDER`、`PREORDER`、`PRODUCT_ALERT`、`PROMOTION`、`LOYALTY`）× 管道（`INBOX`、`EMAIL`、`PUSH`）。收件匣的交易類通知（`ORDER`、`PREORDER`）不可關閉；`PROMOTION` 預設全部關閉（P11 行銷同意上線前不得預設開啟）。舊欄位保留並同步（向下相容）。`GET/PUT /customer/notification-preferences`（`expectedVersion`）。
+- **推播裝置**（`customer_push_device`）：`POST /customer/push-devices`（`{requestId, kind: WEB_PUSH|FCM, endpoint 或 token, p256dh, auth, label}`）、`GET`、`DELETE /customer/push-devices/{id}`。每位顧客最多 10 台，超過時拒絕（不自動刪最舊）。endpoint／token 視為機密：只回遮罩後的末 6 碼，不寫入日誌。登出全部裝置時（既有 session 撤銷）一併停用推播裝置。
+- **派送**：既有 outbox capture 不變。新增 `PushDispatcher`（`shop.push.worker-enabled` 預設 false）：每筆 outbox 依偏好與裝置展開成 `push_delivery`（outbox_id＋device_id 唯一），以 `PushProvider` 介面送出。
+  - 目前只有 `MockPushProvider`（不連外，記錄「模擬送達」）。`WebPushProvider`（VAPID）與 `FcmPushProvider` 只有介面、設定鍵與待啟用文件，**未實作實際送出**，也不宣稱已啟用。
+  - 每筆短交易、`SKIP LOCKED`、最多 5 次退避、失效（410／UNREGISTERED）自動停用裝置；不重送已 `SENT` 的 delivery。
+- **VAPID 公鑰**：`GET /customer/push/config` 只在 `shop.push.web.enabled=true` 且已設定金鑰時回公鑰，否則回 `enabled:false`，前端隱藏訂閱按鈕。金鑰由伺服器私有 env 提供，不進 Git。
+
+### 7.2 第三方登入（OIDC：Google、LINE、Apple）
+
+- **流程**：authorization code＋`state`＋`nonce`＋PKCE（S256）。
+  - `GET /customer/auth/oidc/providers`：只列出已完整設定（issuer、client id、secret 或 Apple 私鑰、回呼網址）的 provider；未設定的不回，前端不顯示按鈕。
+  - `POST /customer/auth/oidc/{provider}/start`（`{intent: LOGIN|LINK, returnTo}`）：伺服器產生 state、nonce、code_verifier，存 Redis（10 分鐘、一次性），回 authorization URL。`returnTo` 只接受站內相對路徑。
+  - `GET /customer/auth/oidc/{provider}/callback?code&state`：取出並刪除 state（一次性），用 code＋verifier 換 token，驗證 id_token：簽章（JWKS，RS256／ES256；LINE 的 HS256 以 channel secret 驗）、`iss`、`aud`、`exp`／`iat`（容許 2 分鐘時差）、`nonce`。任何一項失敗都不登入、不建帳號。
+- **帳號對應**（`customer_identity`：provider＋subject 唯一）：
+  - 已綁定 → 直接登入（沿用既有 customer session、Cookie 與 App Bearer 發放）。
+  - 未綁定、intent=LOGIN → **不自動建立也不自動合併**，即使 Email 相同。回到前端顯示「此帳號尚未綁定」，讓顧客先用原帳號登入再綁定，或選擇用此身分註冊新帳號（新帳號仍需手機／Email 驗證規則照舊；provider 提供的 Email 只在 `email_verified=true` 時預填）。
+  - intent=LINK → 必須已登入，且在 10 分鐘內通過密碼再驗證（`POST /customer/auth/reauth`；密碼錯誤回 400、嘗試過多回 429，不用 401 以免客戶端誤當成登入過期而重送）；同一 provider 每位顧客最多一個綁定。
+  - 解除綁定 `DELETE /customer/identities/{provider}`：需要再驗證，且解除後至少還有一種登入方式（密碼或另一個綁定）。
+- **App**：`/mobile/customer/auth/oidc/...` 同流程，回呼以 App 的自訂 scheme／Universal Link 交回 code 與 state 給 API 交換，PKCE 由 App 產生 verifier（伺服器只存 challenge）。
+- **安全**：所有 provider 金鑰只在伺服器私有 env；回呼網址白名單；callback 失敗只回通用訊息，詳細原因只進伺服器日誌（不含 token）；稽核 `customer_identity_audit`（LINK／UNLINK／LOGIN，含 IP 雜湊，不存 token）。
+- **測試**：以測試內建的本機 OIDC 簽發者（JDK HttpServer＋自產 RSA 金鑰）驗證完整流程與各種竄改（state 重放、nonce 不符、aud 錯誤、過期、簽章錯誤）。**沒有實際向 Google／LINE／Apple 申請 client**，正式啟用前要列入 `CLOUD_LOCAL_FOLLOWUP.md` 與 `COMMERCE_V3_FREE_SERVICES.md`。
+
+### 7.3 資料（V41，只新增）
+
+- `customer_notification_channel`（customer_id、category、channel、enabled；PK 三欄）
+- `customer_push_device`（id、customer_id、kind、endpoint_hash 唯一、endpoint_ciphertext 或 token_ciphertext、p256dh、auth、label、enabled、failure_count、created_at、last_seen_at）——機密欄位以伺服器金鑰 AES-GCM 加密保存
+- `push_delivery`（id、outbox_id、device_id、status `PENDING|SENT|FAILED|DEAD|SKIPPED`、attempts、next_attempt_at、provider、error；UNIQUE(outbox_id,device_id)）
+- `notification_command`（顧客 requestId 重送）
+- `customer_identity`（id、customer_id、provider、subject、email、email_verified、linked_at；UNIQUE(provider,subject)、UNIQUE(customer_id,provider)）
+- `customer_identity_audit`
+- 權限：`push.deliveries.list`（admin_router `/admin/push-deliveries`）、`identities.read`（員工可查看顧客綁定了哪些 provider，不含 subject 全文）。管理員全部，一般員工只讀。
+- 開關：`shop.push.worker-enabled`、`shop.push.web.enabled`、`shop.oidc.enabled` 皆預設 false；個別 provider 依設定是否完整自動顯示。

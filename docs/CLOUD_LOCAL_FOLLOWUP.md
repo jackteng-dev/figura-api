@@ -1,5 +1,16 @@
 # 雲端完成與本地待補
 
+## 2026-12-01：Commerce V3 P6 待隔離／正式啟用
+
+- [ ] V41 schema／權限受控切換：暫停 CD、備份、隔離副本試套、舊版回退演練；verify CI 通過後作者受控 merge／發布／套正式，再恢復 CD。V1–V40 不改。本輪不 commit、不連 DB／Redis，不能視為 migration 驗收。
+- [ ] 在全新隔離 MySQL／Redis 執行 `NotificationOidcCommerceIntegrationTest` 與 `NotificationOidcDisabledIntegrationTest`；測試內建 JDK HttpServer／自產 RSA issuer，只綁 127.0.0.1 隨機埠，不需要真 provider。新增單元通過不能替代整合驗收。
+- [ ] 產生並離線保管 `SHOP_PUSH_DEVICE_KEY`（高熵至少 32 字元）；先演練遺失／輪替與裝置重新註冊；不得打印 token、endpoint 或私鑰。
+- [ ] OIDC：作者申請 Google／LINE／Apple client，確認當時供應商政策／免費或付費條件，設定 issuer、client id／secret 或 Apple 私鑰、exact web／App callback 白名單。依 `commerce-v3/COMMERCE_V3_FREE_SERVICES.md` 逐一隔離驗證；目前只測本機 issuer，Apple response_mode／平台簽章與真實 callback 未驗收。
+- [ ] Web Push：設定私有 VAPID key pair，另實作真實 WebPushProvider 加密／sender 與有界 timeout／lease／fencing／reconcile；隔離瀏覽器測訂閱、撤回、410 與未知回應。當前 enabled config 只供訂閱 UI，派送仍是 MOCK。
+- [ ] FCM：作者建立 project／私有服務帳號掛載，另實作 HTTP v1 adapter，核對免費配額與可能費用；隔離 App 真機驗證 token 輪替／UNREGISTERED。現階段沒有 FCM 網路呼叫。
+- [ ] Web／App 串接 callback JSON、UNLINKED 提示（同 Email 不合併）、密碼 reauth／unlink、read-all cutoff／版本衝突／裝置遮罩；Strict Cookie 保留。代理排除 callback query／請求 body 的機密日誌，保留 no-store／no-referrer。
+- [ ] P11 再核定 PROMOTION 明確同意／退訂政策；此前預設所有管道關閉。初次部署 push worker／web／OIDC 均維持 false，真服務驗收後再逐項啟用。
+
 更新：2026-10-07（Asia/Taipei）。最終在使用者本機部署，雲端只作開發／隔離演練；不要求現在下載到個人電腦。
 
 ## 2026-11-18 購物體驗 Phase 2–5 需實際環境驗收（目前全部為模擬／測試）

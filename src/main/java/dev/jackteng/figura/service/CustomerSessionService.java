@@ -27,6 +27,10 @@ public class CustomerSessionService {
             "if redis.call('GET',KEYS[1])==ARGV[1] then return redis.call('DEL',KEYS[1]) end; return 0",Long.class);
     /** 沙盒（demo profile 且有示範密碼）：保留示範會員的 Email／手機，訪客不能在重置空檔搶先註冊。 */
     private boolean reserveDemoIdentity;
+    private NotificationCenterService notificationCenter;
+    // Optional so slim test contexts (security-chain) need no notification beans; always present in the app.
+    @org.springframework.beans.factory.annotation.Autowired(required=false)
+    void notificationCenter(NotificationCenterService center){this.notificationCenter=center;}
     @org.springframework.beans.factory.annotation.Autowired
     void demoProtection(org.springframework.core.env.Environment env, @org.springframework.beans.factory.annotation.Value("${DEMO_CUSTOMER_PASSWORD:}") String demoPassword) {
         this.reserveDemoIdentity = dev.jackteng.figura.config.DemoCustomerSeeder.protects(env, demoPassword);
@@ -76,11 +80,39 @@ public class CustomerSessionService {
     }
     /** 撤銷此顧客所有網站與 App 登入（重設密碼後使用）。 */
     public void revokeAll(String customerId) {
+        if(notificationCenter!=null)notificationCenter.deactivateAll(customerId);
         for (String prefix : List.of("shop:customer:session:","shop:customer:mobile:session:")) {
             var keys=redis.keys(prefix+customerId+":*");
             if (keys!=null && !keys.isEmpty()) redis.delete(keys);
         }
+        var reauth=redis.keys("shop:customer:reauth:"+customerId+":*");
+        if(reauth!=null&&!reauth.isEmpty())redis.delete(reauth);
     }
+    /** OIDC issues the same realms, lifetimes, cookies and Redis sessions as password login. */
+    public Object identityLogin(String customerId,String device,boolean remember,boolean mobile,HttpServletResponse response){
+        var customer=activeCustomer(customerId);
+        var claims=mobile?mobileClaims(customer,device):claims(customer,device,UUID.randomUUID().toString(),remember);
+        redis.opsForValue().set(key(claims),(String)claims.get("jti"),JwtUtil.REFRESH_LIFETIME);
+        ensurePasswordUnchanged(customer,claims);
+        if(org.springframework.transaction.support.TransactionSynchronizationManager.isSynchronizationActive())
+            org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(new org.springframework.transaction.support.TransactionSynchronization(){
+                @Override public void afterCompletion(int status){if(status!=STATUS_COMMITTED)redis.execute(REVOKE,List.of(key(claims)),claims.get("jti"));}
+            });
+        if(mobile)return tokens(customer,claims);writeCookies(response,claims);return CustomerPayloads.View.from(customer);
+    }
+    /** Internal binding, never returned by controllers. A revoked session cannot retain re-authentication. */
+    public String sessionBinding(String token,boolean mobile){
+        if(mobile)mobileAuthenticate(token);else authenticate(token);
+        var claims=verified(token,"access",mobile?"customer_app":"customer");return key(claims)+"|"+claims.get("jti");
+    }
+    public boolean bindingActive(String customer,String binding){
+        if(binding==null)return false;int separator=binding.indexOf('|');if(separator<0)return false;
+        String key=binding.substring(0,separator);
+        if(!key.startsWith("shop:customer:session:"+customer+":")&&!key.startsWith("shop:customer:mobile:session:"+customer+":"))return false;
+        var c=customers.byId(customer);return c!=null&&c.isEnabled()&&binding.substring(separator+1).equals(redis.opsForValue().get(key));
+    }
+    public String passwordStamp(String customer){return PushDeviceCipher.hash(Objects.toString(activeCustomer(customer).getPasswordHash(),""));}
+    public void verifyPassword(String customer,String password){var c=activeCustomer(customer);if(c.getPasswordHash()==null||password==null||!passwords.matches(password,c.getPasswordHash()))throw badCredentials();}
     public CustomerPayloads.View login(CustomerPayloads.Login input,HttpServletResponse response) {
         var customer=byLoginIdentifier(input.username());
         if (customer==null || !customer.isEnabled() || !passwords.matches(input.password(),customer.getPasswordHash())) throw badCredentials();
