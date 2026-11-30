@@ -410,3 +410,52 @@
 ### 5.7 上鎖順序
 
 上傳／確認／取消：actor/grant → `import_job`。Worker 每列：先取得工作列鎖（`import_row FOR UPDATE SKIP LOCKED`）並提交標記為處理中，再呼叫業務服務（業務服務自己的順序：actor/grant → 資源），不在持有 `import_job` 鎖時呼叫業務服務，避免和員工直接操作反向等待。
+
+---
+
+## §6 發售行事曆、評價、推薦（Phase 5，V40）
+
+### 6.1 發售與預購行事曆（公開、唯讀）
+
+- `GET /catalog/calendar?from=YYYY-MM&months=1..6`：只列已上架商品與已開放預購批次，事件類型：
+  - `RELEASE`：`catalog_product.release_date`（精確日）或 `release_month`（只有月份，`allDay`＋`monthOnly=true`，不捏造日期）。
+  - `PREORDER_DEADLINE`：`preorder_batch.deadline_at`（OPEN 且未過期）。
+  - `PREORDER_ARRIVAL`：`arrival_from`～`arrival_to`（區間事件，標示「預估」）。
+- `GET /catalog/calendar.ics?from&months`：RFC 5545，`text/calendar; charset=utf-8`，UID＝`<type>-<id>@figura`，DTSTAMP 用伺服器時間；文字欄位依 RFC 5545 跳脫（`\`、`;`、`,`、換行），每行 75 octet 折行。不含任何個資，不需登入。
+- 顧客端（Cookie 與 Bearer 同內容）：`GET /customer/calendar.ics` 只多一項「我的預購到貨／尾款期限」，需登入，回應 `Cache-Control: private, no-store`。不產生可分享的訂閱網址（避免把私人資料放進長效 token），P6 另評估。
+- AI 概念商品（`content_origin='AI_CONCEPT'`）照常列出，但事件標題加「（概念展示）」。
+
+### 6.2 評價
+
+- **資格**：顧客本人、該商品有一筆**現貨訂單出貨狀態為 SHIPPED 或 DELIVERED**，或**預購訂單已出貨**，且沒有被全額退款。一個顧客對一個商品最多一則評價（可編輯，編輯後重新進審核）。AI 概念商品不能評價（API 409「概念展示商品不開放評價」）。
+- **內容**：`rating` 1–5、`title` ≤60、`body` 10–2000 字、最多 3 張圖片（PNG／JPEG ≤5 MB，沿用商品主圖的解碼、驗尺寸、重新編碼與私有 bucket＋cleanup queue；EXIF 一律移除）。
+- **狀態**：`PENDING → APPROVED | REJECTED`，`APPROVED → HIDDEN`（下架，保留紀錄），顧客可 `DELETE`（軟刪除，清空內文與圖片參照，保留墓碑）。只有 `APPROVED` 公開；公開投影顯示`display_name` 遮罩（保留第一個字，其餘以 `*` 代替，最多顯示 3 個 `*`）與「已購買」標記，不含 customerId、Email、訂單編號。
+- **商家回覆**：員工一則公開回覆（可編輯），顯示「商家回覆」，不顯示員工姓名。
+- **有幫助投票**：登入顧客對 APPROVED 評價投一次（可撤回），不能投自己的；計數用 `helpful_count`，在同交易更新。
+- **檢舉**：登入顧客對 APPROVED 評價檢舉一次（原因 enum＋≤500 字），累積 3 筆未處理檢舉自動改 `PENDING` 重新審核（不刪除）。員工處理檢舉：`DISMISS` 或 `HIDE`。
+- **統計**：商品頁回傳 APPROVED 的平均分（一位小數，HALF_UP）、各星數量、總數；搜尋排序不使用評分（避免操弄），只在商品詳情顯示。
+- **沙盒**：P14 的示範評價必須 `is_demo=true`，公開時顯示「示範評價（虛構）」；AI 概念商品不放任何評價。正式環境 `is_demo` 資料一律不建立。
+- **冪等與版本**：顧客寫入用 `requestId`（customer 內獨立空間）＋`expectedVersion`；員工審核／回覆／處理檢舉用全域 requestId、即時權限、409 不自動覆寫。
+- **上鎖順序**：顧客：customer → product（FOR SHARE 檢查狀態）→ review。員工：actor/grant → review → report。投票／檢舉：customer → review。
+
+### 6.3 推薦（規則式，無外部服務）
+
+- `GET /catalog/products/{id}/recommendations`：同作品 → 同品牌 → 同分類，排除本身、未上架、不可購買；各最多 8 筆，合併去重後最多 12 筆，每筆帶 `reason`（`SAME_WORK`／`SAME_BRAND`／`SAME_CATEGORY`／`BOUGHT_TOGETHER`）。
+- **搭配購買**：過去 180 天同一筆已付款結帳群組內共同出現次數 ≥2 的商品（排除退款訂單），以每日排程預先計算到 `product_affinity`（`shop.recommendations.job-enabled` 預設 false；未計算時省略此來源）。
+- `GET /catalog/home-sections`：熱銷（30 天已付款數量，排除模擬付款以外的測試資料規則沿用 OpsService）、新品（最近上架）、即將發售（行事曆 60 天內）。
+- **瀏覽紀錄**（需登入，`/customer/browsing`）：商品詳情被登入顧客開啟時記錄（同商品只保留最新一筆，每人最多 50 筆，超過刪最舊），`GET` 最近瀏覽、`DELETE` 全部清除、`PUT /customer/personalization {enabled}` 關閉個人化（關閉時立即清除紀錄且不再記錄）。預設開啟需在 P11 行銷同意上線時再檢視；目前只用於「最近瀏覽」與推薦，不用於行銷。
+- 「同角色」推薦：目前資料模型沒有角色主檔，**本階段不做**，記入待辦。
+
+### 6.4 資料（V40，只新增）
+
+- `product_review`（id、product_id、customer_id、rating、title、body、status、is_demo、helpful_count、report_open_count、reply_body、reply_by、reply_at、version、時間；UNIQUE(product_id,customer_id)）
+- `product_review_image`（review_id、position、object_key、width、height、sha256）＋沿用 V11 cleanup queue
+- `review_vote`（review_id、customer_id，PK 兩欄）
+- `review_report`（id、review_id、customer_id、reason、note、status、handled_by、handled_at；UNIQUE(review_id,customer_id)）
+- `review_audit`（全域 requestId、actor、action、before/after 狀態、fingerprint）
+- `review_command`（顧客 requestId 重送）
+- `customer_browsing`（customer_id、product_id、viewed_at；PK 兩欄）
+- `customer_personalization`（customer_id、enabled、updated_at）
+- `product_affinity`（product_id、other_id、score、computed_at）
+- 權限從下一個可用編號起：`reviews.list`（admin_router `/admin/reviews`）、`reviews.moderate`、`reviews.reply`、`reviews.reports`；管理員全部，一般員工只讀。
+- 開關：`shop.reviews.enabled`（預設 false，關閉時顧客寫入 404、公開評價列表回空）。行事曆與規則推薦唯讀，不設開關。
