@@ -13,6 +13,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class InventoryService {
+    @org.springframework.beans.factory.annotation.Autowired private StockLedger stockLedger;
     private final CatalogMapper catalog;
     private final InventoryMapper inventory;
     private final FulfillmentMapper staff;
@@ -39,7 +40,9 @@ public class InventoryService {
         if(b.getVersion()!=input.expectedVersion())throw conflict("庫存已被修改，請重新載入後核對");
         long after=(long)b.getQuantity()+input.delta();if(after<0||after>1000000)throw conflict("調整後庫存需介於 0 與 1,000,000");if(after<b.getReserved())throw conflict("實體庫存不可低於訂單保留量");
         var entry=new InventoryAdjustment();entry.setRequestId(input.requestId());entry.setSkuId(skuId);entry.setActorId(actor.getId());entry.setActorUsername(username);entry.setDelta(input.delta());entry.setReason(input.reason());entry.setNote(input.note().trim());entry.setBeforeQuantity(b.getQuantity());entry.setAfterQuantity((int)after);entry.setBeforeVersion(b.getVersion());entry.setAfterVersion(b.getVersion()+1);
+        stockLedger.legacyChange(skuId,input.delta(),"ADJUST",input.requestId(),input.requestId(),actor.getId());
         b.setQuantity((int)after);if(inventory.update(b)!=1)throw conflict("庫存已被修改，請重新載入後核對");
+        stockLedger.checkIfInitialized(skuId);
         try{inventory.append(entry);}catch(DuplicateKeyException e){throw conflict("操作編號已被使用，請重新核對");}
         return new Applied(Adjustment.from(inventory.adjustment(input.requestId())),false);
     }

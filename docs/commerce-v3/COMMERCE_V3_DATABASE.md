@@ -2,6 +2,58 @@
 
 V1–V34 不修改。每個 migration 都放在受保護路徑 `src/main/resources/db/demo-migration`，需要作者受控切換：暫停 CD → 備份 → 隔離副本試套 → merge／發布 → 套用正式 → 恢復 CD。
 
+## V38 供應商、採購與多倉進銷存（Phase 3）
+
+分支 `feat/v3-inventory`，疊在 P1／P2／P9 上。新增 `V38__suppliers_purchasing_multi_warehouse.sql`，V1–V37 原檔未修改。**這個變更有 schema 與權限資料變更，位於受保護路徑；作者必須在伺服器安排受控 schema／contract switch 後才能 merge。** 已在本機隔離測試庫實際套用並跑完整合測試。
+
+| 新物件 | 約束與用途 |
+|---|---|
+| `stock_warehouse_guard`、`stock_warehouse`、`stock_location` | guard 只序列化系統倉的延遲建立；代碼／倉庫類型不可改，刪除以停用保存歷史；有庫存不可停用，MAIN／QUARANTINE／SCRAP 不可停用 |
+| `stock_balance` | SKU／倉／儲位數量與版本；generated `location_key` 把 NULL 儲位轉空字串，唯一鍵確保每倉只有一筆無儲位餘額；複合 FK 確保儲位屬於該倉 |
+| `stock_movement`、`stock_lot` | 不提供改刪異動 API；保留來源、目標、actor／request、PO lineage；調撥保留 lot 收貨日期與 PO；出庫在來源儲位內依 FIFO 減 lot，估價採移動平均 |
+| `sku_cost` | 存在即代表已初始化；成本總額的精確有理數分子／分母（DECIMAL(65,0)）、實體成本數量、已知成本旗標；avg 由服務在讀取時計算，HALF_UP |
+| `order_line_cost` | STOCK／PREORDER／order／SKU 唯一；數量、整數單位成本、缺成本旗標；現貨另存精確單位成本分數供退款恢復，避免反覆買退累積四捨五入誤差 |
+| `sku_stock_policy` | 安全量、補貨點、建議訂購量及版本；讀低庫存以 quantity−reserved 計算，在途只算 APPROVED／PARTIAL 的未收未短缺量 |
+| `supplier`、`supplier_item` | 供應商與品項版本、報價／MOQ／交期；停用保留 ID 與版本，重新啟用沿用遞增版本，避免刪除重建讓舊請求復活 |
+| `purchase_request` | OPEN → CONVERTED／REJECTED；轉單與新 PO、event、command 同交易 |
+| `purchase_order`、`purchase_order_line`、`purchase_order_event` | 狀態、不同員工審核、累計 received＝accepted＋defective，received＋short≤qty；單品同 PO 唯一；修改／收貨／退貨／付款的前後快照不可透過 API 改刪 |
+| `goods_receipt`、`goods_receipt_line`、`purchase_return` | 可分批；良品進指定 SELLABLE 儲位，瑕疵進系統 QUARANTINE；short 結束該部分在途，不製造實體；退貨只扣指定來源仍在手的原 PO lot |
+| `supplier_payment` | 僅記錄金額／日期／原因／actor；不轉帳、不呼叫 provider；不得超過應付額（qty−short−returned）×unit_cost；若收短／退貨前已付款，保留原付款並顯示 overpaidTwd，不自動退款 |
+| `stocktake`、`stocktake_line` | 建立時數量快照；OPEN 批次填數→COUNTED→POSTED／CANCELLED；過帳另存當下數量、實盤−當下差額與期間異動旗標；同 SKU 多儲位合計差額才檢查 reserved |
+| `stock_command` | P3 庫存與採購共用全域 requestId；即時 actor／grant、action／target／原 body fingerprint、完整輸入與原回應快照；同內容回原快照、replayed=true，異內容／員工 409 |
+| `permissions_backend` 326–382、`role_permission` | 57 個固定 URL／method 權限。role 1 全部；role 2 唯讀與填盤點數／完成盤點，不能建立、過帳、審核、付款；會新增正式 DB 權限資料 |
+
+### 庫存不變條件、鎖與成本
+
+- 唯一可售來源仍是 `sku_inventory`。每個初始化 SKU，每個交易完成前檢查 Σ SELLABLE on_hand＝quantity，且非 SCRAP 實體合計＝成本池 basis_qty；原 quantity 上限 1,000,000、quantity≥reserved 仍由 SQL 條件與原 CHECK 保護。
+- migration 不回填庫存或建立倉庫。第一次多倉庫存寫入（含收貨／政策／盤點）在 actor／grant → ID 排序商品 → 全部 SKU inventory 鎖下，把原 quantity 記入 MAIN，寫 INIT 與未知成本 lot。`POST /admin/inventory/initializations` 可明確啟用；需要 skuId、requestId、庫存 expectedVersion、note。GET 不暗中寫入；未啟用時 balances 的 initialized=false，原購物行為不變。
+- 再依 SKU、倉、儲位排序鎖 balances，最後鎖單據與寫 command。首次系統倉建立另用 inventory 鎖之後的 warehouse guard，避免不同 SKU 的 MAIN／QUARANTINE 建立順序反轉；拿 guard 後不再取得其他 SKU 鎖。倉庫／儲位 metadata 變更與庫存寫入以倉／儲位共享／排他鎖互斥。
+- `InventoryService`、`PaymentService`、`RefundService` 只同步已初始化 SKU，與原 quantity／版本／audit 同交易。`ReturnService` 的 RESTOCK 在原退款入口才回補，驗收不動庫存；NO_RESTOCK 不回補。reserve／release 不改 quantity，沒有新增 warehouse movement。原驗證與錯誤保留；出貨倉不足另回 409，整筆原操作回滾。
+- 出貨倉設定 `shop.inventory.default-warehouse`，環境變數 `SHOP_INVENTORY_DEFAULT_WAREHOUSE`，預設 MAIN。消耗該倉所有啟用儲位的庫存，無儲位優先、其後儲位 ID 排序；其他倉的庫存不能直接支付，須先調撥。RETURN／人工正調整回出貨倉的無儲位餘額。
+- 成本池涵蓋 SELLABLE＋QUARANTINE 的實體；隔離／解除／調撥不改估價，SALE／SCRAP／PURCHASE_RETURN／盤虧按原精確單價減少數量與成本總額。入庫加成本總額，除數使用當下剩餘數量；只在讀取／整數快照時 HALF_UP。以 BigInteger 分數約分，不使用浮點；超過 65 位數容量回 409、整筆回滾。
+- 既有庫存、沒有來源成本的人工入庫／盤盈不編造成本：avgCost／unit_cost=null，cost_missing=true；含未知成本的池在清空前保持未知。現貨付款即使未初始化也寫 null 成本快照，不會因此啟用多倉。現貨退款依付款快照的精確分數回補成本。
+- **預購沒有 sku_inventory**：FULL 成功或 BALANCE 付清時，使用該 batch 連結的已審核、未取消 PO lines，按未短缺／未退貨數量加權單價，寫 PREORDER 成本快照；沒有來源則 null 並標記缺漏。訂金不提前認列整筆 COGS；之後補 PO 不改既有快照。預購付款完全不改現貨／多倉數量，也不取用 V28 `warehouse_item`。
+
+### 路徑與報表選擇
+
+- 控制器的路徑皆相對 `/api`。供應商統計 `GET /admin/purchasing/suppliers/{id}/stats`，品項 `/supplier-items/{supplierId}`，採購歷程 `/order-history/{poId}`、未到貨 `/open-lines`；避免讓單段詳情 wildcard 涵蓋不同權限的靜態入口。完整 request DTO 在 `StockPayloads`，所有層級拒絕未知欄位；建立 expectedVersion=0，後續使用資源目前版本。異動的 expectedVersion 指 SKU inventory，採購收貨／付款／退貨指 PO；採購退貨另帶 inventoryVersion。
+- balance／movement、倉庫／儲位與列表有數量上限（200 或 500）；詳細 PO 回 lines／receipts／returns／payments。單據 ID 和版本取服務端回應；未知結果只能重試相同 UUID／body。重播是原回應快照，之後以 GET 重讀目前狀態。
+- aging 以未報廢 lot 剩餘量分 0–30／31–90／91–180／>180 天；slow-moving 需存在至少 days 天的在手 lot，且期間無 SALE。turnover 使用期間出庫件數÷期初期末平均可售量，由 immutable movements 重建；初始化之前沒有完整歷史時標 incompleteHistory。
+- margin 依商品／品牌／分類與合計回 mock／test／real 三組收入、成本、毛利、毛利率。與 OpsService 相同依 MOCK、ECPAY 與 live 設定分欄；預購目前只有 MOCK。按實付含運金額分攤到明細，BigInteger 最大餘數法確保加總一致；退款以退款期間扣收入、RESTOCK 才反轉現貨 COGS。成本缺漏或預購尚有尾款時，毛利與完整成本回 null，附缺漏量／pending 旗標。
+- 期間起含迄不含，需 from<to，最多 366 天。CSV 使用 `/admin/inventory/report-exports/{aging|slow-moving|turnover|margin}`，沿用 `FinanceCsv` 每格 quote、前導空白後的 `= + - @` 及 tab／CR／LF 前綴單引號。
+
+### 本輪驗證與部署限制
+
+- JDK 21.0.13：預設 Maven cache 缺 Spring Boot parent，原 `mvn -q -o compile` 因此失敗；改用既有 `-Dmaven.repo.local=work/maven-repository` 後，offline compile 與指定單元測試通過，不下載依賴。
+- `StockCostTest` 7 項、`PurchasingRulesTest` 4 項、`StockContractTest` 4 項，共 15 項：精確加權／HALF_UP／買退無誤差、未知成本、成本容量、PO／stocktake 邊界、所有 DTO 未知欄位、57 條 permission route 無重疊、分攤與 CSV 注入防護。
+- `StockCommerceIntegrationTest` 13 項已編譯，僅 `SHOP_MYSQL_INTEGRATION=true` 時啟動。包括每次成功操作後檢查 SELLABLE sum、reserve／cancel、付款與成本、退款／已出貨 RESTOCK 和 NO_RESTOCK、良瑕短分批收貨、調撥與出貨倉不足回滾、隔離／解除／報廢保留量、盤點 gain／loss／跨儲位淨額、相同建立者審核拒絕、cancel／close、權限／版本／全域冪等、採購退貨、政策／在途、第二行故障回滾、並發初始化、預購成本有／無來源與報表。
+- **已驗證**：本機隔離 MySQL 套用 V38，P3 整合 15 項與全套回歸通過（見 PROGRESS）。**尚未驗證**：瀏覽器、伺服器受控切換／回退。
+- `order_line_cost` 不對 `catalog_sku` 建外鍵（避免預購付款回呼持有批次鎖時再共享鎖 SKU 造成死結）。
+- **回退與部署順序**：舊版不認得多倉 ledger。新增開關 `shop.stock.enabled`（預設 false）：
+  1. 第 1 步部署時維持 false。此時沒有任何款式會被初始化，hooks 對未初始化款式完全不動作，可回退到前一版。
+  2. 確認穩定後再設為 true。一旦有款式初始化，就只能回退到含 hooks 的版本（第 1 步那一版），不能回到不含 hooks 的舊版。
+  3. 開關關閉時，已初始化款式的 hooks 仍會維護多倉帳；P3 不增加會自動修改正式資料的排程。
+
 ## V35 促銷與優惠券
 
 ```mermaid
