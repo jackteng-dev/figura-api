@@ -52,13 +52,14 @@ public final class PromotionPayloads {
                         @Min(1) @Max(1000) Integer perCustomerLimit,
                         @Min(1) @Max(10000000) Integer issueLimit,
                         @Min(1) @Max(9999999999L) Long budgetTwd,
-                        @Size(max = 20) List<@Pattern(regexp = "[A-Za-z0-9][A-Za-z0-9_-]{2,31}") String> codes) {
+                        @Size(max = 20) List<@Pattern(regexp = "[A-Za-z0-9][A-Za-z0-9_-]{2,31}") String> codes,
+                        @Size(max = 20) List<@Pattern(regexp = UUID) String> tierIds) {
         @JsonAnySetter public void unknown(String name, Object value) { throw new IllegalArgumentException("不支援的欄位"); }
         /** 指紋用：去掉操作編號後的內容。 */
         public Write withoutRequest() {
             return new Write(null, expectedVersion, name, description, kind, triggerMode, audience, scope, amountTwd, percent, tiers, buy, get, bundleProductIds,
                     salePrices, targets, minSubtotalTwd, maxDiscountTwd, stackable, priority, startsAt == null ? null : startsAt.toInstant().atOffset(java.time.ZoneOffset.UTC),
-                    endsAt == null ? null : endsAt.toInstant().atOffset(java.time.ZoneOffset.UTC), couponValidDays, totalLimit, perCustomerLimit, issueLimit, budgetTwd, codes);
+                    endsAt == null ? null : endsAt.toInstant().atOffset(java.time.ZoneOffset.UTC), couponValidDays, totalLimit, perCustomerLimit, issueLimit, budgetTwd, codes, tierIds);
         }
     }
     public record StatusChange(@NotBlank @Pattern(regexp = UUID) String requestId, @NotNull @Min(1) Integer expectedVersion,

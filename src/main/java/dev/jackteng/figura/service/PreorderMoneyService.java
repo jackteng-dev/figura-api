@@ -21,6 +21,7 @@ import java.util.*;
 /** Dedicated preorder money domain. Reuses only the stateless MOCK signing/validation gateway. */
 @Service
 public class PreorderMoneyService {
+ @org.springframework.beans.factory.annotation.Autowired private LoyaltyService loyalty;
  @org.springframework.beans.factory.annotation.Autowired private PromotionService promotions;
  private final JdbcTemplate db; private final PreorderOrderService orders; private final MockPaymentGateway gateway;
  private final PreorderFulfillmentService fulfillment; private final NotificationCapture notifications; private final FulfillmentMapper staff; private final boolean refundsEnabled;
@@ -72,7 +73,7 @@ public class PreorderMoneyService {
    if(p.status().equals("FAILED")||!o.status().equals("PAID")||!o.balanceStatus().equals("DUE")||o.paymentReviewRequired()){
     state(p.id(),"REVIEW_REQUIRED");db.update("UPDATE preorder_order SET version=version+1 WHERE id=?",o.id());disposition="REVIEW_REQUIRED";kind="PREORDER_PAYMENT_REVIEW_REQUIRED";
    }else{
-    db.update("UPDATE preorder_order SET balance_status='PAID',balance_paid_at=CURRENT_TIMESTAMP(6),version=version+1 WHERE id=?",o.id());state(p.id(),"SUCCEEDED");disposition="APPLIED";kind="PREORDER_PAYMENT_SUCCEEDED";
+    db.update("UPDATE preorder_order SET balance_status='PAID',balance_paid_at=CURRENT_TIMESTAMP(6),version=version+1 WHERE id=?",o.id());loyalty.onPayment(p.customer(),"PREORDER",o.id(),"BALANCE",p.amount());state(p.id(),"SUCCEEDED");disposition="APPLIED";kind="PREORDER_PAYMENT_SUCCEEDED";
    }
   }
   else {
@@ -81,7 +82,7 @@ public class PreorderMoneyService {
     state(p.id(),"REVIEW_REQUIRED");db.update("UPDATE preorder_order SET version=version+1 WHERE id=?",o.id());disposition="REVIEW_REQUIRED";kind="PREORDER_PAYMENT_REVIEW_REQUIRED";
    }else{
     if(db.update("UPDATE preorder_batch SET held_quantity=held_quantity-?,paid_quantity=paid_quantity+?,version=version+1,updated_at=CURRENT_TIMESTAMP(6) WHERE id=? AND held_quantity>=?",o.quantity(),o.quantity(),o.batchId(),o.quantity())!=1)throw new IllegalStateException("Preorder payment quota mismatch");
-    db.update("UPDATE preorder_order SET status='PAID',paid_at=CURRENT_TIMESTAMP(6),version=version+1 WHERE id=?",o.id());promotions.onPaid("PREORDER",o.id());state(p.id(),"SUCCEEDED");disposition="APPLIED";kind="PREORDER_PAYMENT_SUCCEEDED";quota(p,orders.detail(p.customer(),o.id()),locked.batch(),"PAY",in.eventId(),null);
+    db.update("UPDATE preorder_order SET status='PAID',paid_at=CURRENT_TIMESTAMP(6),version=version+1 WHERE id=?",o.id());promotions.onPaid("PREORDER",o.id());loyalty.onPayment(p.customer(),"PREORDER",o.id(),p.stage(),p.amount());state(p.id(),"SUCCEEDED");disposition="APPLIED";kind="PREORDER_PAYMENT_SUCCEEDED";quota(p,orders.detail(p.customer(),o.id()),locked.batch(),"PAY",in.eventId(),null);
     // 批次已通知過尾款（到貨後才付訂金）：直接進入待付尾款並設期限，與 balance-call 一致
     var batch=locked.batch();if(o.paymentMode().equals("DEPOSIT")&&batch.get("balance_called_at")!=null){db.update("UPDATE preorder_order SET balance_status='DUE',balance_due_at=DATE_ADD(CURRENT_TIMESTAMP(6),INTERVAL ? DAY),version=version+1 WHERE id=? AND balance_status='NOT_DUE'",number(batch,"balance_days"),o.id());due=true;}
    }
@@ -111,12 +112,14 @@ public class PreorderMoneyService {
   if(p.amount()!=stageAmount(o,p.stage())||extra.stream().anyMatch(x->x.amount()!=o.balanceTwd()))throw fail(409,"預購付款金額與訂單快照不一致");
   if(reviewPayment==null){
    if(db.update("UPDATE preorder_batch SET paid_quantity=paid_quantity-?,version=version+1,updated_at=CURRENT_TIMESTAMP(6) WHERE id=? AND paid_quantity>=?",o.quantity(),o.batchId(),o.quantity())!=1)throw fail(409,"預購已付配額不一致，請先核對");
-   db.update("UPDATE preorder_order SET status='REFUNDED',closed_at=CURRENT_TIMESTAMP(6),version=version+1 WHERE id=?",id);promotions.onRefunded("PREORDER",id);quota(p,orders.detail(customer,id),locked.batch(),"REFUND",in.requestId(),actor.getId());
+   db.update("UPDATE preorder_order SET status='REFUNDED',closed_at=CURRENT_TIMESTAMP(6),version=version+1 WHERE id=?",id);quota(p,orders.detail(customer,id),locked.batch(),"REFUND",in.requestId(),actor.getId());
   }else db.update("UPDATE preorder_order SET version=version+1 WHERE id=?",id);
   try{db.update("INSERT INTO preorder_refund_event(request_id,order_id,payment_id,actor_id,actor_username,action,note,amount_twd,before_version,after_version) VALUES(?,?,?,?,?,?,?,?,?,?)",in.requestId(),id,p.id(),actor.getId(),username,action,note,p.amount(),o.version(),o.version()+1);
    // 尾款另一筆稽核：衍生編號、版本接續；訂單版本同步再＋1
    int v=o.version()+1;for(var x:extra){db.update("UPDATE preorder_order SET version=version+1 WHERE id=?",id);db.update("INSERT INTO preorder_refund_event(request_id,order_id,payment_id,actor_id,actor_username,action,note,amount_twd,before_version,after_version) VALUES(?,?,?,?,?,?,?,?,?,?)",UUID.nameUUIDFromBytes((in.requestId()+"|"+x.id()).getBytes(java.nio.charset.StandardCharsets.UTF_8)).toString(),id,x.id(),actor.getId(),username,action,note,x.amount(),v,v+1);v++;}
   }catch(DuplicateKeyException e){throw fail(409,"退款操作編號或付款已處理");}
+  // 退款事件（含尾款）都寫入後才回沖促銷與會員點數，消費額重算才會扣到這次退款
+  if(reviewPayment==null)promotions.onRefunded("PREORDER",id);
   notifications.enqueuePreorder(customer,orders.detail(customer,id),reviewPayment==null?"PREORDER_REFUNDED":"PREORDER_REVIEW_REFUNDED",p.id());return new Applied(db.queryForObject("SELECT * FROM preorder_refund_event WHERE request_id=?",audits,in.requestId()),detail(id),false);
  }
 }

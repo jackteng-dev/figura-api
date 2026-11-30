@@ -20,7 +20,7 @@ public final class CheckoutPayloads {
      */
     public record QuoteGroup(String key, String kind, String title, String batchId, LocalDate arrivalFrom, LocalDate arrivalTo, String arrivalMonth,
                              OffsetDateTime deadlineAt, List<QuoteLine> lines, long subtotalTwd, int shippingTwd, long totalTwd,
-                             long payNowTwd, long payLaterTwd, boolean ready, String paymentMode, long discountTwd) {}
+                             long payNowTwd, long payLaterTwd, boolean ready, String paymentMode, long discountTwd, long pointsTwd, long creditTwd) {}
     /** 結帳預覽：不保留庫存或配額。cartVersion 與 totalTwd 送出時要原樣帶回核對。 */
     /**
      * 一張出貨單（Phase 5）：SPLIT 每組一張；COMBINED 全部合成一張（現貨等預購到貨一起寄）。
@@ -29,7 +29,9 @@ public final class CheckoutPayloads {
     public record QuoteShipment(String key, List<String> groupKeys, String carrierKey, long goodsTwd, int feeTwd) {}
     public record Quote(int cartVersion, List<QuoteGroup> groups, long subtotalTwd, int shippingTwd, long totalTwd, long payNowTwd, long payLaterTwd, boolean ready,
                         String shippingMethod, String deliveryStrategy, List<QuoteShipment> shipments, List<ShippingPayloads.Method> methods, boolean shippingAvailable,
-                        long discountTwd, PromotionPayloads.Pricing promotions) {}
+                        long discountTwd, PromotionPayloads.Pricing promotions,
+                        // Commerce V3 Phase 2：點數／購物金（1 點＝1 元），totalTwd 已扣除；balance 是目前可用餘額
+                        long pointsTwd, long creditTwd, long pointsBalance, long creditBalance) {}
 
     public record Place(@NotBlank @Pattern(regexp = UUID) String requestId,
                         @NotNull @Min(1) Integer cartVersion,
@@ -42,11 +44,15 @@ public final class CheckoutPayloads {
                         @Size(max = 32) String pickupStoreId,
                         // Commerce V3：優惠碼與會員優惠券（皆可省略）。totalTwd 已含折扣，送出時一起核對
                         @Size(max = 3) List<@Pattern(regexp = "[A-Za-z0-9][A-Za-z0-9_-]{2,31}") String> couponCodes,
-                        @Size(max = 3) List<@Pattern(regexp = UUID) String> couponIds) {
+                        @Size(max = 3) List<@Pattern(regexp = UUID) String> couponIds,
+                        @Min(0) @Max(99999999) Long pointsToUse,
+                        @Min(0) @Max(99999999) Long creditToUse) {
         @JsonAnySetter public void unknown(String name, Object value) { throw new IllegalArgumentException("不支援的欄位"); }
         public String method() { return shippingMethod == null ? "HOME" : shippingMethod; }
         public String strategy() { return deliveryStrategy == null ? "SPLIT" : deliveryStrategy; }
         public List<String> codes() { return couponCodes == null ? List.of() : couponCodes.stream().map(c -> c.trim().toUpperCase(java.util.Locale.ROOT)).distinct().sorted().toList(); }
+        public long points() { return pointsToUse == null ? 0 : pointsToUse; }
+        public long credit() { return creditToUse == null ? 0 : creditToUse; }
         public List<String> coupons() { return couponIds == null ? List.of() : couponIds.stream().distinct().sorted().toList(); }
     }
     /** 建立結果中的一張子訂單（詳情與付款走各自既有 API）。 */

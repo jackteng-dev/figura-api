@@ -258,8 +258,8 @@ class PromotionIntegrationTest extends ShopIntegrationSupport {
         assertEquals(400, call(a, "POST", "/admin/promotions", invalid).getResponse().getStatus(), "折抵不能大於等於門檻");
         var noCode = promo("AMOUNT_OFF", "CODE"); noCode.put("amountTwd", 10);
         assertEquals(400, call(a, "POST", "/admin/promotions", noCode).getResponse().getStatus());
-        var birthday = promo("AMOUNT_OFF", "AUTO"); birthday.put("amountTwd", 10); birthday.put("audience", "BIRTHDAY");
-        assertEquals(400, call(a, "POST", "/admin/promotions", birthday).getResponse().getStatus(), "會員等級功能前不開放");
+        var birthday = promo("AMOUNT_OFF", "AUTO"); birthday.put("amountTwd", 10); birthday.put("audience", "TIER");
+        assertEquals(400, call(a, "POST", "/admin/promotions", birthday).getResponse().getStatus(), "會員等級對象需指定等級");
         var unknown = promo("AMOUNT_OFF", "AUTO"); unknown.put("amountTwd", 10); unknown.put("evil", true);
         assertEquals(400, call(a, "POST", "/admin/promotions", unknown).getResponse().getStatus());
 
