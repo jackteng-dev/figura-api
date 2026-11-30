@@ -86,7 +86,7 @@ class NotificationOidcCommerceIntegrationTest extends FinanceIntegrationSupport 
     }
     @Test void linkRequiresRecentPasswordReauthAndCannotStealOrReplaceIdentity()throws Exception{
         var c=customer();ok(c,"POST","/customer/auth/oidc/google/start",Map.of("intent","LINK"),403);ok(guest(),"POST","/customer/auth/oidc/google/start",Map.of("intent","LINK"),401);
-        ok(c,"POST","/customer/auth/reauth",Map.of("password","wrong"),401);String subject=link(c);
+        ok(c,"POST","/customer/auth/reauth",Map.of("password","wrong"),400);ok(c,"GET","/customer/me",null,200);String subject=link(c);
         var other=customer();reauth(other);callback(null,authorize(start(other,"LINK",uuid()),subject,email(c)),401);
         reauth(c);callback(null,authorize(start(c,"LINK",uuid()),uuid(),email(c)),401);assertEquals(1,count("SELECT COUNT(*) FROM customer_identity WHERE customer_id=?",c.id()));
         var keys=redis.keys("shop:customer:reauth:"+c.id()+":*");assertNotNull(keys);redis.delete(keys);ok(c,"DELETE","/customer/identities/google",null,403);

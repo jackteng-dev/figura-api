@@ -41,7 +41,9 @@ public class OidcService {
     public void reauth(String customer,String binding,String password){
         gate();if(binding==null||!sessions.bindingActive(customer,binding))throw NotificationCenterService.fail(401,"顧客登入狀態無效");
         Long n=redis.execute(LIMIT,List.of("shop:customer:reauth-attempts:"+customer));if(n==null||n>10)throw NotificationCenterService.fail(429,"請稍後再試");
-        String stamp=sessions.passwordStamp(customer);sessions.verifyPassword(customer,password);
+        String stamp=sessions.passwordStamp(customer);
+        // Wrong password is 400, never 401: clients treat 401 as an expired session and would refresh + resend, burning attempts.
+        try{sessions.verifyPassword(customer,password);}catch(org.springframework.web.server.ResponseStatusException e){if(e.getStatusCode().value()==401)throw NotificationCenterService.fail(400,"密碼不正確");throw e;}
         if(!stamp.equals(sessions.passwordStamp(customer))||!sessions.bindingActive(customer,binding))throw NotificationCenterService.fail(401,"顧客登入狀態無效");
         redis.opsForValue().set(marker(customer,binding),stamp,TTL);
     }

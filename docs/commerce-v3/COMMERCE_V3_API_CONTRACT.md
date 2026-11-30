@@ -486,7 +486,7 @@
 - **帳號對應**（`customer_identity`：provider＋subject 唯一）：
   - 已綁定 → 直接登入（沿用既有 customer session、Cookie 與 App Bearer 發放）。
   - 未綁定、intent=LOGIN → **不自動建立也不自動合併**，即使 Email 相同。回到前端顯示「此帳號尚未綁定」，讓顧客先用原帳號登入再綁定，或選擇用此身分註冊新帳號（新帳號仍需手機／Email 驗證規則照舊；provider 提供的 Email 只在 `email_verified=true` 時預填）。
-  - intent=LINK → 必須已登入，且在 10 分鐘內通過密碼再驗證（`POST /customer/auth/reauth`）；同一 provider 每位顧客最多一個綁定。
+  - intent=LINK → 必須已登入，且在 10 分鐘內通過密碼再驗證（`POST /customer/auth/reauth`；密碼錯誤回 400、嘗試過多回 429，不用 401 以免客戶端誤當成登入過期而重送）；同一 provider 每位顧客最多一個綁定。
   - 解除綁定 `DELETE /customer/identities/{provider}`：需要再驗證，且解除後至少還有一種登入方式（密碼或另一個綁定）。
 - **App**：`/mobile/customer/auth/oidc/...` 同流程，回呼以 App 的自訂 scheme／Universal Link 交回 code 與 state 給 API 交換，PKCE 由 App 產生 verifier（伺服器只存 challenge）。
 - **安全**：所有 provider 金鑰只在伺服器私有 env；回呼網址白名單；callback 失敗只回通用訊息，詳細原因只進伺服器日誌（不含 token）；稽核 `customer_identity_audit`（LINK／UNLINK／LOGIN，含 IP 雜湊，不存 token）。
