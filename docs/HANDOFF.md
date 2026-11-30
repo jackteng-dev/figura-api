@@ -1,5 +1,20 @@
 # Figura（原 ELPSY Shop） 後端交接
 
+## 2026-11-30：Commerce V3 P4 匯入匯出與報表（`feat/v3-imports`，draft PR，需受控切換）
+
+- 整合驗證與審查修正見 `docs/commerce-v3/COMMERCE_V3_PROGRESS.md`「P4 證據」：隔離 DB 套用 V39，整合 12 項、單元 21 項通過；Codex 審查 1 P1／2 P2 已修正。以下為實作當時的紀錄。
+
+- 依 `docs/commerce-v3/COMMERCE_V3_API_CONTRACT.md` §5 實作 V39（新增四表、權限 383–406）、四類 CSV／XLSX 匯入、預覽／確認／取消／錯誤 CSV／範本、每列獨立交易 Worker、四類安全匯出與六種來源分欄報表／CSV／export_audit。
+- 重要檔案：`ImportFiles`、`ImportRowHandler(s)`、`ImportService`、`ImportWorker`／`ImportJob`、`CommerceExportService`、`CommerceReportService`、`ImportCommerceController`、`ImportPayloads`；`PurchasingService.item`／`PromotionService.addCodes` 加匯入 overload，保留普通 API 的指紋；`FinanceSupport.lockActor` 供 Worker 先鎖 actor，原服務即時核對 grant 及錯誤訊息。
+- 預覽讀取當下 currentValues／newValues；執行讀目前版本，可能覆寫預覽後人工修改。Worker 先短交易認領，業務寫入與 DONE 原子提交，沒有持有 import_job 鎖呼叫業務服務；每批最多 100 列、5 分鐘租期、決定性 UUID、取消不回滾已完成列。商品改價走完整 `CatalogService.update`、只改目標 SKU、保留 DRAFT 規則。
+- 開關 `shop.imports.enabled`、`shop.imports.worker-enabled` 皆預設 false；停用時匯入寫入 404「匯入功能尚未啟用」，唯讀匯出／報表可用。來源分模擬／測試／真實，ECPay 永遠為測試。新增 POI 5.4.1，不存原始檔，只存 SHA-256 與正規化列。
+- 驗證：JDK 21、離線 compile 與指定 `ImportFilesTest`（8）／`ImportRowHandlersTest`（5）／`ImportContractTest`（3）／`ImportServiceTest`（4），共 20 項通過。10 項 opt-in 整合案例已編譯，**未執行**；依作者本輪限制不跑 Docker、不連任何 DB、不 commit。
+- Maven 預設離線快取缺 Spring Boot parent；指定使用者快取後 JDK 關閉 JAR 時遇到 AccessDenied。把已有依賴複製到忽略的 `work/p4-maven-repository` 後，使用 `-Dmaven.repo.local=work/p4-maven-repository` 驗證；未下載依賴，未改使用者快取。
+- 最終建置：`mvn -q -o -Dmaven.repo.local=work/p4-maven-repository compile` 通過；`package -Dtest=ImportFilesTest,ImportRowHandlersTest,ImportContractTest,ImportServiceTest -Dsurefire.failIfNoSpecifiedTests=false` 通過（20 項，0 failure／error／skip）。這是指定單元測試的 package，不是全套回歸；10 項整合案例只編譯。`git diff --check` 通過，25 個檔案變更保留在未提交工作樹，staged 空白。
+- 遠端核對：Git fetch 因 `.git/FETCH_HEAD` 禁止寫入而失敗；已由 GitHub 工具核對 main=`f74480db00bc0cda73f7e21ebc07d698f86b4bba` 與遠端 HANDOFF，和本地 origin/main 一致。保留本次指定疊加分支，不改寫 Git。
+- **未完成／下一步**：在全新明確隔離 MySQL／Redis 套用 V39、執行 `ImportCommerceIntegrationTest`（9）／`ImportDisabledIntegrationTest`（1），驗證 DDL／SQL 與並發鎖；再走 PR／verify。權限撤銷測試用 spy 模擬 live grant 查無資料，不移除共用展示帳號授權。Web／App UI、真實服務與部署未驗收。
+- **部署限制**：V39 位於受保護路徑、有 schema 與權限資料變更；必須由作者先做伺服器端受控切換，不能直接 merge 自動 CD。V1–V38 不改。詳 `COMMERCE_V3_DATABASE.md` V39、`COMMERCE_V3_PROGRESS.md` P4、`COMMERCE_V3_SERVER_HANDOFF.md` 新開關。
+
 ## 2026-11-30：Commerce V3 P3 供應商／採購／多倉（draft PR，需受控切換）
 
 - 分支 `feat/v3-inventory`，疊在 P1／P2／P9 上；Codex 實作、Claude 審查整合後 commit／push、開 draft PR，不 merge。

@@ -35,11 +35,21 @@ public class PurchasingService {
     }
     public Applied item(String supplier,SupplierItem in,CustomUserDetails actor) {
         var c=s.begin(in.requestId(),actor,"purchasing.items.update",supplier,in);if(c.replay()!=null)return c.replay();
+        return item(supplier,in,true,c);
+    }
+    /** Import adapter: same authorization/locks/version/audit, preserving the ordinary API's replay fingerprint. */
+    public Applied item(String supplier,SupplierItem in,boolean enabled,String note,CustomUserDetails actor) {
+        var c=s.begin(in.requestId(),actor,"purchasing.items.update",supplier,in,enabled,note);if(c.replay()!=null)return c.replay();
+        // Disabling through import requires the same permission as the ordinary disable endpoint (checked before resource locks).
+        if(!enabled)s.shared.authorize(actor,"purchasing.items.delete");
+        return item(supplier,in,enabled,c);
+    }
+    private Applied item(String supplier,SupplierItem in,boolean enabled,StockSupport.Context c) {
         ledger.lockSkus(List.of(in.skuId()));s.row("supplier",supplier,true);
         var rows=db.queryForList("SELECT * FROM supplier_item WHERE supplier_id=? AND sku_id=? FOR UPDATE",supplier,in.skuId());
         String id=rows.isEmpty()?id():(String)rows.get(0).get("id");
-        if(rows.isEmpty()) {require(in.expectedVersion()==0,"新供應品項版本必須為 0");db.update("INSERT INTO supplier_item(id,supplier_id,sku_id,supplier_sku,unit_cost,moq,lead_days) VALUES(?,?,?,?,?,?,?)",id,supplier,in.skuId(),in.supplierSku(),in.unitCost(),in.moq(),in.leadDays());}
-        else {version(rows.get(0),in.expectedVersion());db.update("UPDATE supplier_item SET supplier_sku=?,unit_cost=?,moq=?,lead_days=?,enabled=TRUE,version=version+1 WHERE id=?",in.supplierSku(),in.unitCost(),in.moq(),in.leadDays(),id);}
+        if(rows.isEmpty()) {require(in.expectedVersion()==0,"新供應品項版本必須為 0");db.update("INSERT INTO supplier_item(id,supplier_id,sku_id,supplier_sku,unit_cost,moq,lead_days,enabled) VALUES(?,?,?,?,?,?,?,?)",id,supplier,in.skuId(),in.supplierSku(),in.unitCost(),in.moq(),in.leadDays(),enabled);}
+        else {version(rows.get(0),in.expectedVersion());db.update("UPDATE supplier_item SET supplier_sku=?,unit_cost=?,moq=?,lead_days=?,enabled=?,version=version+1 WHERE id=?",in.supplierSku(),in.unitCost(),in.moq(),in.leadDays(),enabled,id);}
         return s.finish(c,id,camel(s.row("supplier_item",id,false)));
     }
     public Applied deleteItem(String supplier,String sku,Command in,CustomUserDetails actor) {

@@ -21,9 +21,14 @@ public class FinanceSupport {
     public FinanceSupport(JdbcTemplate db,ObjectMapper json,FulfillmentMapper staff) { this.db=db;this.json=json;this.staff=staff; }
     static ResponseStatusException fail(int status,String message) { return new ResponseStatusException(HttpStatus.valueOf(status),message); }
     String authorize(CustomUserDetails actor,String code) {
-        String name=actor==null?null:staff.lockActor(actor.getId());
-        if(name==null||staff.lockPermission(actor.getId(),code).isEmpty()) throw fail(403,"員工或操作授權已失效");
+        String name=lockActor(actor);
+        if(staff.lockPermission(actor.getId(),code).isEmpty()) throw fail(403,"員工或操作授權已失效");
         return name;
+    }
+    /** Worker prelocks only the actor; the business service retains its own live permission check and message. */
+    String lockActor(CustomUserDetails actor) {
+        String name=actor==null?null:staff.lockActor(actor.getId());
+        if(name==null)throw fail(403,"員工或操作授權已失效");return name;
     }
     String encode(Object value) { try { return json.writeValueAsString(value); } catch(Exception e) { throw new IllegalStateException(e); } }
     Object decode(String value) { try { return json.readValue(value,Object.class); } catch(Exception e) { throw new IllegalStateException(e); } }
