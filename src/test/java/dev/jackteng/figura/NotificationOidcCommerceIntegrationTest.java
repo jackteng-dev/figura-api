@@ -51,7 +51,7 @@ class NotificationOidcCommerceIntegrationTest extends FinanceIntegrationSupport 
         var c=customer();String subject=link(c);var code=authorize(start(guest(),"LOGIN",uuid()),subject,email(c));
         var other=ok(guest(),"POST","/customer/auth/oidc/google/start",Map.of("intent","LOGIN","returnTo","/shop","deviceId",uuid()),200);
         // Cookie path must include the servlet context path, or browsers never send it back on the callback.
-        assertTrue(other.getResponse().getHeaders("Set-Cookie").stream().anyMatch(v->v.startsWith("figura_oidc_flow=")&&v.contains("Path=/figura/api/customer/auth/oidc")&&v.contains("HttpOnly")&&v.contains("SameSite=Lax")));
+        assertTrue(other.getResponse().getHeaders("Set-Cookie").stream().anyMatch(v->v.startsWith("figura_oidc_flow=")&&v.contains("Path=/;")&&v.contains("HttpOnly")&&v.contains("SameSite=Lax")));
         var victim=new Client("",List.of(cookie(other,"figura_oidc_flow")),"");
         var r=ok(victim,"GET","/customer/auth/oidc/google/callback?code="+code.get("code")+"&state="+code.get("state"),null,401);
         assertTrue(r.getResponse().getHeaders("Set-Cookie").stream().noneMatch(v->v.startsWith("customerAccessToken=")&&!v.startsWith("customerAccessToken=;")));

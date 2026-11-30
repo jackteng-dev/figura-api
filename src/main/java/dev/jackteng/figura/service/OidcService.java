@@ -23,9 +23,9 @@ public class OidcService {
     private static final DefaultRedisScript<Long> LIMIT=new DefaultRedisScript<>("local n=redis.call('INCR',KEYS[1]); if n==1 then redis.call('EXPIRE',KEYS[1],600) end; return n",Long.class);
     private final OidcSettings settings;private final OidcTokens tokens;private final StringRedisTemplate redis;
     private final CustomerSessionService sessions;private final JdbcTemplate db;private final ObjectMapper json;private final FulfillmentMapper staff;
-    private final dev.jackteng.figura.utils.JwtUtil cookies;private String flowCookiePath="/api/customer/auth/oidc";
-    @org.springframework.beans.factory.annotation.Autowired(required=false)
-    void contextPath(@org.springframework.beans.factory.annotation.Value("${server.servlet.context-path:}") String context){flowCookiePath=(context==null?"":context.replaceAll("/$",""))+"/api/customer/auth/oidc";}
+    private final dev.jackteng.figura.utils.JwtUtil cookies;// Path=/ : the browser-visible path (/api/...) differs from the servlet path (/figura/api/...) behind the
+    // Vite/nginx proxies, and proxies do not rewrite cookie paths. The value is an opaque HttpOnly 10-minute nonce.
+    private static final String flowCookiePath="/";
     private final TransactionTemplate tx;private final SecureRandom random=new SecureRandom();
     public OidcService(OidcSettings settings,OidcTokens tokens,StringRedisTemplate redis,CustomerSessionService sessions,JdbcTemplate db,ObjectMapper json,FulfillmentMapper staff,PlatformTransactionManager tm,dev.jackteng.figura.utils.JwtUtil cookies){this.cookies=cookies;this.settings=settings;this.tokens=tokens;this.redis=redis;this.sessions=sessions;this.db=db;this.json=json;this.staff=staff;tx=new TransactionTemplate(tm);tx.setIsolationLevel(org.springframework.transaction.TransactionDefinition.ISOLATION_READ_COMMITTED);}
     private void gate(){if(!settings.enabled())throw NotificationCenterService.fail(404,"第三方登入尚未啟用");}
