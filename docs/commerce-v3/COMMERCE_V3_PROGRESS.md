@@ -30,8 +30,8 @@ API 的 V35–V39 都是受保護路徑（schema／權限資料），需作者�
 | P8 3D／AR | ✅ V43，draft [PR #29](https://github.com/jackteng-dev/figura-api/pull/29) | ✅ draft [PR #35](https://github.com/jackteng-dev/figura-web/pull/35) | ✅ draft [PR #19](https://github.com/jackteng-dev/figura-app/pull/19) | ✅ API／Web | API／Web／App PR 實作完成（2026-12-01 核對連結；draft 狀態依作者）；未合併／未部署；V43 受控切換，真 GLB／瀏覽器／裝置 AR 未驗收；下方 P8 為初次實作證據 |
 | P9 對帳／發票／物流 | ✅ V37、對帳、Mock 發票、出貨批次（14 項單元測試、11 項整合測試通過；Codex 審查 2 個 P2 已修正）PR #23 | ✅ PR #29（尚未瀏覽器實測） | ✅ PR #15（尚未真機測試） | ✅（Web） | 需受控切換；開關預設關閉 |
 | P10 多語系多幣別 | ✅ V44，draft [API #30](https://github.com/jackteng-dev/figura-api/pull/30) | ✅ draft [Web #36](https://github.com/jackteng-dev/figura-web/pull/36) | ✅ draft [App #20](https://github.com/jackteng-dev/figura-app/pull/20) | ✅ API／Web | 三個 PR 於 2026-12-02 GitHub 核對 open／draft；實作完成、未合併／未部署，Web／真機未驗收；V44 須受控切換 |
-| P11 安全與風險 | ✅ API Part A（V45 MFA／鎖定／裝置／安全事件）＋ Part B（V46 個資／同意／風險／掃描），draft PR | 進行中 | 進行中 | ✅ API | `feat/v3-security`；V45／V46 須受控切換；旗標除登入鎖定外皆預設 false |
-| P12 效能監控測試 | 未開始 | | | | |
+| P11 安全與風險 | ✅ V45／V46，draft [API #31](https://github.com/jackteng-dev/figura-api/pull/31)（Codex 審查 1 P1／10 P2／1 P3 已修正） | ✅ draft [Web #37](https://github.com/jackteng-dev/figura-web/pull/37) | ✅ draft [App #21](https://github.com/jackteng-dev/figura-app/pull/21) | ✅ API／Web／App | V45／V46 須受控切換；旗標除登入鎖定外皆預設 false；未以真實 authenticator／瀏覽器／真機驗證 |
+| P12 效能監控測試 | ✅ 列表批次載入（p50 148→15ms、吞吐 484→1161 req/s）、Actuator／Prometheus（loopback 管理埠）、負載測試腳本 | ✅ 入口 bundle gzip −31% | ✅ 列表圖片依顯示尺寸解碼 | ✅ | 見 COMMERCE_V3_PERFORMANCE.md、COMMERCE_V3_TEST_REPORT.md；無新 migration；pom.xml 新增 actuator／prometheus |
 | P13 體驗升級 | 未開始 | | | | |
 | P14 沙盒展示資料 | 未開始 | | | | |
 | P15 部署交付 | 未開始 | | | | |

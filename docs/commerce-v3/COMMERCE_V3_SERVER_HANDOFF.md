@@ -144,3 +144,10 @@ worker 預設不讀寫；啟用後每輪最多 64 商品／64 政策片、embed 
   - `shop.risk.enabled`：限購與風險規則。關閉時不評估；但已建立的 OPEN 風險事件仍會擋付款，直到員工處理。
 - 刪除執行不可復原。正式執行前請確認保留年限與對外的隱私權政策文字一致。
 - 掃描：`python3 scripts/security/scan-secrets.py <repo>`、`scripts/security/dependency-report.sh`（唯讀，不改 lock 檔）。
+
+## Phase 12：效能與監控（無 migration）
+
+- `pom.xml` 新增 `spring-boot-starter-actuator`、`micrometer-registry-prometheus`（Spring Boot 管理版本；CI／映像建置需能下載）。
+- 管理埠預設 `127.0.0.1:9091`，只公開 `health`／`prometheus`。**不要對外 publish 管理埠**。若要讓同一 Docker 內網的 Prometheus 抓取：`MANAGEMENT_SERVER_ADDRESS=0.0.0.0`，且 compose 不加 `ports:`。
+- 容器健康檢查可改用 `http://127.0.0.1:9091/actuator/health`（需在容器內執行）。
+- 列表批次查詢使用 MySQL 8 視窗函式（`ROW_NUMBER()`），正式資料庫需為 MySQL 8.0 以上（目前即是）。
