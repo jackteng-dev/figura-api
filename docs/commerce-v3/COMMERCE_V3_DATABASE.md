@@ -299,3 +299,18 @@ V39 最大權限為 406，V40 使用 407–413：reviews.list（GET /admin/revie
 ### 驗證界線
 
 新增純單元／合約測試 12 項：CalendarIcsTest（3）、ReviewMathTest（2）、RecommendationRulesTest（2）、ReviewContractTest（3）、ReviewDisabledTest（2）。整合 ReviewCommerceIntegrationTest（12，其中圖片另需 SHOP_IMAGES_INTEGRATION=true）與 ReviewDisabledIntegrationTest（1）已編譯，**本輪不執行**；需在明確隔離的全新 MySQL／Redis／圖片 bucket 驗證 V40、交易與權限。圖片測試生成 in-memory PNG，拒絕未標示 test／integration 的 bucket，僅刪除自己的 object keys。沒有部署、正式收款、App 真機或瀏覽器驗收證據。
+
+
+## V45：顧客帳號安全（P11 Part A，未部署）
+
+| 表 | 說明 |
+| --- | --- |
+| `customer_mfa` | 每顧客一列；`secret_enc`（AES-GCM，AAD 綁顧客）、`generation`（每次啟用換新，舊 challenge 失效）、`last_step`（防 TOTP 重用） |
+| `customer_mfa_backup_code` | 備用碼 HMAC，`used_at` 標記一次性使用 |
+| `customer_login_device` | PK(customer_id, realm `WEB|APP`, device_id)；first/last_seen、粗略 client_summary、遮罩 ip_masked；不存原始 UA／IP |
+| `customer_security_event` | 只新增；kind 見契約 §11.4（含 Part B 會用到的 PRIVACY_EXPORT、DELETION_*） |
+| `customer_security_command` | 顧客安全命令的 requestId 冪等（指紋為 HMAC，不含密碼或驗證碼原文）；session 撤銷記錄當下 jti 供重放 |
+
+既有表調整（只放寬，不刪資料）：
+- `customer_notification_channel`：類別 CHECK 加入 `SECURITY`；收件匣不可關閉的 CHECK 加入 `SECURITY`（以 V41 自動產生的約束名稱 drop 後重建）。
+- `notification_outbox`：新增 `security_event_id`（FK）；「恰好一個 parent」CHECK 改為四選一。

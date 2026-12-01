@@ -23,7 +23,7 @@ class NotificationCenterTest {
     @Test void endpointMaskOnlyRevealsLastSix(){assertEquals("******123456",PushDeviceCipher.mask("https://private.example.test/secret123456"));assertEquals("******123456",PushDeviceCipher.mask("fcm-secret123456"));}
     @Test void transactionInboxCannotBeDisabledAndPromotionDefaultsOff(){
         for(String category:NotificationCenterService.CATEGORIES)for(String channel:NotificationCenterService.CHANNELS){
-            if(channel.equals("INBOX")&&(category.equals("ORDER")||category.equals("PREORDER")))assertThrows(ResponseStatusException.class,()->NotificationCenterService.validatePreference(category,channel,false));
+            if(channel.equals("INBOX")&&(category.equals("ORDER")||category.equals("PREORDER")||category.equals("SECURITY")))assertThrows(ResponseStatusException.class,()->NotificationCenterService.validatePreference(category,channel,false));
             else assertDoesNotThrow(()->NotificationCenterService.validatePreference(category,channel,false));
             assertDoesNotThrow(()->NotificationCenterService.validatePreference(category,channel,true));
             if(category.equals("PROMOTION"))assertFalse(NotificationCenterService.defaultEnabled(category,channel,true,true,true));

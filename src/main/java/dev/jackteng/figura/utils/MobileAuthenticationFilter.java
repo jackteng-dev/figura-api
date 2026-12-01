@@ -16,7 +16,7 @@ import java.util.Set;
 
 // Registered only inside the native chain, never as a servlet or website filter.
 public final class MobileAuthenticationFilter extends OncePerRequestFilter {
-    private static final Set<String> PUBLIC=Set.of("/api/mobile/customer/auth/register","/api/mobile/customer/auth/login",
+    private static final Set<String> PUBLIC=Set.of("/api/mobile/customer/auth/register","/api/mobile/customer/auth/login", "/api/mobile/customer/auth/login/mfa",
             "/api/mobile/customer/auth/refresh","/api/mobile/customer/auth/logout");
     private final CustomerSessionService sessions;
     public MobileAuthenticationFilter(CustomerSessionService sessions){this.sessions=sessions;}

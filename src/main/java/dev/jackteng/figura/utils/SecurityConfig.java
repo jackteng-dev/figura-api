@@ -25,7 +25,7 @@ public class SecurityConfig {
                 .securityContext(context -> context.securityContextRepository(new NullSecurityContextRepository()))
                 .addFilterBefore(new MobileAuthenticationFilter(customers),UsernamePasswordAuthenticationFilter.class)
                 .authorizeHttpRequests(auth -> auth.requestMatchers(org.springframework.http.HttpMethod.POST,
-                        "/api/mobile/customer/auth/register","/api/mobile/customer/auth/login",
+                        "/api/mobile/customer/auth/register","/api/mobile/customer/auth/login", "/api/mobile/customer/auth/login/mfa",
                         "/api/mobile/customer/auth/refresh","/api/mobile/customer/auth/logout").permitAll()
                         .requestMatchers(request -> JwtAuthenticationFilter.oidcPublicRoute(request.getServletPath(),request.getMethod())).permitAll()
                         .anyRequest().authenticated());
@@ -53,7 +53,7 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth.requestMatchers(org.springframework.http.HttpMethod.GET,"/api/catalog/exchange-rates","/api/catalog/calendar","/api/catalog/calendar.ics","/api/catalog/home-sections","/api/catalog/products/*/recommendations","/api/catalog/products/*/reviews","/api/catalog/reviews/*/images/*","/api/catalog/preorders","/api/catalog/preorders/*","/api/catalog/products","/api/catalog/facets","/api/catalog/promotions","/api/catalog/products/*","/api/catalog/products/*/image/*","/api/catalog/products/*/image","/api/seo/head","/api/seo/body","/api/seo/meta","/api/seo/sitemap.xml","/api/seo/sitemap-*.xml","/api/seo/robots.txt","/api/seo/guides","/api/seo/guides/*","/api/site-pages","/api/site-pages/*").permitAll()
                         .requestMatchers("/api/admin/login", "/api/admin/login/mfa", "/api/admin/login/mfa/setup", "/api/admin/login/mfa/enroll", "/api/admin/logout", "/api/auth/refresh", "/api/auth/csrf",
                         "/api/sandbox/config", "/api/sandbox/mfa-demo/accounts",
-                        "/api/customer/auth/register", "/api/customer/auth/login", "/api/customer/auth/refresh", "/api/customer/auth/logout",
+                        "/api/customer/auth/register", "/api/customer/auth/login", "/api/customer/auth/login/mfa", "/api/customer/auth/refresh", "/api/customer/auth/logout",
                         "/api/customer/auth/email/verify", "/api/customer/auth/password/forgot", "/api/customer/auth/password/reset").permitAll()
                         .requestMatchers(request -> JwtAuthenticationFilter.modelPublicRoute(request.getServletPath(),request.getMethod())).permitAll()
                         .requestMatchers(request -> JwtAuthenticationFilter.mobileCatalogRoute(request.getServletPath(),request.getMethod())).permitAll()

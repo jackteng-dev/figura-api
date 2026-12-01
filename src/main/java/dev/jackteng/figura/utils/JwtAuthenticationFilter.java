@@ -25,7 +25,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     private static final Set<String> PUBLIC = Set.of("/api/admin/login", "/api/admin/login/mfa", "/api/admin/login/mfa/setup", "/api/admin/login/mfa/enroll", "/api/admin/logout", "/api/auth/refresh", "/api/auth/csrf",
             // 公開沙盒：正式環境這兩個路徑沒有功能（回 404），沙盒模式才提供設定與臨時帳號建立
             "/api/sandbox/config", "/api/sandbox/mfa-demo/accounts",
-            "/api/customer/auth/register", "/api/customer/auth/login", "/api/customer/auth/refresh", "/api/customer/auth/logout",
+            "/api/customer/auth/register", "/api/customer/auth/login", "/api/customer/auth/login/mfa", "/api/customer/auth/refresh", "/api/customer/auth/logout",
             "/api/customer/auth/email/verify", "/api/customer/auth/password/forgot", "/api/customer/auth/password/reset");
     private final AdminSessionService sessions;
     private final CustomerSessionService customers;
@@ -138,7 +138,11 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     }
     public static boolean customerRouteAllowed(String path,String method) {
         var matcher=new AntPathMatcher();
-        return (path.equals("/api/customer/auth/reauth")&&method.equals("POST"))
+        return (path.equals("/api/customer/security/mfa")&&method.equals("GET"))
+                    || (Set.of("/api/customer/security/mfa/setup","/api/customer/security/mfa/enable","/api/customer/security/mfa/disable","/api/customer/security/mfa/backup-codes","/api/customer/security/sessions/revoke-others").contains(path)&&method.equals("POST"))
+                    || (Set.of("/api/customer/security/sessions","/api/customer/security/events").contains(path)&&method.equals("GET"))
+                    || (matcher.match("/api/customer/security/sessions/*/*",path)&&method.equals("DELETE"))
+                    || (path.equals("/api/customer/auth/reauth")&&method.equals("POST"))
                     || (path.equals("/api/customer/identities")&&method.equals("GET"))
                     || (matcher.match("/api/customer/identities/*",path)&&method.equals("DELETE"))
                     || (path.equals("/api/customer/notifications/unread-count")&&method.equals("GET"))

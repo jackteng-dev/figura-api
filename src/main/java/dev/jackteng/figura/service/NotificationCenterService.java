@@ -16,10 +16,10 @@ import java.util.*;
 
 @Service
 public class NotificationCenterService {
-    public static final List<String> CATEGORIES=List.of("ORDER","PREORDER","PRODUCT_ALERT","PROMOTION","LOYALTY");
+    public static final List<String> CATEGORIES=List.of("ORDER","PREORDER","PRODUCT_ALERT","PROMOTION","LOYALTY","SECURITY");
     public static final List<String> CHANNELS=List.of("INBOX","EMAIL","PUSH");
     // Must use the same category mapping for inbox, email and push; event_kind is a server-generated enum.
-    public static final String CATEGORY_SQL="CASE WHEN event_kind LIKE 'PREORDER_%' THEN 'PREORDER' WHEN event_kind LIKE 'PROMOTION_%' THEN 'PROMOTION' WHEN event_kind LIKE 'LOYALTY_%' THEN 'LOYALTY' WHEN product_id IS NOT NULL THEN 'PRODUCT_ALERT' ELSE 'ORDER' END";
+    public static final String CATEGORY_SQL="CASE WHEN event_kind LIKE 'SECURITY_%' THEN 'SECURITY' WHEN event_kind LIKE 'PREORDER_%' THEN 'PREORDER' WHEN event_kind LIKE 'PROMOTION_%' THEN 'PROMOTION' WHEN event_kind LIKE 'LOYALTY_%' THEN 'LOYALTY' WHEN product_id IS NOT NULL THEN 'PRODUCT_ALERT' ELSE 'ORDER' END";
     public static final String INBOX_VISIBLE=" AND COALESCE((SELECT ch.enabled FROM customer_notification_channel ch WHERE ch.customer_id=recipient_ref AND ch.category=("+CATEGORY_SQL+") AND ch.channel='INBOX'),("+CATEGORY_SQL+")<>'PROMOTION')=TRUE";
     private final JdbcTemplate db; private final ObjectMapper json; private final PushDeviceCipher cipher;
     private final EmailSender email; private final Environment env; private final FulfillmentMapper staff;
@@ -47,9 +47,10 @@ public class NotificationCenterService {
     }
     public static void validatePreference(String category,String channel,Boolean enabled){
         if(!CATEGORIES.contains(category)||!CHANNELS.contains(channel)||enabled==null)throw fail(400,"通知設定不正確");
-        if(channel.equals("INBOX")&&Set.of("ORDER","PREORDER").contains(category)&&!enabled)throw fail(409,"交易類收件匣通知不可關閉");
+        if(channel.equals("INBOX")&&Set.of("ORDER","PREORDER","SECURITY").contains(category)&&!enabled)throw fail(409,"交易與安全類收件匣通知不可關閉");
     }
     public static boolean defaultEnabled(String category,String channel,boolean email,boolean order,boolean product){
+        if(category.equals("SECURITY"))return true;
         if(category.equals("PROMOTION"))return false;
         if(channel.equals("EMAIL"))return email&&(category.equals("PRODUCT_ALERT")?product:order);
         return true;
@@ -71,6 +72,7 @@ public class NotificationCenterService {
         boolean legacy=in.channels()==null;
         if(legacy){if(in.emailEnabled()==null||in.orderUpdates()==null||in.productAlerts()==null)throw fail(400,"請提供完整通知設定");
             for(String category:CATEGORIES){
+                if(category.equals("SECURITY"))continue; // Legacy/marketing switches never change security preferences.
                 boolean enabled=category.equals("PROMOTION")?in.emailEnabled()&&settings.get("PROMOTION/EMAIL").enabled():defaultEnabled(category,"EMAIL",in.emailEnabled(),in.orderUpdates(),in.productAlerts());
                 settings.put(category+"/EMAIL",new ChannelPreference(category,"EMAIL",enabled));
             }
@@ -86,6 +88,13 @@ public class NotificationCenterService {
         return preferences(owner);
     }
     public boolean channelEnabled(String owner,String category,String channel){return preferences(owner).channels().stream().anyMatch(c->c.category().equals(category)&&c.channel().equals(channel)&&c.enabled());}
+    /** Security events and their safe notification snapshots commit together; no external delivery here. */
+    @Transactional(propagation=Propagation.MANDATORY)
+    public void securityNotice(String owner,String event,String kind,String client,String ip){
+        var at=db.queryForObject("SELECT created_at FROM customer_security_event WHERE id=?",java.time.LocalDateTime.class,event);
+        String payload=encode(Map.of("time",at.toString(),"clientSummary",client,"ipMasked",ip));
+        db.update("INSERT INTO notification_outbox(id,event_kind,source_id,security_event_id,recipient_ref,payload) VALUES(?,?,?,?,?,?)",UUID.randomUUID().toString(),"SECURITY_"+kind,event,event,owner,payload);
+    }
     static boolean bool(Object o){return Boolean.TRUE.equals(o)||o instanceof Number n&&n.intValue()!=0;}
     private DeviceView deviceView(Map<String,Object> r){return new DeviceView((String)r.get("id"),(String)r.get("kind"),"******"+r.get("endpoint_suffix"),(String)r.get("label"),bool(r.get("enabled")),time(r.get("created_at")),time(r.get("last_seen_at")));}
     private java.time.LocalDateTime time(Object o){return o instanceof java.sql.Timestamp t?t.toLocalDateTime():(java.time.LocalDateTime)o;}

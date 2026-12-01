@@ -13,6 +13,10 @@ import java.util.stream.Collectors;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
+    @ExceptionHandler(dev.jackteng.figura.service.CustomerLoginLockoutService.Locked.class)
+    public org.springframework.http.ResponseEntity<?> handleLoginLocked(dev.jackteng.figura.service.CustomerLoginLockoutService.Locked e){
+        return org.springframework.http.ResponseEntity.status(429).body(java.util.Map.of("code",1,"errorCode","LOGIN_LOCKED","message",e.getReason()));
+    }
     @ExceptionHandler(org.springframework.web.method.annotation.MethodArgumentTypeMismatchException.class)
     public org.springframework.http.ResponseEntity<Result> handleParameter(Exception e) {
         return org.springframework.http.ResponseEntity.badRequest().body(Result.error("參數格式不正確"));

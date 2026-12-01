@@ -684,3 +684,70 @@
 - 權限 426 起：`i18n.read`、`i18n.write`、`fx.read`、`fx.write`；admin_router：譯文在商品編輯頁與主檔頁內（不另開選單），匯率 `/admin/exchange-rates`。管理員全部；一般員工（role 2）`i18n.read`、`fx.read`。
 - 開關：`shop.i18n.enabled`（公開端點是否套用譯文，預設 false：關閉時忽略 `locale`，照舊回繁中且不帶 `translatedFields`）、`shop.fx.enabled`（預設 false）。
 - Web／App 介面字串（含後台）的多語系由前端資源檔處理，不經 API；未翻譯的字串退回繁中。
+
+## §11 安全與風險（Phase 11，V45 帳號安全、V46 個資與風險）
+
+所有新功能預設關閉（除 11.2 登入鎖定預設開啟，見下）。顧客本人端點的 owner 一律取 CustomerPrincipal；Web 用 `/customer/...`（Cookie＋CSRF），App 用 `/mobile/customer/...`（Bearer）。所有寫入沿用全域 requestId＋指紋冪等（同內容重送回原結果，不同內容 409）。
+
+### 11.1 顧客 TOTP MFA（選用，V45）
+
+- 開關 `shop.customer-mfa.enabled`（預設 false）；並需 `MFA_ENCRYPTION_KEY`（與員工 MFA 共用金鑰來源、不同 AAD／表）。未設定時狀態回 `available:false`，前端隱藏入口。
+- `GET /customer/security/mfa`：`{available, enabled, backupCodesRemaining}`。
+- `POST /customer/security/mfa/setup`（`{password}`）：重新驗證密碼，回 `{setupToken, secret, otpauthUri}`；secret 只存在 Redis（10 分鐘），不入 DB。
+- `POST /customer/security/mfa/enable`（`{setupToken, code}`）：驗證後以 AES-GCM 加密保存 secret，回 10 組一次性備用碼（只顯示這一次，DB 只存雜湊）。
+- `POST /customer/security/mfa/disable`（`{password, code}`，code 可為 TOTP 或備用碼）。
+- `POST /customer/security/mfa/backup-codes`（`{code}`）：重新產生備用碼，舊碼全部失效。
+- **登入**：已啟用 MFA 的顧客，密碼正確時不發 Cookie／token，回 200 `{mfaRequired:true, challenge}`；再呼叫 `POST /customer/auth/login/mfa`（`{challenge, code}`；App `/mobile/customer/auth/login/mfa`）才建立 session。challenge 存 Redis 5 分鐘、每個 challenge 最多 5 次、每帳號 15 分鐘最多 10 次，成功原子消耗。OIDC 登入同樣要經過 challenge。TOTP 允許 ±1 個 30 秒時間窗，同一時間窗的碼不可重用。
+- 重設密碼不關閉 MFA；啟用／停用／重新產生備用碼都寫安全事件（11.4）並發安全通知。
+
+### 11.2 登入失敗鎖定（V45，預設開啟）
+
+- `shop.security.login-lockout.enabled` 預設 **true**（保護既有登入；可關閉）。
+- 依「正規化後的登入識別值」（Email／手機）計數，與帳號是否存在無關（不洩漏帳號存在）：15 分鐘內失敗 10 次 → 鎖 15 分鐘，期間該識別值的密碼登入一律回 429 `LOGIN_LOCKED`「嘗試次數過多，請 15 分鐘後再試」（不檢查密碼）。成功登入清除計數。Web 與 App 共用計數。
+- 不以 IP 鎖定（目前在反向代理後 `getRemoteAddr()` 為代理位址，以 IP 鎖會影響所有人）；`shop.security.login-ip-limit.enabled` 預設 false，只有在部署端確認真實 IP 來源後才可開啟（文件說明）。
+- 被鎖定期間仍可走「忘記密碼」。MFA challenge 的次數限制見 11.1。
+
+### 11.3 登入裝置與 session 管理（V45）
+
+- 登入（密碼、MFA、OIDC）成功時 upsert `customer_login_device`（customer_id、realm `WEB|APP`、device_id、first_seen_at、last_seen_at、client_summary（由 User-Agent 粗略歸納，如「Chrome／Windows」「Figura App／Android」，≤60 字，不存原始 UA）、ip_masked（IPv4 /24、IPv6 /48））。refresh 時最多每 10 分鐘更新一次 last_seen。
+- `GET /customer/security/sessions`：列出目前有效 session（Redis 仍存在者）與其裝置資訊，標示 `current`。
+- `DELETE /customer/security/sessions/{realm}/{deviceId}`（`{requestId}`）：撤銷該 session（不能用來撤銷自己目前這個；自己請用登出）。
+- `POST /customer/security/sessions/revoke-others`（`{requestId}`）：撤銷目前以外全部。
+- App 端點 `/mobile/customer/security/...` 同上。
+
+### 11.4 安全事件與異常登入提醒（V45）
+
+- `customer_security_event`（id、customer_id、kind `LOGIN_NEW_DEVICE|LOGIN_LOCKED|MFA_ENABLED|MFA_DISABLED|MFA_BACKUP_REGENERATED|SESSION_REVOKED|PASSWORD_CHANGED|PRIVACY_EXPORT|DELETION_REQUESTED|DELETION_CANCELLED`、realm、client_summary、ip_masked、created_at），只新增不刪改。
+- `GET /customer/security/events`：本人最近 50 筆。
+- **異常登入提醒**：以「該顧客從未出現過的 device_id」成功登入，且該顧客已有其他裝置紀錄時，寫 `LOGIN_NEW_DEVICE` 並透過 P6 通知中心送出安全通知（新增通知類別 `SECURITY`：INBOX 一律開啟、EMAIL 預設開啟且不可關閉 INBOX；不受行銷同意影響）。內容只含時間、client_summary、ip_masked，不含連結以外的操作。
+- 開關 `shop.security.login-alerts.enabled`（預設 false）。
+
+### 11.5 個資：匯出、刪除申請、行銷同意（V46）
+
+- **個資匯出**：`POST /customer/privacy/exports`（`{requestId, password}`）→ 同步產生本人資料 JSON（基本資料、地址、訂單與預購摘要、付款／退款摘要（不含卡號等任何金流憑證）、點數／購物金異動、評價、收藏、通知偏好、行銷同意歷史、登入裝置、安全事件），存 DB（≤5 MB，超過回 413 並請聯絡客服），7 天後過期刪除內容（保留申請紀錄）。每 24 小時最多 1 次。`GET /customer/privacy/exports` 列表、`GET /customer/privacy/exports/{id}/download` 以 `application/json` 附件下載（`Cache-Control: no-store`）。
+- **刪除申請**：`POST /customer/privacy/deletion-requests`（`{requestId, password, reason?}`）→ `REQUESTED`，7 天冷靜期內本人可 `POST .../{id}/cancel`。員工（`privacy.read`／`privacy.review`）審核：`approve`／`reject`（`{requestId, expectedVersion, note}`）。核准後，冷靜期結束且沒有未結訂單／預購／退款／退貨／待核對款項時，由 `privacy.review` 員工執行 `execute`：
+  - 顧客匿名化：Email／手機改為不可登入的墓碑值、清除姓名與密碼、停用帳號、撤銷所有 session、移除 OIDC 綁定、推播裝置、地址（沿用地址墓碑）、收藏、通知偏好、MFA；評價作者顯示為「已刪除會員」。
+  - **依法保留**：訂單、付款、退款、發票（模擬）、點數帳本保留，記錄 `retention_until`（預設 `shop.privacy.retention-years=5`，可設定），到期後由 `privacy` 背景工作把保留資料中的收件人姓名／電話／地址匿名化（開關 `shop.privacy.retention-worker-enabled` 預設 false）。
+  - 執行不可逆，需 `confirm:true`，全部同一交易；失敗全部回滾。
+- **行銷同意**：`GET /customer/privacy/consents`、`PUT /customer/privacy/consents`（`{requestId, marketingEmail, marketingPush}`）。註冊預設不同意。保存目前值＋不可變歷史（時間、來源 `WEB|APP|ADMIN_IMPORT`、版本）。P6 通知中心的 `PROMOTION` 類別在 EMAIL／PUSH 管道必須同時有對應行銷同意才會送出（偏好設定只能進一步關閉）。
+- 開關 `shop.privacy.enabled`（預設 false）。
+- 權限（V46）：`privacy.read`、`privacy.review`；管理員全部，一般員工只有 `privacy.read`。
+
+### 11.6 限購與風險規則（V46）
+
+- 規則 `risk_rule`（id、type、params JSON（有 schema 驗證）、action `BLOCK|REVIEW`、enabled、version）：
+  - `PRODUCT_LIMIT`：`{productId, maxPerOrder?, maxPerCustomer?, windowDays?}`（現貨與預購數量都計入；以未取消／未退款的訂單計）。
+  - `ORDER_VELOCITY`：`{maxOrders, windowMinutes}`（每顧客）。
+  - `NEW_ACCOUNT_HIGH_VALUE`：`{accountAgeDays, minTotalTwd}`。
+  - `SHARED_ADDRESS`：`{maxCustomers, windowDays}`（同一正規化收件地址被多少不同顧客使用）。
+- 評估時機：現貨結帳建立訂單、預購下單；在既有交易內、取得 customer 鎖之後評估（不改變既有鎖順序）。
+  - `BLOCK`：拒絕，409 `RISK_BLOCKED`，訊息只說明可公開的原因（如「此商品每人限購 2 件」），不揭露其他規則參數。
+  - `REVIEW`：訂單照常建立，但寫 `risk_event`（OPEN）並設 `risk_hold`；付款開始回 409 `RISK_REVIEW`「訂單審核中」直到員工 `approve`；`reject` 則依既有取消流程取消並釋放保留庫存／配額。
+- 管理 API：`/admin/risk/rules`（CRUD＋停用，不刪除）、`/admin/risk/events`（列表／詳情／approve／reject，`{requestId, expectedVersion, note}`）。權限 `risk.read`、`risk.write`、`risk.review`；一般員工 `risk.read`。
+- 開關 `shop.risk.enabled`（預設 false，關閉時不評估、不影響既有結帳）。
+
+### 11.7 依賴與 secret 掃描（文件＋本機腳本）
+
+- `scripts/security/scan-secrets.py`：只掃描 git 追蹤檔，偵測私鑰、雲端金鑰樣式、JWT、`password=`／`secret=` 實值（排除 `${...}` 佔位與測試假值白名單），輸出檔名與行號（不印出秘密本身），有發現時 exit 1。
+- `scripts/security/dependency-report.sh`：Maven 依賴清單（離線 `dependency:list`）；Web `npm audit --json` 摘要；App `flutter pub outdated`。漏洞資料庫比對（OSV-Scanner、GitHub Dependabot alerts）都是免費方案，但需作者在 GitHub／本機啟用，列入待辦文件，不自動開啟、不改 `.github/` 部署流程。
+- 文件 `docs/commerce-v3/COMMERCE_V3_SECURITY_REVIEW.md`：威脅模型摘要、各功能防護、掃描結果與已知待處理風險。

@@ -1,5 +1,13 @@
 # Figura（原 ELPSY Shop） 後端交接
 
+## 2026-12-02：Phase 11 Part A 顧客帳號安全（`feat/v3-security`，基於 `feat/v3-i18n`）
+
+- **完成**：顧客選用 TOTP MFA（setup／enable／disable／備用碼；密碼與 OIDC 登入都走 challenge）、依識別值的登入失敗鎖定（預設開啟）、登入裝置與 session 列表／撤銷、安全事件與新裝置登入 SECURITY 通知。V45 只新增表並放寬通知 CHECK。
+- **實作**：Codex 實作大部分後兩個帳號額度用完，由 Claude 接手補齊：通知偏好 DTO 加入 SECURITY、5 個既有整合測試的 cleanup 補刪新安全表、舊版通知開關測試排除 SECURITY（舊開關刻意不影響安全通知），以及 SECURITY_REVIEW／DATABASE／SERVER_HANDOFF 文件。
+- **重要檔案**：`CustomerMfaService`、`CustomerMfaCrypto`、`CustomerLoginLockoutService`、`CustomerAccountSecurityService`、`CustomerSecurityMetadata`、`CustomerSecurityController`、`CustomerSessionService`（passwordLogin／issue／loginMfa）、`OidcService`（MFA_REQUIRED）、`NotificationCenterService`（SECURITY）、V45。
+- **測試**：隔離 MySQL／Redis 執行 Customer*／Notification*／Oidc*／SecurityChain*／DemoCustomer*／MobileIdentity*／Shopping* 全部通過；完整 `mvn -o package` 結果見 PR。
+- **未完成**：Part B（§11.5–11.7，V46）；Web／App 介面；authenticator App 與真機端對端驗證；代理後真實 IP 設定。
+
 ## 2026-12-01：Phase 10 review 修正（`feat/v3-i18n`／HEAD `cf148a7`，未 commit／push）
 
 - 接續中斷工作的既有 diff，讀取 `codex-api-p10-review-answer.md` 並核對實作；沒有重置工作樹。fetch 因 `.git/FETCH_HEAD` 唯讀失敗，改用 GitHub 讀 main／HANDOFF，遠端 main `f74480db00bc0cda73f7e21ebc07d698f86b4bba`／tree `ca380b43eb39e16fc997d01d9582fa8f86637da6` 與本地 origin/main 相同；依作者指定保留目前分支，不改 refs。

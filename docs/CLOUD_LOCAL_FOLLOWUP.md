@@ -156,3 +156,9 @@ A 版啟動／正式 build／員工與顧客 Cookie 身分、本人資料隔離�
 ## 顧客 App 更新（2026-10-07）
 
 Shop_app 已獨立建立並實作第一版購物／現貨與預購訂單流程，重用原後端与 V18 schema；mobile JSON Bearer realm/session與網站Cookie/CSRF分離。Android debug／unsigned release compile、Flutter測試與隔離後端流程見各倉庫HANDOFF；還沒有真機、iOS build、正式簽名與商店上架。下一步以裝置驗收為主，原整筆預購MVP完成範圍不增加。
+
+
+## P11 顧客帳號安全後續
+- 以真實 authenticator App（Google Authenticator、1Password 等）驗證顧客 MFA 設定、登入與備用碼；Web 與 App 各一次。
+- 正式環境設定反向代理真實 IP（RemoteIpValve／forward-headers-strategy，只信任自家代理）後，才可評估開啟 `shop.security.login-ip-limit.enabled`，並確認裝置紀錄的遮罩 IP 正確。
+- 啟用 `shop.security.login-alerts.enabled` 前，確認 Email 寄送（目前為 mock）與通知文案。

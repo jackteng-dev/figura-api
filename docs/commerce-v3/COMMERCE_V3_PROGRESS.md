@@ -29,8 +29,8 @@ API 的 V35–V39 都是受保護路徑（schema／權限資料），需作者�
 | P7 AI | ✅ V42，API [#28](https://github.com/jackteng-dev/figura-api/pull/28) | ✅ [#34](https://github.com/jackteng-dev/figura-web/pull/34)，未瀏覽器驗收 | ✅ [#18](https://github.com/jackteng-dev/figura-app/pull/18)，未裝置驗收 | ✅ API／Web | 實作完成；真模型／瀏覽器／裝置未驗證，V42 仍需受控切換；下方 P7 為初次實作證據 |
 | P8 3D／AR | ✅ V43，draft [PR #29](https://github.com/jackteng-dev/figura-api/pull/29) | ✅ draft [PR #35](https://github.com/jackteng-dev/figura-web/pull/35) | ✅ draft [PR #19](https://github.com/jackteng-dev/figura-app/pull/19) | ✅ API／Web | API／Web／App PR 實作完成（2026-12-01 核對連結；draft 狀態依作者）；未合併／未部署；V43 受控切換，真 GLB／瀏覽器／裝置 AR 未驗收；下方 P8 為初次實作證據 |
 | P9 對帳／發票／物流 | ✅ V37、對帳、Mock 發票、出貨批次（14 項單元測試、11 項整合測試通過；Codex 審查 2 個 P2 已修正）PR #23 | ✅ PR #29（尚未瀏覽器實測） | ✅ PR #15（尚未真機測試） | ✅（Web） | 需受控切換；開關預設關閉 |
-| P10 多語系多幣別 | V44、人工譯文、逐欄退回／搜尋、SEO、匯率管理與參考價規則已實作；離線驗證見 HANDOFF | 未實作 | 未實作 | API 已實作 | `feat/v3-i18n` 基於 P8；未 commit／push；兩旗標 false；整合測試由作者執行，V44 須受控切換；流程見 COMMERCE_V3_I18N.md |
-| P11 安全與風險 | 未開始 | | | | |
+| P10 多語系多幣別 | ✅ V44，draft [API #30](https://github.com/jackteng-dev/figura-api/pull/30) | ✅ draft [Web #36](https://github.com/jackteng-dev/figura-web/pull/36) | ✅ draft [App #20](https://github.com/jackteng-dev/figura-app/pull/20) | ✅ API／Web | 三個 PR 於 2026-12-02 GitHub 核對 open／draft；實作完成、未合併／未部署，Web／真機未驗收；V44 須受控切換 |
+| P11 安全與風險 | 進行中：Part A（§11.1–11.4，V45）已實作，離線驗證見下；整合待作者執行 | 未實作 | 未實作 | 無新增員工功能 | feat/v3-security，未 commit／push；Part B（§11.5–11.7）另輪，以 V46 保留，不列為 Part A 完成 |
 | P12 效能監控測試 | 未開始 | | | | |
 | P13 體驗升級 | 未開始 | | | | |
 | P14 沙盒展示資料 | 未開始 | | | | |

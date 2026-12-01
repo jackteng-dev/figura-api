@@ -18,7 +18,7 @@ public class MobileAuthController {
     @PostMapping("/register") @ResponseStatus(HttpStatus.CREATED)
     public Result<CustomerPayloads.View> register(@RequestBody @Valid CustomerPayloads.Registration in,HttpServletResponse response){noStore(response);var customer=registration.register(in);return Result.success(CustomerPayloads.View.from(customer));}
     @PostMapping("/login")
-    public Result<Tokens> login(@RequestBody @Valid CustomerPayloads.Login in,HttpServletResponse response){noStore(response);return Result.success(sessions.mobileLogin(in));}
+    public Result<Object> login(@RequestBody @Valid CustomerPayloads.Login in,HttpServletResponse response){noStore(response);return Result.success(sessions.passwordLogin(in,true,response));}
     @PostMapping("/refresh")
     public Result<Tokens> refresh(@RequestBody @Valid Refresh in,HttpServletResponse response){noStore(response);return Result.success(sessions.mobileRefresh(in.refreshToken()));}
     @PostMapping("/logout")

@@ -178,7 +178,7 @@ public class EngagementService {
         JsonNode p; try { p = json.readTree(payload); } catch (Exception e) { p = json.createObjectNode(); }
         var text = NoticeText.of(kind, p);
         // Keep the V27 display projection stable; per-channel preference categories are resolved separately.
-        return new Notice(id, kind, product != null ? "PRODUCT" : "ORDER", text[0], text[1], order, preorder, product, created, read);
+        return new Notice(id, kind, kind.startsWith("SECURITY_")?"SECURITY":product != null ? "PRODUCT" : "ORDER", text[0], text[1], order, preorder, product, created, read);
     }
     private static boolean bool(Object v) { return v instanceof Boolean b ? b : v instanceof Number n && n.intValue() != 0; }
     private static LocalDateTime toTime(Object v) { return v instanceof LocalDateTime t ? t : v instanceof java.sql.Timestamp ts ? ts.toLocalDateTime() : null; }

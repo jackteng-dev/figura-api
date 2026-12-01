@@ -18,7 +18,7 @@ public final class EngagementPayloads {
     public record AlertSet(@NotNull @Size(max = 4) List<@NotNull String> kinds) {}
     public record ProductAlert(String productId, String title, List<String> kinds, String availability) {}
 
-    public record ChannelPreference(@NotNull @Pattern(regexp="ORDER|PREORDER|PRODUCT_ALERT|PROMOTION|LOYALTY") String category,
+    public record ChannelPreference(@NotNull @Pattern(regexp="ORDER|PREORDER|PRODUCT_ALERT|PROMOTION|LOYALTY|SECURITY") String category,
                                     @NotNull @Pattern(regexp="INBOX|EMAIL|PUSH") String channel,@NotNull Boolean enabled) implements ReviewPayloads.Strict {}
     public record Preferences(boolean emailEnabled, boolean orderUpdates, boolean productAlerts, boolean emailVerified, boolean emailDeliveryActive, int version,
                               List<ChannelPreference> channels) {
