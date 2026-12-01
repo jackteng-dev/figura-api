@@ -8,6 +8,8 @@ const BASE = __ENV.BASE || 'http://127.0.0.1:18080/figura'
 if (!/^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?\//.test(BASE + '/')) throw new Error('Refusing to load-test a non-local host: ' + BASE)
 
 export const options = {
+  // Never follow redirects: a 3xx could send load to a non-local host (3xx counts as a failed check).
+  maxRedirects: 0,
   scenarios: {
     browse: { executor: 'ramping-vus', startVUs: 1, stages: [{ duration: '20s', target: 20 }, { duration: '40s', target: 20 }, { duration: '10s', target: 0 }] }
   },

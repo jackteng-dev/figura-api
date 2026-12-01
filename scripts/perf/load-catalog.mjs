@@ -21,7 +21,8 @@ function record(name, ms, ok) {
 }
 async function hit(name, path) {
   const t = performance.now()
-  try { const r = await fetch(base + path); const body = await r.text(); record(name, performance.now() - t, r.ok); return r.ok ? body : null }
+  // Never follow redirects: a 3xx could send load to a non-local host.
+  try { const r = await fetch(base + path, { redirect: 'error' }); const body = await r.text(); record(name, performance.now() - t, r.ok); return r.ok ? body : null }
   catch { record(name, performance.now() - t, false); return null }
 }
 let ids = []

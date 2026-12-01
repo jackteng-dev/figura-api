@@ -56,7 +56,7 @@
 - 預設值寫在程式（`ManagementDefaults`，因為 `src/main/resources` 是受保護路徑），環境變數可覆寫：
   - 管理埠 `MANAGEMENT_SERVER_PORT` 預設 **9091**，綁定 `MANAGEMENT_SERVER_ADDRESS` 預設 **127.0.0.1**。
   - 只公開 `health`（不顯示細節）與 `prometheus`；`env`、`beans` 等一律不公開。
-  - 公開埠（8080）上沒有 actuator；即使設定錯誤讓兩個埠相同，驗證程式也不會放行 actuator（`ManagementDefaults.isManagementRequest`）。
+  - 公開埠（8080）上沒有 actuator。若把管理埠設成與應用程式埠相同，Spring Boot 會因管理位址設定而拒絕啟動（不會在公開埠上暴露 actuator）；程式中的 `ManagementDefaults.isManagementRequest` 也不會放行同埠請求。
 - 本機實測：`127.0.0.1:19091/actuator/health` 200、`/actuator/prometheus` 有 `http_server_requests` 等指標；公開埠的 `/actuator/prometheus` 回 404／401；`/actuator/env` 回 401。
 - **Prometheus／Grafana（選用，不強制部署）**：
   - Prometheus 容器放在同一個內部 Docker 網路，API 設 `MANAGEMENT_SERVER_ADDRESS=0.0.0.0`，**不要 publish 9091**；scrape `http://api:9091/actuator/prometheus`，間隔 30s。
@@ -65,7 +65,7 @@
 
 ## 3. 測試與工具
 
-- `scripts/perf/load-catalog.mjs`：無相依套件的負載測試；拒絕非 localhost／127.0.0.1 目標。
-- `scripts/perf/k6-catalog.js`：同情境 k6 腳本（含 p95 < 800ms、錯誤率 < 1% 門檻）；同樣拒絕非本機目標。
+- `scripts/perf/load-catalog.mjs`：無相依套件的負載測試；拒絕非 localhost／127.0.0.1 目標，且不跟隨轉址（`redirect: 'error'`）。
+- `scripts/perf/k6-catalog.js`：同情境 k6 腳本（含 p95 < 800ms、錯誤率 < 1% 門檻）；同樣拒絕非本機目標，`maxRedirects: 0`。
 - `scripts/perf/perf-fixture.sh`：只對隔離測試容器暫時上架／還原測試商品，記錄 id 以精確還原。
 - 測試結果與已知不穩定測試見 `COMMERCE_V3_TEST_REPORT.md`。
