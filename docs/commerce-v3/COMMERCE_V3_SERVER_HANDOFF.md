@@ -151,3 +151,8 @@ worker 預設不讀寫；啟用後每輪最多 64 商品／64 政策片、embed 
 - 管理埠預設 `127.0.0.1:9091`，只公開 `health`／`prometheus`。**不要對外 publish 管理埠**。若要讓同一 Docker 內網的 Prometheus 抓取：`MANAGEMENT_SERVER_ADDRESS=0.0.0.0`，且 compose 不加 `ports:`。
 - 容器健康檢查可改用 `http://127.0.0.1:9091/actuator/health`（需在容器內執行）。
 - 列表批次查詢使用 MySQL 8 視窗函式（`ROW_NUMBER()`），正式資料庫需為 MySQL 8.0 以上（目前即是）。
+
+## Phase 14：Seeder v3（無 migration）
+
+- 沙盒 reset 流程不變（`--sandbox.seed.dir=/seed`），摘要 JSON 多一個 `v3` 欄位；**既有 v2 驗收比對（95／95／64／8、圖片）不需修改**，若 reset 腳本嚴格比對整份 JSON，請改為只比對 v2 欄位，`v3` 另行記錄。
+- 想在沙盒展示優惠碼與點數，沙盒 env 需 `SHOP_PROMOTIONS_ENABLED=true`、`SHOP_LOYALTY_ENABLED=true`；未開啟時 v3 會在 `skipped` 說明並略過。

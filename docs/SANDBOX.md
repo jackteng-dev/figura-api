@@ -144,6 +144,25 @@ docker compose run --rm -v /usr/local/share/sandbox/figura/seed:/seed:ro api --s
 - 摘要前會以 DB 核對；每筆訂單必須**目前**處於目標狀態：待付款須未過付款期限；申請退貨須仍為 `REQUESTED`（未拒絕、未驗收）。數量或狀態不符時視為失敗（exit 1）。
 - Exit code：0 成功；1 執行中失敗（可重跑）；2 參數錯誤；3 環境不允許（非沙盒、非 demo、非隔離 DB、另一個初始化執行中）；4 資源驗證失敗（未寫入）。
 
+### Seeder v3（Commerce V3 P14）
+v2 完成並通過核對後才執行，**v2 的資料與驗收數字（95／95／64／8、圖片 5×95）完全不變**。v3 新增的示範資料另列在摘要的 `v3` 欄位作為新基準：
+
+```json
+{"result":"SEEDED","products":95,"published":95,"preorders":64,"orders":8,"images":{…},"seedSha256":"…",
+ "v3":{"promotions":1,"couponCodes":1,"loyaltyGrants":<示範會員數>,"exchangeRates":2,"skipped":[]}}
+```
+
+| 項目 | 內容 | 需要的開關 |
+| --- | --- | --- |
+| 示範優惠活動 | 「沙盒示範：全館 9 折（虛構）」，優惠碼 `SANDBOX10`，每人 1 次、最高折 500 元，自初次初始化起一年 | `SHOP_PROMOTIONS_ENABLED=true` |
+| 示範點數 | 每位示範會員 500 點，原因「沙盒示範點數（虛構，非實際回饋）」 | `SHOP_LOYALTY_ENABLED=true` |
+| 示範參考匯率 | USD 32.50、JPY 0.21，備註「沙盒示範匯率（固定值，非即時匯率）」；已有匯率時不覆寫 | 前台顯示需 `shop.fx.enabled=true` |
+
+- 開關關閉的項目會略過並寫在 `skipped`（例如 `"promotions: shop.promotions.enabled=false"`），不會強制開啟功能，也不視為失敗。
+- 冪等：以固定名稱／優惠碼／原因判斷是否已建立；重跑不重複。示範活動若被人工結束，重跑不會重新啟用（列在 `skipped`）。
+- 系統帳號 `sandbox-seeder` 新增權限：`promotions.create`、`promotions.status`、`members.adjust`、`fx.write`（執行完仍立即停用）。
+- 優惠碼 `SANDBOX10` 若已被其他名稱的活動使用，v3 拒絕接手（exit 1）。
+
 ### 不在範圍
 - 主檔品牌改名（`brand-rename.sql`）仍由伺服器 reset 流程處理；Seeder 建立的主檔只依 catalog 的名稱。
 - 員工展示帳號與內建示範會員由 API 啟動時建立（`DEMO_*_PASSWORD`）。
