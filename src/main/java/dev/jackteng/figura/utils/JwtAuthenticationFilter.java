@@ -31,9 +31,13 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     private final CustomerSessionService customers;
     private final AntPathMatcher matcher = new AntPathMatcher();
     public JwtAuthenticationFilter(AdminSessionService sessions, CustomerSessionService customers) { this.sessions = sessions; this.customers = customers; }
+    private org.springframework.core.env.Environment env;
+    @org.springframework.beans.factory.annotation.Autowired(required=false) void environment(org.springframework.core.env.Environment env){this.env=env;}
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain) throws ServletException, IOException {
         String path = request.getServletPath();
+        // P12: health/prometheus on the loopback management port only (never through the public port).
+        if (env != null && dev.jackteng.figura.config.ManagementDefaults.isManagementRequest(request, env)) { chain.doFilter(request, response); return; }
         if (modelPublicRoute(path,request.getMethod()) || mobileCatalogRoute(path,request.getMethod())) { chain.doFilter(request,response); return; }
         if (aiPublicRoute(path,request.getMethod())) {
             // Public POSTs retain the normal CSRF chain, including /mobile public variants.

@@ -1,5 +1,12 @@
 # Figura（原 ELPSY Shop） 後端交接
 
+## 2026-12-02：Phase 12 效能、監控與測試（`feat/v3-perf`，基於 `feat/v3-security`）
+
+- **完成**：公開商品列表批次載入（消除 N+1）、Actuator＋Prometheus 於 loopback 管理埠、負載測試與測試資料腳本、效能與測試報告。
+- **實測**：列表 p50 148→15ms、p95 258→35ms，整體 484→1,161 req/s，0 錯誤（本機、隔離 DB，數字見 COMMERCE_V3_PERFORMANCE.md）。
+- **測試**：完整 `mvn -o package` 736 項，僅既有 2 項 StaffAccess 錯誤＋1 項單獨重跑通過的不穩定測試（InventoryIntegrationTest）。
+- **注意**：pom.xml 新增相依；無 migration、未改 `src/main/resources`。
+
 ## 2026-12-02：Phase 11 Part B 個資、行銷同意、風險規則（`feat/v3-security`）
 
 - **完成**：個資匯出（密碼再驗證、24h 一次、7 天到期、排除機密欄位）、刪除申請（7 天冷靜期、員工核准、blocker 檢查、匿名化與法定保留、保留到期匿名化工作）、行銷同意與歷史（PROMOTION Email／推播閘門）、限購與風險規則（BLOCK／REVIEW、付款暫停、核准／駁回取消）、secret 掃描與依賴報告腳本、SECURITY_REVIEW Part B。

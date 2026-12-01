@@ -13,6 +13,8 @@ public class FiguraApplication {
             if (refused != null) System.exit(refused);
             args = SandboxSeedLauncher.launchArgs(args);
         }
-        SpringApplication.run(FiguraApplication.class, args);
+        var app = new SpringApplication(FiguraApplication.class);
+        app.setDefaultProperties(dev.jackteng.figura.config.ManagementDefaults.PROPERTIES);
+        app.run(args);
     }
 }
