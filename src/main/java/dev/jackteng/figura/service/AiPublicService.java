@@ -51,10 +51,14 @@ public class AiPublicService {
             return support(true,output.path("answer").asText(),offered.stream().filter(c->used.contains(c.id())).map(c->new Citation(c.slug(),c.title(),c.revision(),c.text())).toList());
         }catch(Exception e){return support(false,null,List.of());}
     }
+    private final java.util.concurrent.Semaphore decodes=new java.util.concurrent.Semaphore(2);
     public record ImageResult(List<PublicView> items,String note) {}
     public ImageResult imageSearch(MultipartFile file) {
         if(!settings.imageSearchEnabled())throw ReviewService.fail(404,"以圖搜圖尚未開放");
-        var signature=AiImageSignature.of(decoder.decode(file).bytes());
+        // Bound concurrent public decodes; each decode can hold a 16 MP image in memory.
+        if(!decodes.tryAcquire())throw ReviewService.fail(503,"服務忙碌，請稍後再試");
+        AiImageSignature signature;
+        try{signature=AiImageSignature.of(decoder.decode(file).bytes());}finally{decodes.release();}
         var signatures=index.images();
         var ids=signatures.stream().map(i->new Scored(i.product(),signature.score(i.signature()))).filter(i->i.score()>=.55).sorted(Comparator.comparingDouble(Scored::score).reversed().thenComparing(Scored::id)).limit(12).map(Scored::id).toList();
         var views=catalog.publicViews(ids).values().stream().filter(p->p.image()!=null&&signatures.stream().anyMatch(i->i.product().equals(p.id())&&i.image().equals(p.image().id()))).toList();

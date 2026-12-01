@@ -22,7 +22,7 @@ public final class AiTools {
         try {from=p.has("from")?LocalDate.parse(p.path("from").asText()):LocalDate.now().minusDays(29);to=p.has("to")?LocalDate.parse(p.path("to").asText()):LocalDate.now();}
         catch(DateTimeException e){throw new IllegalArgumentException("Invalid tool parameters");}
         long days=ChronoUnit.DAYS.between(from,to);
-        if(from.getYear()<1000||to.getYear()>9998||days<0||days>366)throw new IllegalArgumentException();
+        if(from.getYear()<1000||to.getYear()>9998||days<0||days+1>366)throw new IllegalArgumentException();
         return new Tool(name,Map.of("from",from.toString(),"to",to.toString()));
     }
 }

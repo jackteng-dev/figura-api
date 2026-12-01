@@ -67,9 +67,10 @@ public class AiIndexStore {
     public void cleanChunks(){db.update("DELETE c FROM ai_knowledge_chunk c LEFT JOIN site_page p ON p.slug=c.slug AND p.kind='POLICY' AND p.published_revision=c.revision WHERE p.slug IS NULL");}
     public record Vector(String id,float[] value) {}
     private String stampModel;private Map<String,Object> stamp;private List<Vector> cache=List.of();
+    /** Stamp covers count, latest update and the published id set (xor+sum of CRC32), so swapping which products are published reloads the cache. */
     public synchronized List<Vector> vectors(String model) {
         String from=" FROM product_embedding e JOIN catalog_product p ON p.id=e.product_id AND p.status='PUBLISHED' WHERE e.model=?";
-        var next=db.queryForMap("SELECT COUNT(*) n,MAX(e.updated_at) t"+from,model);
+        var next=db.queryForMap("SELECT COUNT(*) n,MAX(e.updated_at) t,BIT_XOR(CRC32(e.product_id)) x,SUM(CRC32(e.product_id)) y"+from,model);
         if(!model.equals(stampModel)||!next.equals(stamp)) {
             var loaded=db.query("SELECT e.product_id,e.dim,e.vector"+from+" ORDER BY e.product_id LIMIT 20000",(r,n)->{var v=AiVectors.decode(r.getBytes(3));if(v.length!=r.getInt(2))throw new IllegalArgumentException("Invalid vector dimension");return new Vector(r.getString(1),v);},model);
             cache=List.copyOf(loaded);stamp=next;stampModel=model;

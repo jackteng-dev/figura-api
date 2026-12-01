@@ -63,6 +63,16 @@ class AiCommerceIntegrationTest extends FinanceIntegrationSupport {
     @Test void notIndexedAndModelMismatchFallbackToKeyword()throws Exception{
         var a=admin();var f=fixture(a,1);doReturn(List.of()).when(index).vectors("fake-embed");assertEquals("NOT_INDEXED",publicAi.semantic("Shop",20).fallbackReason());indexed(f);jdbc.update("UPDATE product_embedding SET model='old-model' WHERE product_id=?",f.product());doCallRealMethod().when(index).vectors("fake-embed");assertFalse(index.vectors("fake-embed").stream().anyMatch(v->v.id().equals(f.product())));
     }
+    @Test void vectorCacheReloadsWhenPublishedSetIsSwappedWithSameCountAndLatestTime()throws Exception{
+        var a=admin();var pa=fixture(a,1);var pb=fixture(a,1);var pc=fixture(a,1);indexed(pa);indexed(pb);indexed(pc);
+        jdbc.update("UPDATE product_embedding SET updated_at='2026-01-01 00:00:00' WHERE product_id IN (?,?)",pa.product(),pb.product());
+        jdbc.update("UPDATE product_embedding SET updated_at='2026-01-02 00:00:00' WHERE product_id=?",pc.product());
+        jdbc.update("UPDATE catalog_product SET status='DRAFT' WHERE id=?",pb.product());
+        assertTrue(index.vectors("fake-embed").stream().anyMatch(v->v.id().equals(pa.product())));
+        jdbc.update("UPDATE catalog_product SET status='DRAFT' WHERE id=?",pa.product());jdbc.update("UPDATE catalog_product SET status='PUBLISHED' WHERE id=?",pb.product());
+        var ids=index.vectors("fake-embed").stream().map(AiIndexStore.Vector::id).toList();
+        assertTrue(ids.contains(pb.product()));assertFalse(ids.contains(pa.product()));
+    }
     @Test void unavailableFallsBackAndCircuitStopsFurtherCalls()throws Exception{
         var f=fixture(admin(),1);indexed(f);fake.status=500;int before=fake.embeds.size();for(int i=0;i<4;i++)assertEquals("UNAVAILABLE",publicAi.semantic("Shop",20).fallbackReason());assertEquals(3,fake.embeds.size()-before);
     }

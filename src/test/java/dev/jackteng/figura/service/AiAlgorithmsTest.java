@@ -45,6 +45,12 @@ class AiAlgorithmsTest {
     @Test void toolWhitelistAndParameterValidationAreClosed()throws Exception {
         for(String name:CommerceReportService.NAMES){var tool=AiTools.validate(json.readTree("{\"tool\":\"report:"+name+"\",\"params\":{\"from\":\"2026-01-01\",\"to\":\"2026-02-01\"}}"));assertEquals("reports."+name,tool.permission());assertEquals("/api/admin/reports/"+name,tool.endpoint());}
         assertEquals(3,AiTools.validate(json.readTree("{\"tool\":\"low-stock\",\"params\":{}}")).params().get("threshold"));
+        // Inclusive end date: single day and 366 calendar days are accepted, 367 are not (same rule for sales and reports).
+        for(String name:List.of("sales","report:refunds")){
+            AiTools.validate(json.readTree("{\"tool\":\""+name+"\",\"params\":{\"from\":\"2026-03-01\",\"to\":\"2026-03-01\"}}"));
+            AiTools.validate(json.readTree("{\"tool\":\""+name+"\",\"params\":{\"from\":\"2026-01-01\",\"to\":\"2027-01-01\"}}"));
+            assertThrows(RuntimeException.class,()->AiTools.validate(json.readTree("{\"tool\":\""+name+"\",\"params\":{\"from\":\"2026-01-01\",\"to\":\"2027-01-02\"}}")));
+        }
         for(String raw:List.of("{\"tool\":\"sql\",\"params\":{}}","{\"tool\":\"report:unknown\",\"params\":{}}","{\"tool\":\"sales\",\"params\":{\"threshold\":1}}","{\"tool\":\"low-stock\",\"params\":{\"threshold\":101}}","{\"tool\":\"low-stock\",\"params\":{\"threshold\":1.2}}","{\"tool\":\"sales\",\"params\":{\"sql\":\"select\"}}","{\"tool\":\"sales\",\"params\":{\"from\":\"2020-01-01\",\"to\":\"2026-01-01\"}}","{\"tool\":\"sales\",\"params\":{\"from\":\"2026-02-30\"}}","{\"tool\":\"sales\",\"params\":{\"from\":\"2026-02-01\",\"to\":\"2026-01-01\"}}"))assertThrows(RuntimeException.class,()->AiTools.validate(json.readTree(raw)),raw);
     }
     @Test void breakerOpensOnThreeConsecutiveFailuresAndRecoversAfter60Seconds() {
