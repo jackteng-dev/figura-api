@@ -16,17 +16,22 @@ import static org.junit.jupiter.api.Assertions.*;
 class SandboxSeederV3IntegrationTest extends FinanceIntegrationSupport {
     @Autowired SandboxSeederV3 v3;
     private final List<String> createdRates=new ArrayList<>();
-    private String renamedTo;
+    private Set<String> preexisting=Set.of();
+    @BeforeEach void refuseSharedState(){
+        // Never touch demo promotions this test did not create.
+        preexisting=new HashSet<>(jdbc.queryForList("SELECT id FROM promotion WHERE name=?",String.class,"沙盒示範：全館 9 折（虛構）"));
+        Assumptions.assumeTrue(preexisting.isEmpty(),"a demo promotion already exists in this database; skipping to avoid modifying it");
+    }
 
     private CustomUserDetails adminActor(){
         int id=jdbc.queryForObject("SELECT id FROM user WHERE username='shop_admin'",Integer.class);
         return new CustomUserDetails("shop_admin",id,List.of());
     }
     @AfterEach void cleanup(){
-        // Retire the demo promotion created here so other tests (and reruns) start clean; keep its audit history.
-        renamedTo="沙盒示範（測試已結束 "+UUID.randomUUID().toString().substring(0,8)+"）";
+        // Retire only promotions created during this test (exact ids), keeping their audit history.
         for(String id:jdbc.queryForList("SELECT id FROM promotion WHERE name=?",String.class,"沙盒示範：全館 9 折（虛構）")){
-            jdbc.update("UPDATE promotion SET status='ENDED',name=? WHERE id=?",renamedTo,id);
+            if(preexisting.contains(id))continue;
+            jdbc.update("UPDATE promotion SET status='ENDED',name=? WHERE id=?","沙盒示範（測試已結束 "+id.substring(0,8)+"）",id);
             jdbc.update("UPDATE promotion_code SET code=? WHERE promotion_id=? AND code='SANDBOX10'","T"+UUID.randomUUID().toString().replace("-","").substring(0,12).toUpperCase(),id);
         }
         for(String r:createdRates)jdbc.update("DELETE FROM exchange_rate WHERE request_id=?",r);
@@ -52,5 +57,16 @@ class SandboxSeederV3IntegrationTest extends FinanceIntegrationSupport {
         jdbc.update("UPDATE promotion SET status='ENDED' WHERE name='沙盒示範：全館 9 折（虛構）'");
         var ended=v3.populate(adminActor(),List.of(a.id(),b.id()));
         assertEquals(0,ended.promotions());assertTrue(ended.skipped().stream().anyMatch(s->s.startsWith("promotions:")));
+    }
+    @Test void refusesToTakeOverASameNamedPromotionItDidNotCreate()throws Exception{
+        var c=customer();int other=jdbc.queryForObject("SELECT id FROM user WHERE username='shop_staff'",Integer.class);
+        String foreign=UUID.randomUUID().toString();
+        jdbc.update("INSERT INTO promotion(id,name,kind,trigger_mode,audience,scope,rules,targets,min_subtotal_twd,stackable,priority,starts_at,ends_at,created_by) "
+            +"VALUES(?,?,'PERCENT_OFF','AUTO','ALL','ALL','{\"percent\":50}','{}',0,FALSE,100,CURRENT_TIMESTAMP(6),CURRENT_TIMESTAMP(6)+INTERVAL 1 DAY,?)",foreign,"沙盒示範：全館 9 折（虛構）",other);
+        try{
+            var e=assertThrows(IllegalStateException.class,()->v3.populate(adminActor(),List.of(c.id())));
+            assertTrue(e.getMessage().contains("拒絕接手"));
+            assertEquals("DRAFT",jdbc.queryForObject("SELECT status FROM promotion WHERE id=?",String.class,foreign),"the foreign promotion is not activated");
+        }finally{jdbc.update("UPDATE promotion SET status='ENDED',name=? WHERE id=?","外部測試活動 "+foreign.substring(0,8),foreign);}
     }
 }

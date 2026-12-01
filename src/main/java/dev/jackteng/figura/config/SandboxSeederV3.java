@@ -55,26 +55,32 @@ public class SandboxSeederV3 {
     }
 
     private void promotion(CustomUserDetails actor, List<String> skipped) {
-        var owner = db.queryForList("SELECT p.name FROM promotion_code c JOIN promotion p ON p.id=c.promotion_id WHERE c.code=?", String.class, COUPON_CODE);
-        if (!owner.isEmpty() && !owner.get(0).equals(PROMOTION_NAME))
-            throw new IllegalStateException("優惠碼 " + COUPON_CODE + " 已被非沙盒示範活動使用；拒絕接手");
-        var existing = db.queryForList("SELECT id,status,version FROM promotion WHERE name=? ORDER BY created_at DESC LIMIT 1", PROMOTION_NAME);
-        String id; String status; int version;
-        if (!existing.isEmpty() && "ENDED".equals(existing.get(0).get("status"))) {
-            // Someone ended the demo promotion on purpose; never revive it.
-            skipped.add("promotions: 示範活動已結束，不重新啟用"); return;
+        // Ownership: only a promotion created by this seeder's system account, holding exactly the demo code, is reused.
+        var named = db.queryForList("SELECT id,status,version,created_by FROM promotion WHERE name=? ORDER BY created_at DESC", PROMOTION_NAME);
+        for (var row : named) {
+            Object by = row.get("created_by");
+            if (by == null || ((Number) by).intValue() != actor.getId())
+                throw new IllegalStateException("已有同名活動「" + PROMOTION_NAME + "」但不是沙盒初始化建立；拒絕接手");
         }
-        if (existing.isEmpty()) {
+        var codeOwner = db.queryForList("SELECT c.promotion_id FROM promotion_code c WHERE c.code=?", String.class, COUPON_CODE);
+        if (!codeOwner.isEmpty() && named.stream().noneMatch(r -> r.get("id").equals(codeOwner.get(0))))
+            throw new IllegalStateException("優惠碼 " + COUPON_CODE + " 已被非沙盒示範活動使用；拒絕接手");
+        String id; String status; int version;
+        if (!named.isEmpty()) {
+            var latest = named.get(0);
+            id = (String) latest.get("id"); status = (String) latest.get("status"); version = ((Number) latest.get("version")).intValue();
+            if (!codeOwner.isEmpty() && !codeOwner.get(0).equals(id) || codeOwner.isEmpty())
+                throw new IllegalStateException("沙盒示範活動與優惠碼 " + COUPON_CODE + " 的關聯不一致；拒絕接手");
+            if ("ENDED".equals(status)) { skipped.add("promotions: 示範活動已結束，不重新啟用"); return; }   // never revive
+        } else {
             var now = OffsetDateTime.now(ZoneOffset.ofHours(8)).withNano(0);
-            // Existence is decided by the fixed name above, so a fresh command id is safe and avoids stale replays.
+            // Existence is decided by name + creator + code above, so a fresh command id is safe and avoids stale replays.
             var in = new PromotionPayloads.Write(UUID.randomUUID().toString(), null, PROMOTION_NAME,
                     "公開沙盒示範用的優惠活動，結帳輸入優惠碼 " + COUPON_CODE + " 可享 9 折。本站付款為模擬，不會實際收款。",
                     "PERCENT_OFF", "CODE", "ALL", "ALL", null, 10, null, null, null, null, null, null, 0L, 500L, false, 100,
                     now.minusMinutes(1), now.plusDays(365), null, 10000, 1, null, null, List.of(COUPON_CODE), null);
             var applied = promotions.create(in, actor);
             id = applied.promotion().summary().id(); status = applied.promotion().summary().status(); version = applied.promotion().summary().version();
-        } else {
-            id = (String) existing.get(0).get("id"); status = (String) existing.get(0).get("status"); version = ((Number) existing.get(0).get("version")).intValue();
         }
         if (status.equals("DRAFT"))
             promotions.status(id, new PromotionPayloads.StatusChange(uuid("promotion|activate|" + id), version, "ACTIVE", "沙盒初始化啟用示範活動"), actor);
