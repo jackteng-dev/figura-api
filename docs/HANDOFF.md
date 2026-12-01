@@ -1,5 +1,38 @@
 # Figura（原 ELPSY Shop） 後端交接
 
+## 2026-12-01：Commerce V3 Phase 7 本機 AI（V42，未 commit／未部署）
+
+- 延續 `feat/v3-ai`，HEAD `272d519`（P6 API PR #27 head）；開始時保留已修改的 API 合約 §8 與六個未追蹤 AI 基礎類別，沒有重置／覆寫已有工作。`git fetch origin main` 因 `.git/FETCH_HEAD` 唯讀被拒，改以連線 GitHub 讀遠端 HANDOFF、main commit `f74480db00bc0cda73f7e21ebc07d698f86b4bba`、tree `ca380b43eb39e16fc997d01d9582fa8f86637da6`，與本地 origin/main／tree 一致；保留 stack，沒有更新 refs。
+- 完成 API：Ollama JSON adapter（2s connect／5s embed／25s chat，完整 body deadline、1 MiB cap、不追蹤 redirect）、三次失敗開路 60 秒；float32 LE 向量、最多 20,000 件 cache、原 Catalog 公開投影／完整 200 字 keyword fallback。`AiIndexJob` 預設 off，商品與政策各每輪最多 64、embed 每批 16，HTTP 在交易外、SHA／已發布政策版本條件寫入與模型 tag 重建，舊政策衍生片段清理；圖片簽章用 dHash 64-bit／64-bin normalized RGB histogram，無新依賴。
+- 公開 RAG 只取目前已發布 POLICY（不含 HELP／草稿），最多四片、無命中不呼叫 chat；固定 schema／usedChunkIds 子集合與長度檢查，chat 中更新政策亦拒答。回答／拒答附政策與客服連結。圖片 PNG／JPEG、5 MB／尺寸沿用 ImageDecoder；明確記憶體 stream，不落磁碟；只回目前公開且主圖 id 相同的商品。
+- 員工草稿保存驗證後 JSON／輸入 SHA，不改任何商品；UUID＋actor＋內容冪等、並發唯一鍵輸家讀原紀錄。營運問題只允六報表／sales／low-stock，日期／門檻白名單，live actor／grant 與對應 GET URL 權限核對；模型摘要最多 50 列，完整數字在 data，audit 不含問題原文／報表資料。UUID 重播固定工具與參數、重查目前資料，內容不同 409。
+- Redis `shop:ai:rl:*` 原子計數 60 秒 TTL：semantic 30／IP，image/support 各 10／IP，support 另算已驗證 customer。公開 `/catalog`／`/support/ai/ask` 含 `/mobile` 別名；所有公開 POST 含 mobile 均留在一般 CSRF 鏈，沒有新增豁免。status 只回開關／模型／loopback 布林／斷路器／目前覆蓋數，不探測模型、不回 URL／key。
+- **V42 有 schema／權限變更，先不要 merge**：五張新表與 416–419 權限，role 1 全部、role 2 只 status／draft-read，menu `/admin/ai`。只新增 `src/main/resources/db/demo-migration/V42__local_ai.sql`；V1–V41 共 41 個 migration 逐一比對 HEAD blob hash，零差異。一般 CD 不會套用，作者需伺服器受控切換；之後索引寫入亦須在部署之間安排，納入 DB 指紋基準。
+- 驗證：JDK 21.0.13，預設離線 Maven cache 缺 Spring parent，使用既有 `work/p4-maven-repository`，沒有下載依賴。離線 compile 通過。指定九類單元／回歸測試的最終結果見下；沒有執行 `mvn package`（避免全套整合／DB）。`git diff --check` 通過。途中 testCompile 抓到兩個 `var` 多重宣告，已修正；新增真 PNG bytes 測試抓到 ImageIO convenience read 導致 stream 重複關閉，已改用 reader 明確管理生命週期並重測。
+- 新整合 `AiCommerceIntegrationTest` **18 項**＋`AiDisabledIntegrationTest` **1 項**已編譯、**未執行**：fake Ollama JDK HttpServer／127.0.0.1 隨機埠、雜湊向量、scripted JSON／非法輸出／逾時，捕獲 prompt 僅留測試記憶體。包含已發布隔離／RAG 草稿排除／索引競態、草稿並發／actor／409／不改商品、圖片排序、工具權限／重播／50 列、429 與預設關閉。AfterEach 清本測試 AI Redis keys、政策／衍生索引 fixture；不刪業務稽核。圖片物件只用 mock，不需 SeaweedFS。
+- 文件：新增 AI 部署手冊（作者自己安裝 Ollama、local-only 模式、免費多語模型候選與非實測資源估算、env、索引啟停／隱私／未驗證）；更新 DATABASE／PROGRESS／SERVER_HANDOFF／CLOUD_LOCAL_FOLLOWUP。P6 stale row 已修正：API [#27](https://github.com/jackteng-dev/figura-api/pull/27)、Web [#33](https://github.com/jackteng-dev/figura-web/pull/33)、App [#17](https://github.com/jackteng-dev/figura-app/pull/17) 都已開且仍 open；不代表瀏覽器／真機／真 provider 已驗收。
+- 未完成／下一步：作者在全新隔離 MySQL／Redis 套 V42 並跑 19 個 opt-in 整合案例／production package；真模型中文品質、延遲／GPU／RAM／20,000 cache 負載、真圖片排名；P7 Web／App UI 另做並驗收。沒有安裝模型、啟動 Docker、連 DB／Redis、commit／push／PR／merge。本地有預期的未提交／未追蹤成果，不宣稱乾淨或已部署。
+
+P7 完整變更清單（35 個檔案；Java 名稱均含 `.java`）：
+
+- 新增 controller：`AiController`。
+- 新增 service：`AiAdminService`、`AiChunks`、`AiCircuitBreaker`、`AiImageSignature`、`AiIndexJob`、`AiIndexStore`、`AiModelOutput`、`AiProvider`、`AiPublicService`、`AiRateLimiter`、`AiSettings`、`AiTools`、`AiVectors`、`OllamaAiProvider`。
+- 修改 service／utils：`CatalogService`（共用搜尋引擎，AI fallback 接受完整 200 字）、`ImageDecoder`（記憶體 stream）、`JwtAuthenticationFilter`、`SecurityConfig`。
+- Migration：`V42__local_ai.sql`（新增；唯一新增受保護路徑）。
+- 新增 tests：`AiCommerceIntegrationTest`、`AiDisabledIntegrationTest`、`AiSecurityChainTest`；service 目錄 `AiAlgorithmsTest`、`AiContractTest`、`AiPublicServiceTest`、`LocalOllama`、`OllamaAiProviderTest`。
+- Docs：`docs/HANDOFF.md`、`docs/CLOUD_LOCAL_FOLLOWUP.md`、`docs/commerce-v3/COMMERCE_V3_API_CONTRACT.md`（保留中斷前新增 §8）、`COMMERCE_V3_AI_DEPLOYMENT.md`（新增）、`COMMERCE_V3_DATABASE.md`、`COMMERCE_V3_PROGRESS.md`、`COMMERCE_V3_SERVER_HANDOFF.md`。
+
+P7 指定單元命令（PowerShell 各 `-D...` 整組引號；不選任何 DB／Redis 整合測試）：
+
+```text
+mvn -q -o -Dmaven.repo.local=work/p4-maven-repository compile
+mvn -q -o -Dmaven.repo.local=work/p4-maven-repository test -Dtest=AiAlgorithmsTest,OllamaAiProviderTest,AiContractTest,AiPublicServiceTest,AiSecurityChainTest,ImageDecoderTest,JwtAuthenticationFilterTest,ReviewContractTest,NotificationOidcContractTest -Dsurefire.failIfNoSpecifiedTests=false
+```
+
+測試分組：`AiAlgorithmsTest` 8、`OllamaAiProviderTest` 6、`AiContractTest` 3、`AiPublicServiceTest` 4、`AiSecurityChainTest` 3（新項目共 24），既有 `ImageDecoderTest` 4、`JwtAuthenticationFilterTest` 7、`ReviewContractTest` 3、`NotificationOidcContractTest` 4，共 42 項。安全鏈測試以真實 filters／controller＋mock services 執行，完全沒有啟動資料庫或 Redis client 連線。
+
+**最終結果：離線 compile 成功；上述 42 項全部通過，0 failures／errors／skips。** 19 個 MySQL／Redis 整合案例仍未執行。最後亦補齊營運 selector 的 transport／timeout → 503（無效工具／參數才 UNMAPPED），以及圖片簽章 product → cover → FK 的短交易鎖序，避免與既有圖片異動反向等待；這些原始碼與整合案例已重新編譯，單元／安全回歸已重跑通過。
+
 ## 2026-12-01：Commerce V3 Phase 6（V41，未 commit／未部署）
 
 - 分支 `feat/v3-notify`（疊在 P1／P2／P9／P3／P4／P5），依 API 契約 §7 實作。`git fetch origin main` 被 `.git/FETCH_HEAD` 寫入權限拒絕；改以已連線 GitHub 工具讀 main HANDOFF／commit，核對實際 main SHA `f74480db00bc0cda73f7e21ebc07d698f86b4bba` 與本地 origin/main／merge-base 一致，保留 stack。

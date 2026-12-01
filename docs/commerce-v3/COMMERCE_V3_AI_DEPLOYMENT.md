@@ -1,0 +1,65 @@
+# Commerce V3 Phase 7：作者自架 AI 部署
+
+權威契約：[API §8](COMMERCE_V3_API_CONTRACT.md#8-本機-ai語意搜尋政策客服上架草稿以圖搜圖營運問答phase-7v42)。實作分支 `feat/v3-ai`，V42 **尚未套用／尚未部署**。本輪只編譯與跑單元測試；沒有安裝 Ollama、下載權重、使用真模型、連 DB／Redis 或執行整合測試。以下命令供作者之後在自己的機器操作，並非本輪執行紀錄。
+
+## 安裝與免費模型
+
+從 [Ollama 官方 Windows 安裝說明](https://docs.ollama.com/windows) 下載安裝程式；Linux／macOS 從 [官方下載頁](https://ollama.com/download) 選平台。Windows 安裝後會在背景服務 `http://127.0.0.1:11434`，可用 PowerShell 執行 `ollama --version`。不需要雲端帳號或 API key。模型與程式留在 repo 以外；下載依現有 proxy 政策進行。
+
+先在 **Ollama 程序的環境** 設定 `OLLAMA_NO_CLOUD=1` 並重新啟動 Ollama，確保只用本機權重；這是 [官方 local-only 設定](https://docs.ollama.com/faq#how-do-i-disable-ollamas-cloud-features)。不要使用 `:cloud` 模型或把 API base URL 指向公共雲端。此環境變數不屬於 Figura API。
+
+| 用途 | 免費多語模型候選 | 下載大小 | 約略資源預算（估算，非實測） |
+|---|---|---|---|
+| 中文／多語 embedding | [qwen3-embedding:0.6b](https://ollama.com/library/qwen3-embedding:0.6b) | 約 639 MB（官方 Q8_0 標籤） | GPU VRAM 約 1–2 GB；CPU 路徑可先預留 RAM 2–4 GB |
+| JSON 政策回答／商品草稿／摘要 | [qwen3:4b](https://ollama.com/library/qwen3:4b) | 約 2.5 GB（官方 Q4_K_M 標籤） | GPU VRAM 約 4–6 GB；CPU 路徑可先預留 RAM 8–12 GB，可能超過逾時 |
+
+記憶體估算包含一些執行餘裕，實際需求依 context、批次、GPU offload 與同時載入模型而變；不是官方最低需求。若與 API／MySQL／Redis 同機，整機先預留 16–24 GB RAM 再量測，不能把這個估算當作保證。用 `ollama ps` 檢查實際 GPU／CPU 載入。模型名稱加版本／quantization，避免浮動 latest；同名稱換權重時，請換一個明確模型 tag 以觸發索引重建。
+
+```powershell
+ollama pull qwen3-embedding:0.6b
+ollama pull qwen3:4b
+ollama list
+```
+
+Ollama 未在背景運作時才執行 `ollama serve`。API 與 Ollama 同主機可保留 loopback；若 API 在作者的容器／另一台私有主機，`127.0.0.1` 指的是 API 自己，需改成可達的私有服務位址。不要公開 11434 或繞過現有網路政策。自架遠端可用私有 HTTPS；目前 adapter 不攜帶 API key／自訂認證 header，不追蹤 redirect。
+
+## Figura 設定
+
+所有開關預設 false、模型名稱空白；base URL／timeout／score 有下列固定預設。Spring 直接讀程序環境，私有 `.env` 不會自動載入。不要把模型、權重、連線細節或 `.env` 放進 Git。
+
+| 私有 env | Spring key | 預設 |
+|---|---|---|
+| `SHOP_AI_ENABLED` | `shop.ai.enabled` | false |
+| `SHOP_AI_BASE_URL` | `shop.ai.base-url` | `http://127.0.0.1:11434` |
+| `SHOP_AI_EMBED_MODEL` | `shop.ai.embed-model` | 空白，例如 `qwen3-embedding:0.6b` |
+| `SHOP_AI_CHAT_MODEL` | `shop.ai.chat-model` | 空白，例如 `qwen3:4b` |
+| `SHOP_AI_CHAT_TIMEOUT` | `shop.ai.chat-timeout` | `25s` |
+| `SHOP_AI_SEMANTIC_MIN_SCORE` | `shop.ai.semantic-min-score` | `0.35` |
+| `SHOP_AI_SUPPORT_ENABLED` | `shop.ai.support-enabled` | false |
+| `SHOP_AI_IMAGE_SEARCH_ENABLED` | `shop.ai.image-search-enabled` | false；不需要模型／AI enabled |
+| `SHOP_AI_INDEX_WORKER_ENABLED` | `shop.ai.index-worker-enabled` | false |
+| `SHOP_AI_INDEX_DELAY_MS` | `shop.ai.index-delay-ms` | `60000`；首次延遲及每輪間隔 |
+
+HTTP 連線 2 秒、embed 完整回應 5 秒、chat 完整回應預設 25 秒、最多 1 MiB。JSON 必須符合伺服器固定 schema。連續三次 provider 失敗開路 60 秒，程序重啟會清掉斷路器狀態。慢 CPU 或冷載入可能觸發退回；先用合成內容暖機、測延遲，不直接放寬正式逾時。
+
+## V42 與索引啟用
+
+V42 增加五張表與權限 416–419，位於受保護路徑。**這個 PR 有 schema 變更，先不要 merge。** 作者須暫停 CD → 備份 → 隔離副本試套 V42／整合測試／舊版回退演練 → verify CI 通過的 PR 受控 merge／發布／套正式 → 恢復 CD。不能用一般 CD 自動套 migration；V1–V41 不改 checksum。索引會改衍生資料，也會影響資料庫指紋，必須由作者安排在部署之間執行並納入 CD 基準。
+
+1. 先保持全部 AI 開關 false，確認 V42 與角色權限。role 1 四項全有，role 2 只有 status 與草稿列表。`GET /api/admin/ai/status` 不發健康探測，只回開關、模型、loopback 布林、斷路器與目前公開索引覆蓋數，不揭露主機位址或物件 key。
+2. 作者自己的隔離環境設定 base URL、兩個 model、`SHOP_AI_ENABLED=true`、`SHOP_AI_INDEX_WORKER_ENABLED=true`，重啟 API。第一次預設等待 60 秒；每輪最多 64 件商品、每 embed 批最多 16 件。政策另有每輪 64 片、每批 16 片的預算。變更模型 tag 會逐輪重建。
+3. 索引只取 PUBLISHED 且可公開投影的商品；HTTP 在交易外，回應後鎖 master guard → product，內容 SHA 仍相同才寫入。政策只讀 POLICY 的 published 欄位，段落最多 600 Unicode 字元，保留目前 published_revision，清除舊版衍生片段。草稿從不送入模型。
+4. 圖片還需 `SHOP_AI_IMAGE_SEARCH_ENABLED=true`；worker 透過既有私有 ImageObjectStore 讀目前主圖，以 dHash／64-bin RGB histogram 建簽章。這個子工作即使 `SHOP_AI_ENABLED=false` 仍能運作，但仍需 index-worker-enabled。沒有新增圖片儲存方案。
+5. 查看 status 覆蓋數後，再驗收搜尋、政策回答、圖片排名與員工端點。僅需一次建索引時，完成後關閉 index-worker 並重啟 API；後續更新需再開。沒有公開重建端點。Java 層 `AiIndexJob.runOnce()` 可供受控程式呼叫，仍受旗標限制。
+
+商品向量記憶體快取最多 20,000 件，依目前 model／公開商品數＋max(updated_at) 重載。超過規模需另評估；不是向量資料庫。`NOT_INDEXED`、`DISABLED`、`UNAVAILABLE` 都用既有關鍵字引擎，完整保留最長 200 字的 AI 查詢。圖片比對最多 12 件，分數不公開。
+
+## 隱私與驗收界線
+
+顧客問題、原始模型輸出、上傳圖片都不記日誌或 DB；上傳圖片以明確 MemoryCacheImageInputStream 解碼，不使用 ImageIO 磁碟 cache。沒有對話記憶。Redis `shop:ai:rl:*` 只放計數與 IP SHA／customer id，60 秒 TTL：語意 30／分鐘／IP、圖片與客服各 10／分鐘／IP，已登入客服另有 customer 預算。不要開啟反向代理 request-body logging、HTTP wire logging 或含綁定值的 SQL debug。
+
+模型只收到公開商品、已發布政策、員工 notes 或白名單報表的最多 50 列。RAG usedChunkIds 必須來自當次四個片段；發布版在 chat 中變動亦拒答。無命中不呼叫 chat。拒答附政策／客服中心連結。營運選工具輸入在記憶體，稽核只存問題 SHA、工具、參數與結果類型；報表重新核對 live actor／grant 與直接端點 GET permission。相同 UUID 重送不重選工具，仍重新查目前資料、重新摘要。
+
+商品草稿不修改商品；輸出保存供員工人工確認，僅存 notes 的 SHA。員工不要把真人個資放進 notes。畫面需以純文字呈現所有結果，標示「AI 草稿，請逐項確認」與契約 disclaimer；本次只實作 API，沒有做 P7 Web／App 介面。
+
+尚未驗證：真模型中文品質／幻覺與 prompt injection 抵抗、25 秒／5 秒在作者硬體上的延遲、GPU 相容、模型授權最終核定、圖片真實商品排序、20,000 件記憶體／負載、瀏覽器／真機／代理路徑，以及 V42 的 MySQL 實際套用與整合案例。Fake Ollama 只驗證程式契約，不能作為這些項目的證據。逐項見 [本地待補](../CLOUD_LOCAL_FOLLOWUP.md)。

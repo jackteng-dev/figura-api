@@ -1,5 +1,21 @@
 # Commerce V3 資料庫變更
 
+## V42：本機 AI（Phase 7，2026-12-01）
+
+`feat/v3-ai`；依 API 合約 §8。**新增 schema／權限位於受保護路徑，須作者伺服器受控切換，先不要 merge。** 本輪未套 migration、未連 DB／Redis、未 commit；V1–V41 不改。
+
+| 新物件 | 保存內容 |
+|---|---|
+| `product_embedding` | product PK／FK、model、dim、公開內容 SHA、float32 little-endian MEDIUMBLOB、微秒 updated_at；條件核對內容後 upsert |
+| `ai_knowledge_chunk` | UUID、政策 slug／published revision／ordinal 唯一、最多 600 字 text、SHA、model、LE vector；舊版本為可清理衍生資料 |
+| `ai_product_draft` | UUID、全域 request_id 唯一、actor／選填 product FK、input SHA、驗證後 JSON output、model、created_at；沒有 notes 原文、不修改商品 |
+| `product_image_signature` | image PK／FK、product FK、algo v1、signed BIGINT dHash 64 bit、256-byte LE normalized histogram、created_at；只檢索目前公開主圖 |
+| `ai_ops_query` | UUID、request_id 全域唯一、actor FK、question SHA、nullable tool、JSON params、outcome、created_at；無問題原文／報表資料 |
+
+V41 最大權限 415；V42 使用 416 `ai.status.read`（menu `/admin/ai`）、417 `ai.product-drafts.create`、418 `ai.product-drafts.read`、419 `ai.ops.ask`。精確 URL＋method，無廣泛 wildcard；role 1 全部、role 2 只 416／418。合約測試覆蓋相鄰版本與路由唯一匹配。
+
+索引全部衍生自公開內容，模型呼叫在交易外；商品 master guard → product 鎖內核對 SHA，政策鎖內核對 published 內容與 revision。模型 tag 變更逐輪重建。啟用 worker 會寫入衍生表，須在部署之間由作者安排，不能聲稱正式 DB 指紋不變。草稿與營運稽核不應當作索引清理。部署鍵與流程見 [AI 部署](COMMERCE_V3_AI_DEPLOYMENT.md)。
+
 ## V41：通知中心與 OIDC（Phase 6，2026-12-01）
 
 `feat/v3-notify`，權威契約 §7。**新增 schema／權限位於受保護路徑，需作者在伺服器執行受控切換後才可 merge；本輪未套 migration、未連 DB／Redis、未 commit。V1–V40 bytes 不變。**

@@ -25,8 +25,8 @@ API 的 V35–V39 都是受保護路徑（schema／權限資料），需作者�
 | P3 供應商／採購／多倉 | ✅ V38、多倉 ledger、採購、盤點、報表（單元 15、整合 15 通過；Codex 審查 2 P1／3 P2 已修正）PR #24 | ✅ PR #30（Codex 審查 3 P2 已修正；尚未瀏覽器實測） | 不適用（純員工後台） | ✅（Web） | 需受控切換；`shop.stock.enabled` 預設關閉 |
 | P4 匯入匯出與報表 | ✅ V39、四類匯入、四類匯出、六種報表（單元 21、整合 12 通過；Codex 審查 1 P1／3 P2 已修正） | 進行中 | 不適用（純員工後台） | 進行中 | `feat/v3-imports`；需受控切換；匯入開關預設關閉 |
 | P5 行事曆／評價／推薦 | ✅ V40、行事曆＋ICS、評價（審核／回覆／投票／檢舉／圖片）、規則推薦、瀏覽紀錄（單元 13、整合 14 通過；Codex 審查 4 個 P2 已修正） | 進行中 | 進行中 | 進行中 | `feat/v3-reviews`；需受控切換；`shop.reviews.enabled` 預設關閉 |
-| P6 通知中心／第三方登入 | 已實作 V41；離線編譯與單元 27 項通過，整合測試僅編譯、待隔離環境執行 | 待串接 | 待串接 | API 唯讀查詢已實作 | `feat/v3-notify`；未 commit；需受控切換，push worker／Web Push／OIDC 預設 false；真推播未實作 |
-| P7 AI | 未開始 | | | | 需要本機 GPU／模型，需本人確認 |
+| P6 通知中心／第三方登入 | ✅ V41，[PR #27](https://github.com/jackteng-dev/figura-api/pull/27) | ✅ [PR #33](https://github.com/jackteng-dev/figura-web/pull/33)；尚未瀏覽器驗收 | ✅ [PR #17](https://github.com/jackteng-dev/figura-app/pull/17)；尚未真機驗收 | ✅ Web／API 唯讀查詢 | 三個 PR 均 open（2026-12-01 透過 GitHub 核對）；需受控切換，真 OIDC／推播未驗收；真 sender 未實作 |
+| P7 AI | 已實作 V42、語意／RAG／草稿／圖片／白名單報表／status；本輪離線測試結果見下 | 未實作 | 未實作 | API 已實作；UI 待串接 | `feat/v3-ai`；未 commit／未部署；V42 受控切換；真模型與整合驗收待辦 |
 | P8 3D／AR | 未開始 | | | | |
 | P9 對帳／發票／物流 | ✅ V37、對帳、Mock 發票、出貨批次（14 項單元測試、11 項整合測試通過；Codex 審查 2 個 P2 已修正）PR #23 | ✅ PR #29（尚未瀏覽器實測） | ✅ PR #15（尚未真機測試） | ✅（Web） | 需受控切換；開關預設關閉 |
 | P10 多語系多幣別 | 未開始 | | | | |
@@ -36,9 +36,19 @@ API 的 V35–V39 都是受保護路徑（schema／權限資料），需作者�
 | P14 沙盒展示資料 | 未開始 | | | | |
 | P15 部署交付 | 未開始 | | | | |
 
-## P6 證據（2026-12-01，本輪不連 DB／Redis）
+## P7 證據（2026-12-01，本輪不連 DB／Redis）
 
-- 分支 `feat/v3-notify`，未 commit／push／PR。V41 為受保護 schema 變更，待作者受控切換；V1–V40 未改。
+- 延續 `feat/v3-ai` 的未提交 §8 合約與六個 AI 基礎類別，保留原修改。遠端 main commit `f74480d`、tree `ca380b43eb39e16fc997d01d9582fa8f86637da6` 透過 GitHub 核對與本地一致；`.git` 寫入禁止使 fetch 失敗，沒有改 refs。HEAD `272d519` 即 P6 API PR #27 的 head。
+- V42 五張表與 416–419 權限；語意回原公開商品投影與三種 keyword fallback；≤20,000 向量 cache；index 每輪商品／政策各 ≤64、embed 批 ≤16、交易外 HTTP、商品 SHA 條件寫入／模型 tag 重建、只讀目前發布政策、圖片 dHash＋histogram。不寫商品、問題原文或上傳圖。
+- 公開 Cookie／mobile 端點與精確 verbs，公開 POST 含 mobile 仍有 CSRF；Redis IP／customer 限流；草稿 UUID／actor／input SHA 重播與並發唯一鍵；營運工具白名單／參數驗證、對應 report live 權限、最多 50 列摘要、audit 與固定工具重播。模型輸出固定 JSON schema、1 MiB cap、2s connect／5s embed／25s chat、三次失敗開路 60 秒。
+- JDK 21；預設離線 cache 缺 Spring parent，改用已存在 `work/p4-maven-repository`，沒有下載依賴。離線 compile 通過。測試命令：`mvn -q -o -Dmaven.repo.local=work/p4-maven-repository test -Dtest=AiAlgorithmsTest,OllamaAiProviderTest,AiContractTest,AiPublicServiceTest,AiSecurityChainTest,ImageDecoderTest,JwtAuthenticationFilterTest,ReviewContractTest,NotificationOidcContractTest -Dsurefire.failIfNoSpecifiedTests=false`（PowerShell 的各 `-D...` 需整組引號）。最終結果記在 HANDOFF。
+- 最終指定九類共 **42 項全部通過，0 failure/error/skip**（新增 AI 24，既有圖片／安全／合約 18）。新單元／合約包括向量 LE／cosine／無效值、生成圖／PNG bytes 的 dHash／histogram、600 字 Unicode 切段、注入片段 id／錯誤 JSON／重複 key／長度與額外欄位、工具白名單／日期／threshold、斷路器／預設關閉、退回及 no-retrieval no-chat、真 HttpServer 的 embed／chat format／整體 timeout／1 MiB cap。安全鏈測試使用真 filters／controller、mock services，完全無 DB／Redis，覆蓋公開 CSRF、Cookie／Bearer customer 限流主體與後台權限。
+- `AiCommerceIntegrationTest`／`AiDisabledIntegrationTest` 皆有 `SHOP_MYSQL_INTEGRATION=true` opt-in；已編譯、**本輪未執行**。假 Ollama 只綁 127.0.0.1 隨機埠、雜湊生成向量、scripted chat／invalid JSON／timeout，prompt 捕獲只留測試記憶體。案例涵蓋 published-only、條件 upsert、RAG 版本／草稿排除、拒答、草稿冪等與並發／409、不改商品、圖片排序與主圖／下架排除、營運 whitelist／403／replay／50列、Redis 429、權限與預設關閉。AfterEach 清本測試 AI keys／衍生 fixture，保留業務稽核。
+- 未執行 `mvn package`／整合測試／Docker／DB／Redis／真模型；未 commit／push／PR。V42 位於受保護路徑，V1–V41 不改；作者須先做受控切換。部署與硬體估算見 `COMMERCE_V3_AI_DEPLOYMENT.md`，品質／硬體／Web／App 驗收仍在 `CLOUD_LOCAL_FOLLOWUP.md`。
+
+## P6 證據（初次實作紀錄；2026-12-01 已開 PR）
+
+- 最新狀態：API [#27](https://github.com/jackteng-dev/figura-api/pull/27)、Web [#33](https://github.com/jackteng-dev/figura-web/pull/33)、App [#17](https://github.com/jackteng-dev/figura-app/pull/17) 已提交／開 PR，均未合併；不表示瀏覽器／真機或真 provider 已驗收。以下測試數字是初次實作當時紀錄。V41 為受保護 schema 變更，待作者受控切換；V1–V40 未改。
 - JDK 21.0.13；預設離線 Maven cache 缺 Spring parent，改用 repo 已有 `work/p4-maven-repository`，沒有下載新依賴。離線 compile 通過。
 - 單元命令：`mvn -q -o -Dmaven.repo.local=work/p4-maven-repository test -Dtest=OidcTokensTest,NotificationCenterTest,NotificationOidcContractTest -Dsurefire.failIfNoSpecifiedTests=false`。PowerShell 需將各 `-D...` 參數整組引號括住；首次未括住 surefire 參數被 shell 拆分，已修正重跑。
 - `OidcTokensTest` **15 項**：RSA／P-256 JWK 轉換與非法點、弱 key、RS256／ES256／LINE HS256、錯誤簽章／aud／iss／nonce／exp／iat／algorithm／azp、RFC 7636 S256 向量、returnTo、完整本機 discovery／JWKS／code token exchange、完整 provider 設定／HTTPS 限制。無外部 OIDC HTTP。

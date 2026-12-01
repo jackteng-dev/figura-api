@@ -16,9 +16,9 @@ import java.util.HexFormat;
   if(file==null||file.isEmpty()||file.getSize()>5242880)throw invalid();
   try{
    byte[] source=file.getBytes();if(source.length>5242880)throw invalid();
-   try(var stream=ImageIO.createImageInputStream(new ByteArrayInputStream(source))){
+   try(var stream=new javax.imageio.stream.MemoryCacheImageInputStream(new ByteArrayInputStream(source))){
     var readers=ImageIO.getImageReaders(stream);if(!readers.hasNext())throw invalid();var reader=readers.next();
-    try{reader.setInput(stream);String format=reader.getFormatName().toLowerCase();if(!format.equals("png")&&!format.equals("jpeg"))throw invalid();String type="image/"+format;
+    try{reader.setInput(stream,true,true);String format=reader.getFormatName().toLowerCase();if(!format.equals("png")&&!format.equals("jpeg"))throw invalid();String type="image/"+format;
      if(!type.equals(file.getContentType()))throw invalid();int w=reader.getWidth(0),h=reader.getHeight(0);if(w<1||h<1||w>4096||h>4096||(long)w*h>16000000)throw invalid();
      var input=reader.read(0);if(input==null)throw invalid();var clean=new BufferedImage(w,h,format.equals("png")?BufferedImage.TYPE_INT_ARGB:BufferedImage.TYPE_INT_RGB);var g=clean.createGraphics();try{g.drawImage(input,0,0,null);}finally{g.dispose();}
      var out=new ByteArrayOutputStream();if(!ImageIO.write(clean,format,out))throw invalid();byte[] bytes=out.toByteArray();if(bytes.length>5242880)throw invalid();return new Decoded(bytes,sha(source),sha(bytes),type,w,h);

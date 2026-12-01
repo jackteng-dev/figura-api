@@ -1,5 +1,15 @@
 # 雲端完成與本地待補
 
+## 2026-12-01：Commerce V3 P7 本機 AI 待驗收
+
+- [ ] **V42 schema／權限受控切換，先不要 merge**：暫停 CD、備份、隔離副本試套與舊版回退演練；verify CI 通過後由作者受控 merge／發布／套正式／恢復 CD。V1–V41 不改。本輪沒有連 DB／Redis 或套 migration。
+- [ ] 在全新隔離 MySQL／Redis 跑 `AiCommerceIntegrationTest`／`AiDisabledIntegrationTest`（環境 `SHOP_MYSQL_INTEGRATION=true`，內建 fake Ollama；圖片物件 mock、無需真模型）。本輪僅編譯，需驗證 SQL、並發、FK／JSON、交易與 rate limit；不得用正式資料庫。
+- [ ] 作者自己安裝 Ollama，程序設 `OLLAMA_NO_CLOUD=1`，下載免費多語 embed／chat 本機權重（候選、資源估算、env 見 [AI 部署](commerce-v3/COMMERCE_V3_AI_DEPLOYMENT.md)）。核對最終模型 license／tag，實測 GPU／CPU、冷載入、5s embed／25s chat 與記憶體；這些都未驗證。
+- [ ] 真模型中文品質：合成查詢量測語意搜尋召回與 0.35 門檻、政策 RAG 0.45／引用／拒答、惡意問題與片段指令、不得捏造政策承諾或商品事實；fake 通過不代表模型安全或正確。驗收前 support／模型功能維持關閉。
+- [ ] 驗證 index SHA 競態、換模型 tag 重建、政策新發布／舊片清除、目前主圖簽章重建；真實公仔圖片排名與不同視角／背景、20,000 cache 記憶體／延遲／負載仍待量測。索引更新需在部署之間安排，納入 DB 指紋基準。
+- [ ] P7 Web／App 尚未實作或驗收：所有模型文字只以純文字呈現，草稿人工確認、政策 disclaimer／拒答連結、keyword fallback、429／503；公開 mobile POST 也需要 CSRF。營運 UI 保留 data 為準、未知結果以原 UUID 重試；不得自動改商品。
+- [ ] 作者反向代理／模型服務關閉 request-body、模型 I/O 與 SQL 綁定值 debug 日誌；驗證公開圖片只記憶體、問題不落 DB／日誌；Ollama 只私網可達。API 沒有任何雲端 AI 呼叫或付款服務。
+
 ## 2026-12-01：Commerce V3 P6 待隔離／正式啟用
 
 - [ ] V41 schema／權限受控切換：暫停 CD、備份、隔離副本試套、舊版回退演練；verify CI 通過後作者受控 merge／發布／套正式，再恢復 CD。V1–V40 不改。本輪不 commit、不連 DB／Redis，不能視為 migration 驗收。
