@@ -70,7 +70,10 @@ public class OidcService {
             return Map.of("authorizationUrl",url+(url.contains("?")?"&":"?")+params,"state",state);
         }catch(Exception e){safeFailure("START",e);throw NotificationCenterService.fail(401,"第三方登入失敗，請重新開始");}
     }
-    public record CallbackResult(String status,String returnTo,String email,Object session){
+    public record CallbackResult(String status,String returnTo,String email,Object session,
+        @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL) Boolean mfaRequired,
+        @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL) String challenge){
+        public CallbackResult(String status,String returnTo,String email,Object session){this(status,returnTo,email,session,null,null);}
         public String getMessage(){return "UNLINKED".equals(status)?"此帳號尚未綁定":null;}
         @Override public String toString(){return "OidcCallback["+status+"]";}
     }
@@ -119,6 +122,7 @@ public class OidcService {
                 if(db.queryForList("SELECT id FROM customer_identity WHERE customer_id=? AND provider=? AND subject=? FOR UPDATE",loginOwner,provider,jwt.getSubject()).isEmpty())throw new IllegalArgumentException("Identity unlinked");
                 audit(loginOwner,provider,"LOGIN",ip);
                 Object session=sessions.identityLogin(loginOwner,flow.device(),flow.remember(),mobile,response);
+                if(session instanceof CustomerMfaService.Challenge challenge)return new CallbackResult("MFA_REQUIRED",flow.returnTo(),null,null,true,challenge.challenge());
                 return new CallbackResult("LOGGED_IN",flow.returnTo(),null,session);
             });
         }catch(Exception e){safeFailure("CALLBACK/"+stage,e);throw NotificationCenterService.fail(401,"第三方登入失敗，請重新開始");}

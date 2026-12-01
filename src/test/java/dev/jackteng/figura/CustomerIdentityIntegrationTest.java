@@ -61,7 +61,7 @@ class CustomerIdentityIntegrationTest {
     }
     private Client rotated(Client before,MvcResult result){return new Client(before.csrf(),List.of(before.cookies().get(0),cookie(result,"customerAccessToken"),cookie(result,"customerRefreshToken")));}
     @AfterEach void cleanup(){
-        for(String id:ids){jdbc.update("DELETE FROM customer_email_token WHERE customer_id=?",id);jdbc.update("DELETE FROM customer_mock_email WHERE customer_id=?",id);jdbc.update("DELETE FROM customer WHERE id=?",id);var keys=redis.keys("shop:customer:session:"+id+":*");if(keys!=null&&!keys.isEmpty())redis.delete(keys);}
+        for(String id:ids){jdbc.update("DELETE FROM customer_email_token WHERE customer_id=?",id);jdbc.update("DELETE FROM customer_mock_email WHERE customer_id=?",id);jdbc.update("DELETE FROM notification_outbox WHERE security_event_id IN (SELECT id FROM customer_security_event WHERE customer_id=?)",id);jdbc.update("DELETE FROM customer_security_event WHERE customer_id=?",id);jdbc.update("DELETE FROM customer_security_command WHERE customer_id=?",id);jdbc.update("DELETE FROM customer_mfa_backup_code WHERE customer_id=?",id);jdbc.update("DELETE FROM customer_mfa WHERE customer_id=?",id);jdbc.update("DELETE FROM customer_login_device WHERE customer_id=?",id);jdbc.update("DELETE FROM customer WHERE id=?",id);var keys=redis.keys("shop:customer:session:"+id+":*");if(keys!=null&&!keys.isEmpty())redis.delete(keys);}
     }
     @Test void registrationValidationProjectionAndBcrypt() throws Exception {
         var guest=guest();String name=username();var result=register(guest,name);assertEquals(201,result.getResponse().getStatus());

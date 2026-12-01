@@ -56,7 +56,7 @@ class DemoCustomerIntegrationTest {
         if (id == null) return;
         jdbc.update("DELETE FROM customer_mock_email WHERE customer_id=?", id);
         jdbc.update("DELETE FROM customer_email_token WHERE customer_id=?", id);
-        jdbc.update("DELETE FROM customer WHERE id=?", id);
+        jdbc.update("DELETE FROM notification_outbox WHERE security_event_id IN (SELECT id FROM customer_security_event WHERE customer_id=?)",id);jdbc.update("DELETE FROM customer_security_event WHERE customer_id=?",id);jdbc.update("DELETE FROM customer_security_command WHERE customer_id=?",id);jdbc.update("DELETE FROM customer_mfa_backup_code WHERE customer_id=?",id);jdbc.update("DELETE FROM customer_mfa WHERE customer_id=?",id);jdbc.update("DELETE FROM customer_login_device WHERE customer_id=?",id);jdbc.update("DELETE FROM customer WHERE id=?", id);
         for (String prefix : List.of("shop:customer:session:", "shop:customer:mobile:session:")) {
             var keys = redis.keys(prefix + id + ":*"); if (keys != null && !keys.isEmpty()) redis.delete(keys);
         }

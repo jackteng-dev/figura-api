@@ -9,6 +9,9 @@ import java.util.*;
 @Service
 public class PushDispatcher {
     private final JdbcTemplate db;private final PushProvider provider;private final PushDeviceCipher cipher;private final boolean enabled;
+    private PrivacyService privacy;
+    /** P11 marketing consent gate for PROMOTION (enforced only while shop.privacy.enabled). */
+    @org.springframework.beans.factory.annotation.Autowired(required=false) void privacy(@org.springframework.context.annotation.Lazy PrivacyService privacy){this.privacy=privacy;}
     public PushDispatcher(JdbcTemplate db,MockPushProvider provider,PushDeviceCipher cipher,@Value("${shop.push.worker-enabled:false}") boolean enabled){this.db=db;this.provider=provider;this.cipher=cipher;this.enabled=enabled;}
     /** One outbox per short transaction. Capture is unchanged, expansion never dispatches legacy email. */
     @Transactional(isolation=Isolation.READ_COMMITTED)
@@ -21,6 +24,7 @@ public class PushDispatcher {
         if(rows.isEmpty())return false;var row=rows.get(0);String category=(String)row.get("category"),owner=(String)row.get("recipient_ref");
         var pref=db.queryForList("SELECT enabled FROM customer_notification_channel WHERE customer_id=? AND category=? AND channel='PUSH'",Boolean.class,owner,category);
         boolean allowed=pref.isEmpty()?!category.equals("PROMOTION"):pref.get(0);
+        if(allowed&&"PROMOTION".equals(category)&&privacy!=null&&!privacy.marketingAllowed(owner,"PUSH"))allowed=false;
         if(allowed)for(String device:db.queryForList("SELECT d.id FROM customer_push_device d JOIN customer c ON c.id=d.customer_id WHERE d.customer_id=? AND c.enabled=TRUE AND d.enabled=TRUE AND d.created_at<=?",String.class,owner,row.get("created_at")))
             db.update("INSERT INTO push_delivery(id,outbox_id,device_id) VALUES(?,?,?) ON DUPLICATE KEY UPDATE id=id",UUID.randomUUID().toString(),row.get("id"),device);
         db.update("UPDATE notification_outbox SET push_expanded_at=CURRENT_TIMESTAMP(6) WHERE id=?",row.get("id"));return true;
@@ -38,6 +42,7 @@ public class PushDispatcher {
         var box=db.queryForMap("SELECT payload,recipient_ref,("+NotificationCenterService.CATEGORY_SQL+") category FROM notification_outbox WHERE id=?",d.get("outbox_id"));
         var pref=db.queryForList("SELECT enabled FROM customer_notification_channel WHERE customer_id=? AND category=? AND channel='PUSH'",Boolean.class,device.get("customer_id"),box.get("category"));
         boolean allowed=pref.isEmpty()?!"PROMOTION".equals(box.get("category")):pref.get(0);
+        if(allowed&&"PROMOTION".equals(box.get("category"))&&privacy!=null&&!privacy.marketingAllowed((String)device.get("customer_id"),"PUSH"))allowed=false;
         boolean active=Boolean.TRUE.equals(db.queryForObject("SELECT enabled FROM customer WHERE id=?",Boolean.class,device.get("customer_id")));
         if(!active||!allowed||!NotificationCenterService.bool(device.get("enabled"))){db.update("UPDATE push_delivery SET status='SKIPPED',next_attempt_at=NULL WHERE id=?",d.get("id"));return true;}
         PushProvider.Outcome outcome;

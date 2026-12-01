@@ -29,6 +29,8 @@ public class PreorderMoneyService {
  private final PreorderFulfillmentService fulfillment; private final NotificationCapture notifications; private final FulfillmentMapper staff; private final boolean refundsEnabled;
  public PreorderMoneyService(JdbcTemplate db,PreorderOrderService orders,MockPaymentGateway gateway,NotificationCapture notifications,FulfillmentMapper staff,PreorderFulfillmentService fulfillment,@Value("${shop.refunds.mock-enabled:false}") boolean refundsEnabled){this.fulfillment=fulfillment;this.db=db;this.orders=orders;this.gateway=gateway;this.notifications=notifications;this.staff=staff;this.refundsEnabled=refundsEnabled;}
  private record P(String id,String order,String customer,String request,int expected,String transaction,long amount,String status,OffsetDateTime created,OffsetDateTime settled,String stage) {}
+ private RiskService risk;
+ @org.springframework.beans.factory.annotation.Autowired(required=false) void risk(@org.springframework.context.annotation.Lazy RiskService risk){this.risk=risk;}
  private ResponseStatusException fail(int code,String message){return new ResponseStatusException(HttpStatus.valueOf(code),message);}
  private void uuid(String id){try{if(!UUID.fromString(id).toString().equals(id))throw new IllegalArgumentException();}catch(Exception e){throw fail(400,"預購付款／訂單編號不正確");}}
  private OffsetDateTime time(ResultSet r,String key)throws SQLException{var t=r.getObject(key,LocalDateTime.class);return t==null?null:t.atOffset(ZoneOffset.ofHours(8));}
@@ -42,12 +44,13 @@ public class PreorderMoneyService {
  private Payment view(P p){return new Payment(p.id(),p.order(),p.status(),p.amount(),"TWD","MOCK",p.created(),p.settled(),refunded(p.id()),p.stage());}
  /** 這筆訂單下一次付款屬於哪一段：待付款＝全額或訂金；已付訂金且待付尾款＝尾款；其他不可付款。 */
  private String stage(View o){if(o.status().equals("PENDING"))return o.paymentMode().equals("DEPOSIT")?"DEPOSIT":"FULL";if(o.status().equals("PAID")&&o.paymentMode().equals("DEPOSIT")&&o.balanceStatus().equals("DUE"))return "BALANCE";return null;}
- private boolean canStart(View o,List<P> all){String stage=stage(o);if(!gateway.enabled()||stage==null||o.paymentReviewRequired())return false;if(stage.equals("BALANCE")?false:!o.expiresAt().toLocalDateTime().isAfter(now()))return false;var same=all.stream().filter(p->stage.equals("BALANCE")==p.stage().equals("BALANCE")).toList();return same.size()<20&&same.stream().allMatch(p->p.status().equals("FAILED")||(p.status().equals("REVIEW_REQUIRED")&&refunded(p.id())!=null));}
+ private boolean canStart(View o,List<P> all){String stage=stage(o);if(risk!=null&&risk.held("PREORDER",o.id()))return false;if(!gateway.enabled()||stage==null||o.paymentReviewRequired())return false;if(stage.equals("BALANCE")?false:!o.expiresAt().toLocalDateTime().isAfter(now()))return false;var same=all.stream().filter(p->stage.equals("BALANCE")==p.stage().equals("BALANCE")).toList();return same.size()<20&&same.stream().allMatch(p->p.status().equals("FAILED")||(p.status().equals("REVIEW_REQUIRED")&&refunded(p.id())!=null));}
  private Options options(View o){var all=all(o.id());return new Options(gateway.enabled(),canStart(o,all),all.stream().map(this::view).toList());}
  @Transactional(readOnly=true) public Options options(String customer,String id){return options(orders.detail(customer,id));}
  @Transactional(isolation=Isolation.READ_COMMITTED) public Started start(String customer,String id,Start in){
   gateway.requireEnabled();var o=orders.lockForMoney(customer,id,true).order();var prior=db.query("SELECT * FROM preorder_mock_payment WHERE customer_id=? AND request_id=?",payments,customer,in.requestId());
   if(!prior.isEmpty()){var p=prior.get(0);if(!p.order().equals(id)||p.expected()!=in.expectedOrderVersion())throw fail(409,"付款操作編號已用於不同內容");return new Started(view(p),true);}
+  if(risk!=null)risk.requireClear("PREORDER",id);
   if(o.version()!=in.expectedOrderVersion())throw fail(409,"預購訂單版本已變更，請先重讀");if(!canStart(o,all(id)))throw fail(409,"目前不可建立新預購付款，請核對既有付款與保留期限");
   String pid=UUID.randomUUID().toString();db.update("INSERT INTO preorder_mock_payment(id,order_id,customer_id,request_id,expected_order_version,transaction_id,amount_twd,stage) VALUES(?,?,?,?,?,?,?,?)",pid,id,customer,in.requestId(),in.expectedOrderVersion(),"mock_"+pid,o.payNowTwd(),stage(o));return new Started(view(payment(pid,false)),false);
  }

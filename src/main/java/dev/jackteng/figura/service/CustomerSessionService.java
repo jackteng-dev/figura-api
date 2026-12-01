@@ -21,6 +21,11 @@ public class CustomerSessionService {
     private final BCryptPasswordEncoder passwords;
     private final StringRedisTemplate redis;
     private final JwtUtil jwt;
+    private CustomerMfaService customerMfa;
+    private CustomerAccountSecurityService accountSecurity;
+    private CustomerLoginLockoutService loginLockout;
+    @org.springframework.beans.factory.annotation.Autowired(required=false)
+    void security(CustomerMfaService mfa,CustomerAccountSecurityService security,CustomerLoginLockoutService lockout){this.customerMfa=mfa;this.accountSecurity=security;this.loginLockout=lockout;}
     private static final DefaultRedisScript<Long> ROTATE=new DefaultRedisScript<>(
             "if redis.call('GET',KEYS[1])==ARGV[1] then redis.call('SET',KEYS[1],ARGV[2],'EX',ARGV[3]); return 1 end; return 0",Long.class);
     private static final DefaultRedisScript<Long> REVOKE=new DefaultRedisScript<>(
@@ -90,15 +95,33 @@ public class CustomerSessionService {
     }
     /** OIDC issues the same realms, lifetimes, cookies and Redis sessions as password login. */
     public Object identityLogin(String customerId,String device,boolean remember,boolean mobile,HttpServletResponse response){
-        var customer=activeCustomer(customerId);
+        return underLock(customerId,()->{
+            var customer=activeCustomer(customerId);
+            var challenge=customerMfa==null?null:customerMfa.challenge(customerId,mobile?"APP":"WEB",device,remember);
+            return challenge!=null?challenge:issue(customer,device,remember,mobile,response);
+        });
+    }
+    private <T> T underLock(String owner,java.util.function.Supplier<T> action){return accountSecurity==null?action.get():accountSecurity.locked(owner,action);}
+    private Object issue(Customer customer,String device,boolean remember,boolean mobile,HttpServletResponse response){
         var claims=mobile?mobileClaims(customer,device):claims(customer,device,UUID.randomUUID().toString(),remember);
         redis.opsForValue().set(key(claims),(String)claims.get("jti"),JwtUtil.REFRESH_LIFETIME);
-        ensurePasswordUnchanged(customer,claims);
         if(org.springframework.transaction.support.TransactionSynchronizationManager.isSynchronizationActive())
             org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(new org.springframework.transaction.support.TransactionSynchronization(){
                 @Override public void afterCompletion(int status){if(status!=STATUS_COMMITTED)redis.execute(REVOKE,List.of(key(claims)),claims.get("jti"));}
             });
+        try {
+            ensurePasswordUnchanged(customer,claims);
+            if(accountSecurity!=null)accountSecurity.login(customer.getId(),mobile?"APP":"WEB",device);
+        } catch(RuntimeException e){redis.execute(REVOKE,List.of(key(claims)),claims.get("jti"));throw e;}
         if(mobile)return tokens(customer,claims);writeCookies(response,claims);return CustomerPayloads.View.from(customer);
+    }
+    public Object loginMfa(String challenge,String code,boolean mobile,HttpServletResponse response){
+        if(customerMfa==null)throw unauthorized();
+        return customerMfa.complete(challenge,code,mobile,p->{
+            var customer=activeCustomer(p.owner());
+            if(!p.stamp().equals(passwordStamp(p.owner())))throw unauthorized();
+            return issue(customer,p.device(),p.remember(),mobile,response);
+        });
     }
     /** Internal binding, never returned by controllers. A revoked session cannot retain re-authentication. */
     public String sessionBinding(String token,boolean mobile){
@@ -113,14 +136,21 @@ public class CustomerSessionService {
     }
     public String passwordStamp(String customer){return PushDeviceCipher.hash(Objects.toString(activeCustomer(customer).getPasswordHash(),""));}
     public void verifyPassword(String customer,String password){var c=activeCustomer(customer);if(c.getPasswordHash()==null||password==null||!passwords.matches(password,c.getPasswordHash()))throw badCredentials();}
-    public CustomerPayloads.View login(CustomerPayloads.Login input,HttpServletResponse response) {
-        var customer=byLoginIdentifier(input.username());
-        if (customer==null || !customer.isEnabled() || !passwords.matches(input.password(),customer.getPasswordHash())) throw badCredentials();
-        var claims=claims(customer,input.deviceId(),UUID.randomUUID().toString(),input.rememberMe());
-        redis.opsForValue().set(key(claims),(String)claims.get("jti"),JwtUtil.REFRESH_LIFETIME);
-        ensurePasswordUnchanged(customer,claims);
-        writeCookies(response,claims);
-        return CustomerPayloads.View.from(customer);
+    public Object login(CustomerPayloads.Login input,HttpServletResponse response) {return passwordLogin(input,false,response);}
+    public Object passwordLogin(CustomerPayloads.Login input,boolean mobile,HttpServletResponse response){
+        if(loginLockout!=null)loginLockout.before(input.username());
+        var verified=byLoginIdentifier(input.username());
+        if(verified==null||!verified.isEnabled()||verified.getPasswordHash()==null||!passwords.matches(input.password(),verified.getPasswordHash())){
+            boolean locked=loginLockout!=null&&loginLockout.failed(input.username());
+            if(locked&&verified!=null&&accountSecurity!=null)accountSecurity.event(verified.getId(),"LOGIN_LOCKED",mobile?"APP":"WEB",false);
+            throw badCredentials();
+        }
+        Object result=underLock(verified.getId(),()->{
+            var current=activeCustomer(verified.getId());if(!Objects.equals(current.getPasswordHash(),verified.getPasswordHash()))throw badCredentials();
+            var challenge=customerMfa==null?null:customerMfa.challenge(current.getId(),mobile?"APP":"WEB",input.deviceId(),input.rememberMe());
+            return challenge!=null?challenge:issue(current,input.deviceId(),input.rememberMe(),mobile,response);
+        });
+        if(loginLockout!=null)loginLockout.success(input.username());return result;
     }
     public Customer authenticate(String token) {
         var claims=verified(token,"access");
@@ -129,12 +159,9 @@ public class CustomerSessionService {
     }
     // Native tokens never travel in website cookies and use a separate Redis/realm boundary.
     public dev.jackteng.figura.dto.MobileAuthPayloads.Tokens mobileLogin(CustomerPayloads.Login input) {
-        var customer=byLoginIdentifier(input.username());
-        if(customer==null || !customer.isEnabled() || !passwords.matches(input.password(),customer.getPasswordHash()))throw badCredentials();
-        var claims=mobileClaims(customer,input.deviceId());
-        redis.opsForValue().set(key(claims),(String)claims.get("jti"),JwtUtil.REFRESH_LIFETIME);
-        ensurePasswordUnchanged(customer,claims);
-        return tokens(customer,claims);
+        Object result=passwordLogin(input,true,null);
+        if(result instanceof dev.jackteng.figura.dto.MobileAuthPayloads.Tokens tokens)return tokens;
+        throw new ResponseStatusException(HttpStatus.UNAUTHORIZED,"請完成雙因素登入");
     }
     public Customer mobileAuthenticate(String token) {
         var claims=verified(token,"access","customer_app");
@@ -142,10 +169,12 @@ public class CustomerSessionService {
         return activeCustomer((String)claims.get("id"));
     }
     public dev.jackteng.figura.dto.MobileAuthPayloads.Tokens mobileRefresh(String token) {
-        var old=verified(token,"refresh","customer_app");var customer=activeCustomer((String)old.get("id"));
+        var old=verified(token,"refresh","customer_app");return underLock((String)old.get("id"),()->{
+        var customer=activeCustomer((String)old.get("id"));
         var next=mobileClaims(customer,(String)old.get("deviceId"));
         var result=redis.execute(ROTATE,List.of(key(old)),old.get("jti"),next.get("jti"),String.valueOf(JwtUtil.REFRESH_LIFETIME.toSeconds()));
-        if(!Long.valueOf(1).equals(result))throw unauthorized();return tokens(customer,next);
+        if(!Long.valueOf(1).equals(result))throw unauthorized();if(accountSecurity!=null)accountSecurity.refresh(customer.getId(),"APP",(String)old.get("deviceId"));return tokens(customer,next);
+        });
     }
     public void mobileLogout(String token) {
         var claims=verified(token,"refresh","customer_app");
@@ -160,10 +189,12 @@ public class CustomerSessionService {
     }
     public CustomerPayloads.View ownProfile(String authenticatedId) { return CustomerPayloads.View.from(activeCustomer(authenticatedId)); }
     public void refresh(String token,HttpServletResponse response) {
-        var old=verified(token,"refresh");var customer=activeCustomer((String)old.get("id"));
+        var old=verified(token,"refresh");underLock((String)old.get("id"),()->{
+        var customer=activeCustomer((String)old.get("id"));
         var next=claims(customer,(String)old.get("deviceId"),UUID.randomUUID().toString(),Boolean.TRUE.equals(old.get("rememberMe")));
         var result=redis.execute(ROTATE,List.of(key(old)),old.get("jti"),next.get("jti"),String.valueOf(JwtUtil.REFRESH_LIFETIME.toSeconds()));
-        if(!Long.valueOf(1).equals(result))throw unauthorized();writeCookies(response,next);
+        if(!Long.valueOf(1).equals(result))throw unauthorized();if(accountSecurity!=null)accountSecurity.refresh(customer.getId(),"WEB",(String)old.get("deviceId"));writeCookies(response,next);
+        return null;});
     }
     public void logout(String token,HttpServletResponse response) {
         try { var claims=verified(token,"refresh");redis.execute(REVOKE,List.of(key(claims)),claims.get("jti")); }

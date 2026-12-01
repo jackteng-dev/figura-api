@@ -103,6 +103,7 @@ public class CustomerEmailService {
         // 交易內先撤銷一次；提交後再撤銷一次。登入在寫入 session 後會重讀密碼雜湊：
         // 若重讀發生在提交前（仍讀到舊雜湊），它寫入的 session 必定早於提交後的這次撤銷，因此會被清掉；
         // 若發生在提交後，會讀到新雜湊而自行撤回。兩種時序都不會留下舊密碼的有效登入。
+        if(accountSecurity!=null)accountSecurity.event(customer.getId(),"PASSWORD_CHANGED",CustomerSecurityMetadata.realm(),false);
         sessions.revokeAll(customer.getId());
         String customerId = customer.getId();
         if (org.springframework.transaction.support.TransactionSynchronizationManager.isSynchronizationActive()) {
@@ -112,6 +113,9 @@ public class CustomerEmailService {
         }
     }
 
+    private CustomerAccountSecurityService accountSecurity;
+    @org.springframework.beans.factory.annotation.Autowired(required=false)
+    void security(CustomerAccountSecurityService security){this.accountSecurity=security;}
     public record MockEmail(String id, String customerId, String purpose, String recipient, String subject, String link,
                             LocalDateTime expiresAt, LocalDateTime createdAt) {}
     public record MockEmailPage(List<MockEmail> items, int page, int pageSize, long total) {}

@@ -123,3 +123,24 @@ worker 預設不讀寫；啟用後每輪最多 64 商品／64 政策片、embed 
 - 私人 ICS 必須保留 `private, no-store`，反向代理不可覆寫或快取；沒有長效訂閱 URL。只有月份的發售事件為無日期 VEVENT＋月份 extension，部分客戶端可能略過，不能假造日期來補齊。
 - 正式資料不建立 is_demo 評價；P14 日後示範評價才設 is_demo=true 並顯示虛構標記，AI 概念商品拒絕評價。同角色推薦本階段不做；P11 再檢視個人化預設開啟的同意政策。
 - 本輪僅離線 compile／指定單元測試；ReviewCommerceIntegrationTest 12 項＋ReviewDisabledIntegrationTest 1 項已編譯、未跑。執行前明確設定隔離 DB／Redis；圖片另需 SHOP_IMAGES_INTEGRATION=true 與名稱含 test／integration 的隔離 bucket。未啟動 Docker、未連任何 DB、未套 V40、未 commit／push／PR。
+
+
+## Phase 11 Part A：顧客帳號安全（V45，未部署）
+
+- `V45__customer_account_security.sql`：新增五張表，並放寬 `customer_notification_channel`／`notification_outbox` 的 CHECK 與新增 `security_event_id` 欄位。**有 schema 變更，需受控切換後才 merge**（暫停 CD → 備份 → 隔離副本試套與整合測試 → 回退演練 → PR／verify CI → 受控 merge → 恢復 CD）。V1–V44 不改 checksum。
+- 開關：
+  - `shop.customer-mfa.enabled`（預設 false）：另需 `MFA_ENCRYPTION_KEY`（與員工 MFA 共用同一個私有值，顧客使用不同衍生金鑰與 AAD）。未設定金鑰時顧客 MFA 顯示不可用；**已啟用 MFA 的顧客若之後拿掉金鑰，登入會失敗關閉（fail closed）**，不可隨意移除。
+  - `shop.security.login-lockout.enabled`（預設 **true**）：以識別值鎖定，Redis key `shop:customer:login:*`。
+  - `shop.security.login-ip-limit.enabled`（預設 false）：**目前在反向代理後 `getRemoteAddr()` 是代理位址，開啟會讓所有人共用一個計數**；需先設定 Tomcat `RemoteIpValve`／`server.forward-headers-strategy` 並只信任自家代理，確認取得真實 IP 後才能開。
+  - `shop.security.login-alerts.enabled`（預設 false）：新裝置登入通知（P6 通知中心 SECURITY 類別）。
+- 回退：V45 只新增與放寬約束；回退到舊版程式時新表閒置即可。若已有 SECURITY 通知列，舊版程式讀到未知 event_kind 會歸入 ORDER 類顯示（CATEGORY_SQL 舊版預設），內容只含時間／裝置摘要，不影響交易。
+
+## Phase 11 Part B：個資與風險（V46，未部署）
+
+- `V46__privacy_and_risk.sql`：只新增九張表與權限 432–439。**需受控切換後才 merge**（步驟同 V45）。
+- 開關（皆預設 false）：
+  - `shop.privacy.enabled`：個資匯出、刪除申請、行銷同意；開啟後 PROMOTION 類 Email／推播必須有行銷同意。**開啟前請先確認行銷訊息的同意取得流程**，否則所有既有顧客都會停止收到促銷 Email／推播（預設不同意）。
+  - `shop.privacy.retention-worker-enabled`：法定保留到期後匿名化訂單收件人；`shop.privacy.retention-years` 預設 5（依會計／稅務法規由作者確認）。
+  - `shop.risk.enabled`：限購與風險規則。關閉時不評估；但已建立的 OPEN 風險事件仍會擋付款，直到員工處理。
+- 刪除執行不可復原。正式執行前請確認保留年限與對外的隱私權政策文字一致。
+- 掃描：`python3 scripts/security/scan-secrets.py <repo>`、`scripts/security/dependency-report.sh`（唯讀，不改 lock 檔）。
