@@ -13,6 +13,14 @@ import java.util.stream.Collectors;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
+    @ExceptionHandler(dev.jackteng.figura.service.RiskService.Blocked.class)
+    public org.springframework.http.ResponseEntity<?> handleRiskBlocked(dev.jackteng.figura.service.RiskService.Blocked e){
+        return org.springframework.http.ResponseEntity.status(409).body(java.util.Map.of("code",1,"errorCode","RISK_BLOCKED","message",e.getReason()));
+    }
+    @ExceptionHandler(dev.jackteng.figura.service.RiskService.UnderReview.class)
+    public org.springframework.http.ResponseEntity<?> handleRiskReview(dev.jackteng.figura.service.RiskService.UnderReview e){
+        return org.springframework.http.ResponseEntity.status(409).body(java.util.Map.of("code",1,"errorCode","RISK_REVIEW","message",e.getReason()));
+    }
     @ExceptionHandler(dev.jackteng.figura.service.CustomerLoginLockoutService.Locked.class)
     public org.springframework.http.ResponseEntity<?> handleLoginLocked(dev.jackteng.figura.service.CustomerLoginLockoutService.Locked e){
         return org.springframework.http.ResponseEntity.status(429).body(java.util.Map.of("code",1,"errorCode","LOGIN_LOCKED","message",e.getReason()));

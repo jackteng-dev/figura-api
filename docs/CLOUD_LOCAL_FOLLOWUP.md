@@ -162,3 +162,8 @@ Shop_app 已獨立建立並實作第一版購物／現貨與預購訂單流程�
 - 以真實 authenticator App（Google Authenticator、1Password 等）驗證顧客 MFA 設定、登入與備用碼；Web 與 App 各一次。
 - 正式環境設定反向代理真實 IP（RemoteIpValve／forward-headers-strategy，只信任自家代理）後，才可評估開啟 `shop.security.login-ip-limit.enabled`，並確認裝置紀錄的遮罩 IP 正確。
 - 啟用 `shop.security.login-alerts.enabled` 前，確認 Email 寄送（目前為 mock）與通知文案。
+
+## P11 個資與風險後續
+- 確認法定保留年限（`shop.privacy.retention-years`）與隱私權政策、會員條款文字；正式開啟 `shop.privacy.enabled` 前規劃既有會員的行銷同意取得。
+- 啟用 OSV-Scanner 或 GitHub Dependabot alerts（免費）比對 Maven／npm／pub 漏洞資料庫。
+- Web 開發工具 vue-tsc 主版本升級（解決 minimatch moderate advisory）。

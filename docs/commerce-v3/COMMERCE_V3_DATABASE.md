@@ -314,3 +314,19 @@ V39 最大權限為 406，V40 使用 407–413：reviews.list（GET /admin/revie
 既有表調整（只放寬，不刪資料）：
 - `customer_notification_channel`：類別 CHECK 加入 `SECURITY`；收件匣不可關閉的 CHECK 加入 `SECURITY`（以 V41 自動產生的約束名稱 drop 後重建）。
 - `notification_outbox`：新增 `security_event_id`（FK）；「恰好一個 parent」CHECK 改為四選一。
+
+## V46：個資與風險（P11 Part B，未部署）
+
+| 表 | 說明 |
+| --- | --- |
+| `customer_marketing_consent` | 目前行銷同意（Email／推播），預設不同意 |
+| `customer_marketing_consent_history` | 不可變歷史；request_id 為冪等鍵；來源 WEB／APP／ADMIN_IMPORT |
+| `customer_privacy_export` | 匯出內容（≤5 MB）與到期時間；到期後內容清除、保留紀錄 |
+| `customer_deletion_request` | 刪除申請；generated column 保證每顧客最多一筆進行中（REQUESTED／APPROVED） |
+| `privacy_event` | 取消／核准／駁回／執行的稽核與 requestId 冪等 |
+| `customer_retention` | 已執行刪除的顧客與法定保留到期日、保留資料匿名化時間 |
+| `risk_rule`／`risk_rule_guard` | 規則（type、params JSON、BLOCK／REVIEW、公開訊息、版本）；guard 序列化員工寫入 |
+| `risk_event` | REVIEW 命中紀錄；OPEN 時該訂單不能開始付款 |
+| `risk_command` | 員工規則與審核命令的 requestId 冪等與稽核 |
+
+權限 432–439：`privacy.read`、`privacy.read.detail`、`privacy.review`、`risk.read`、`risk.write`、`risk.write.update`、`risk.read.events`、`risk.review`；一般員工只有讀取。

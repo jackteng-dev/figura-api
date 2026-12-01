@@ -18,16 +18,18 @@ public class PaymentService {
  private final PaymentMapper payments;private final OrderMapper orders;private final ShoppingMapper shopping;private final CatalogMapper catalog;private final OrderService orderService;private final MockPaymentGateway gateway;
  private final NotificationCapture notifications;private final EcpayGateway ecpay;
  public PaymentService(PaymentMapper payments,OrderMapper orders,ShoppingMapper shopping,CatalogMapper catalog,OrderService orderService,MockPaymentGateway gateway,NotificationCapture notifications,EcpayGateway ecpay){this.ecpay=ecpay;this.notifications=notifications;this.payments=payments;this.orders=orders;this.shopping=shopping;this.catalog=catalog;this.orderService=orderService;this.gateway=gateway;}
+ private RiskService risk;
+ @org.springframework.beans.factory.annotation.Autowired(required=false) void risk(@org.springframework.context.annotation.Lazy RiskService risk){this.risk=risk;}
  private ResponseStatusException conflict(String m){return new ResponseStatusException(HttpStatus.CONFLICT,m);}
  private ResponseStatusException missing(){return new ResponseStatusException(HttpStatus.NOT_FOUND,"找不到付款或本人訂單");}
  private void uuid(String id){try{if(!UUID.fromString(id).toString().equals(id))throw new IllegalArgumentException();}catch(IllegalArgumentException e){throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"付款編號不正確");}}
  private View view(MockPayment p){var refund=payments.refund(p.getId());return new View(p.getId(),p.getOrderId(),p.getStatus(),p.getAmountTwd(),p.getCurrency(),p.getProvider()==null?"MOCK":p.getProvider(),p.getCreatedAt(),p.getSettledAt(),refund==null?null:new dev.jackteng.figura.dto.RefundPayloads.Progress("REFUNDED","MOCK",refund.getAmountTwd(),refund.getCreatedAt()));}
- private boolean canStart(CustomerOrder o,List<MockPayment> all){return "PENDING_PAYMENT".equals(o.getStatus())&&o.getExpiresAt().isAfter(orders.now())&&all.size()<20&&all.stream().allMatch(p->"FAILED".equals(p.getStatus())||("REVIEW_REQUIRED".equals(p.getStatus())&&payments.reviewResolved(p.getId())==1));}
+ private boolean canStart(CustomerOrder o,List<MockPayment> all){return (risk==null||!risk.held("STOCK",o.getId()))&&"PENDING_PAYMENT".equals(o.getStatus())&&o.getExpiresAt().isAfter(orders.now())&&all.size()<20&&all.stream().allMatch(p->"FAILED".equals(p.getStatus())||("REVIEW_REQUIRED".equals(p.getStatus())&&payments.reviewResolved(p.getId())==1));}
  @Transactional(readOnly=true) public Options options(String customer,String id){uuid(id);var o=orders.find(customer,id);if(o==null)throw missing();if(!gateway.enabled()&&!ecpay.enabled())return new Options(false,false,List.of(),false);var all=payments.list(id);return new Options(gateway.enabled(),gateway.enabled()&&canStart(o,all),all.stream().map(this::view).toList(),ecpay.enabled()&&canStartEcpay(o,all));}
  @Transactional(isolation=Isolation.READ_COMMITTED) public Started start(String customer,String id,Start input){
   gateway.requireEnabled();uuid(id);if(shopping.lockCustomer(customer)==null)throw new ResponseStatusException(HttpStatus.UNAUTHORIZED,"顧客登入狀態無效");var o=orders.lock(customer,id);if(o==null)throw missing();
   var prior=payments.request(customer,input.requestId());if(prior!=null){if(!prior.getOrderId().equals(id)||!"MOCK".equals(prior.getProvider())||prior.getExpectedOrderVersion()!=input.expectedOrderVersion())throw conflict("付款操作編號已用於不同內容");return new Started(view(prior),true);}
-  if(o.getVersion()!=input.expectedOrderVersion())throw conflict("訂單已變更，請重新核對");
+  if(o.getVersion()!=input.expectedOrderVersion())throw conflict("訂單已變更，請重新核對");if(risk!=null)risk.requireClear("STOCK",id);
   if(!canStart(o,payments.list(id)))throw conflict("目前不可建立新付款，請核對既有付款或訂單狀態");
   var p=new MockPayment();p.setId(UUID.randomUUID().toString());p.setOrderId(id);p.setCustomerId(customer);p.setRequestId(input.requestId());p.setExpectedOrderVersion(input.expectedOrderVersion());p.setTransactionId("mock_"+p.getId());p.setAmountTwd(o.getSubtotalTwd()+o.getShippingTwd()-o.getDiscountTwd());payments.insert(p);return new Started(view(payments.find(p.getId())),false);
  }
@@ -41,7 +43,7 @@ public class PaymentService {
  @Transactional(isolation=Isolation.READ_COMMITTED) public EcpayStarted startEcpay(String customer,String id,Start input){
   ecpay.requireEnabled();uuid(id);if(shopping.lockCustomer(customer)==null)throw new ResponseStatusException(HttpStatus.UNAUTHORIZED,"顧客登入狀態無效");var o=orders.lock(customer,id);if(o==null)throw missing();
   var prior=payments.request(customer,input.requestId());if(prior!=null){if(!prior.getOrderId().equals(id)||!"ECPAY".equals(prior.getProvider())||prior.getExpectedOrderVersion()!=input.expectedOrderVersion())throw conflict("付款操作編號已用於不同內容");return ecpayStarted(payments.find(prior.getId()),true);}
-  if(o.getVersion()!=input.expectedOrderVersion())throw conflict("訂單已變更，請重新核對");
+  if(o.getVersion()!=input.expectedOrderVersion())throw conflict("訂單已變更，請重新核對");if(risk!=null)risk.requireClear("STOCK",id);
   var all=payments.list(id);if(!canStartEcpay(o,all))throw conflict("目前不可建立新付款，請核對既有付款或訂單狀態");
   for(var old:all)if(supersedable(old)){
    var locked=payments.lock(old.getId());if(locked==null||!supersedable(locked))throw conflict("付款狀態已變更，請重新核對");

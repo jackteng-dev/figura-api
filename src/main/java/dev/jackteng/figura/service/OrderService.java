@@ -19,6 +19,9 @@ public class OrderService {
  private final ShipmentReader shipments;
  private final PromotionService promotions;
  public OrderService(OrderMapper orders,ShoppingMapper shopping,CatalogMapper catalog,RefundMapper refunds,ReturnMapper returns,NotificationCapture notifications,ShipmentReader shipments,PromotionService promotions){this.promotions=promotions;this.shipments=shipments;this.notifications=notifications;this.orders=orders;this.shopping=shopping;this.catalog=catalog;this.refunds=refunds;this.returns=returns;}
+ private RiskService risk;
+ /** Optional so slim contexts need no risk bean; RiskService holds a lazy reference back to this service. */
+ @org.springframework.beans.factory.annotation.Autowired(required=false) void risk(@org.springframework.context.annotation.Lazy RiskService risk){this.risk=risk;}
  private ResponseStatusException conflict(String message){return new ResponseStatusException(HttpStatus.CONFLICT,message);}
  private CustomerOrder require(CustomerOrder o){if(o==null)throw new ResponseStatusException(HttpStatus.NOT_FOUND,"找不到訂單");return o;}
  private void uuid(String id){try{if(!UUID.fromString(id).toString().equals(id))throw new IllegalArgumentException();}catch(IllegalArgumentException e){throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"訂單編號不正確");}}
@@ -84,8 +87,11 @@ public class OrderService {
    var l=new CustomerOrderLine();l.setOrderId(orderId);l.setSkuId(sku.getId());l.setProductId(sku.getProductId());l.setTitle(products.get(sku.getProductId()).getTitle());l.setLabel(sku.getLabel());l.setQuantity(item.quantity());l.setUnitPriceTwd(sku.getPriceTwd());lines.add(l);subtotal+=(long)l.getQuantity()*l.getUnitPriceTwd();
   }
   if(subtotal!=expectedSubtotal)throw conflict("價格已變更，請重新核對金額後再下單");
+  // P11 §11.6: evaluated under the customer/product locks already held; BLOCK throws before any write.
+  var riskHits=risk==null?List.<RiskService.Hit>of():risk.evaluate(new RiskService.Candidate(customer,"STOCK",wanted.stream().map(w->new RiskService.Want(w.productId(),w.quantity())).toList(),subtotal+shippingTwd-discountTwd,new RiskService.Address(address.getPostalCode(),address.getCity(),address.getDistrict(),address.getStreet())));
   var o=new CustomerOrder();o.setId(orderId);o.setCustomerId(customer);o.setRequestId(requestId);o.setCartVersion(cartVersion);o.setAddressId(address.getId());o.setAddressVersion(address.getVersion());o.setSubtotalTwd(subtotal);o.setRecipientName(address.getRecipientName());o.setPhone(address.getPhone());o.setPostalCode(address.getPostalCode());o.setCity(address.getCity());o.setDistrict(address.getDistrict());o.setStreet(address.getStreet());o.setExpiresAt(orders.now().plusMinutes(30));orders.insert(o);if(shippingTwd>0)orders.setShipping(orderId,shippingTwd);if(discountTwd>0&&orders.setDiscount(orderId,discountTwd)!=1)throw conflict("優惠金額不正確，請重新核對");
   for(var l:lines){orders.insertLine(l);if(orders.reserve(l.getSkuId(),l.getQuantity())!=1)throw conflict("可用庫存不足，請重新核對");orders.event(orderId,l.getSkuId(),"RESERVE",l.getQuantity());}
+  if(risk!=null)risk.hold(customer,"STOCK",orderId,riskHits);
   if(fromCart){orders.clearCart(customer);shopping.bumpCart(customer);}
   notifications.enqueue(require(orders.find(customer,orderId)),"ORDER_PLACED",orderId);return new Applied(view(require(orders.find(customer,orderId))),false);
  }

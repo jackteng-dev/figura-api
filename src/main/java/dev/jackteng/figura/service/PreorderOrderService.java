@@ -61,6 +61,15 @@ public class PreorderOrderService {
   notifications.enqueuePreorder(customer,order,"PREORDER_"+(action.equals("PLACE")?"PLACED":action.equals("CANCEL")?"CANCELLED":"EXPIRED"),event);
  }
  /** Placement: customer -> master guard -> product -> batch. Never acquires physical inventory. */
+ private RiskService risk;
+ @org.springframework.beans.factory.annotation.Autowired(required=false) void risk(@org.springframework.context.annotation.Lazy RiskService risk){this.risk=risk;}
+ /** P11 risk rejection: customer -> batch -> order like customer cancel, recorded as a SYSTEM cancellation. Caller holds the customer lock. */
+ @Transactional(propagation=org.springframework.transaction.annotation.Propagation.MANDATORY)
+ public void cancelBySystem(String customer,String id,String requestId){
+  uuid(id);var reference=find(customer,id,false);var b=batch(reference.batchId(),true);var order=find(customer,id,true);
+  if(!order.status().equals("PENDING"))return;
+  close(customer,order,b,order.expiresAt().toLocalDateTime().isAfter(now())?"CANCEL":"EXPIRE",requestId,hash(List.of("RISK_REJECT",id)),"SYSTEM");
+ }
  @Transactional(isolation=Isolation.READ_COMMITTED) public Applied place(String customer,Place in){return place(customer,in,0);}
  /** 統一結帳：運費記在這張預購單（出貨單的承運訂單）；訂金訂單的運費加在尾款。 */
  @Transactional(isolation=Isolation.READ_COMMITTED) public Applied place(String customer,Place in,int shippingTwd){return place(customer,in,shippingTwd,0);}
@@ -78,11 +87,13 @@ public class PreorderOrderService {
   var address=shopping.address(in.addressId());if(address==null||!customer.equals(address.getCustomerId())||address.isDeleted())throw fail(404,"找不到本人地址");if(address.getVersion()!=in.addressVersion())throw fail(409,"地址已變更，請重新核對");
   var shipping=new Shipping(address.getRecipientName(),address.getPhone(),address.getPostalCode(),address.getCity(),address.getDistrict(),address.getStreet());
   var expires=at.plusMinutes(30).isBefore(deadline)?at.plusMinutes(30):deadline;String id=UUID.randomUUID().toString();
+  var riskHits=risk==null?List.<RiskService.Hit>of():risk.evaluate(new RiskService.Candidate(customer,"PREORDER",List.of(new RiskService.Want(product.getId(),quantity)),subtotal+shippingTwd-discountTwd,new RiskService.Address(address.getPostalCode(),address.getCity(),address.getDistrict(),address.getStreet())));
   // 付款條件快照：批次開放後條件已固定；訂金訂單 PAID 只代表訂金
   String mode=(String)b.get("payment_mode");long deposit=mode.equals("DEPOSIT")?(long)number(b,"deposit_twd")*quantity:0,rest=mode.equals("DEPOSIT")?subtotal+shippingTwd-discountTwd-deposit:0;
   if(discountTwd<0||(discountTwd>0&&(mode.equals("DEPOSIT")?rest<1:subtotal+shippingTwd-discountTwd<1)))throw fail(409,"優惠金額不正確，請重新核對");
   db.update("INSERT INTO preorder_order(id,customer_id,batch_id,batch_name,product_title,sku_label,unit_price_twd,quantity,subtotal_twd,shipping_twd,shipping,deadline_at,arrival_from,arrival_to,created_at,expires_at,payment_mode,deposit_twd,balance_twd,balance_status,discount_twd) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",id,customer,in.batchId(),b.get("name"),b.get("product_title"),b.get("sku_label"),price,quantity,subtotal,shippingTwd,encode(shipping),deadline,date(b,"arrival_from"),date(b,"arrival_to"),at,expires,mode,deposit,rest,mode.equals("DEPOSIT")?"NOT_DUE":"NONE",discountTwd);
   if(db.update("UPDATE preorder_batch SET held_quantity=held_quantity+?,version=version+1,updated_at=CURRENT_TIMESTAMP(6) WHERE id=? AND held_quantity+paid_quantity+?<=capacity",quantity,in.batchId(),quantity)!=1)throw fail(409,"批次配額已變更，請重新核對");
+  if(risk!=null)risk.hold(customer,"PREORDER",id,riskHits);
   var order=find(customer,id,false);append(customer,order,b,"PLACE",in.requestId(),fingerprint,"CUSTOMER",quantity);return new Applied(order,false);
  }
  private View close(String customer,View order,Map<String,Object> b,String action,String request,String fingerprint,String actor){
