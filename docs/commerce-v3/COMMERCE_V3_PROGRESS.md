@@ -34,7 +34,7 @@ API 的 V35–V39 都是受保護路徑（schema／權限資料），需作者�
 | P12 效能監控測試 | ✅ 列表批次載入（p50 148→15ms、吞吐 484→1161 req/s）、Actuator／Prometheus（loopback 管理埠）、負載測試腳本 | ✅ 入口 bundle gzip −31% | ✅ 列表圖片依顯示尺寸解碼 | ✅ | 見 COMMERCE_V3_PERFORMANCE.md、COMMERCE_V3_TEST_REPORT.md；無新 migration；pom.xml 新增 actuator／prometheus |
 | P13 體驗升級 | 不適用（無 API 變更） | ✅ 後台選單依任務分組、會員頁分區，draft [Web #39](https://github.com/jackteng-dev/figura-web/pull/39) | ✅ 會員頁分組（含螢幕閱讀器標題），draft [App #23](https://github.com/jackteng-dev/figura-app/pull/23) | ✅ Web／App | 會員頁已在本機瀏覽器（隔離 DB）桌機與手機寬度實看；後台選單未實測（員工需 MFA） |
 | P14 沙盒展示資料 | ✅ Seeder v3：示範優惠碼、示範點數、示範匯率；v2 驗收數字不變，v3 另列基準 | 不適用 | 不適用 | ✅ | 見 SANDBOX.md「Seeder v3」；無 migration |
-| P15 部署交付 | 未開始 | | | | |
+| P15 部署交付 | ✅ 部署與回退方案、Server Claude 提示詞、架構總覽、最終報告（文件） | 不適用 | 不適用 | — | 見 COMMERCE_V3_DEPLOYMENT.md、SERVER_CLAUDE_PROMPT.md、COMMERCE_V3_FINAL_REPORT.md；**未合併、未部署** |
 
 ## P8 證據（2026-12-01，只離線驗證）
 

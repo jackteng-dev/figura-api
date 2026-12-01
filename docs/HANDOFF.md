@@ -1,5 +1,10 @@
 # Figura（原 ELPSY Shop） 後端交接
 
+## 2026-12-02：Phase 15 部署交付文件（`feat/v3-release`，基於 `feat/v3-sandbox`）
+
+- **完成**：`COMMERCE_V3_DEPLOYMENT.md`（合併策略、受控切換、上線順序、開關順序、回退）、`SERVER_CLAUDE_PROMPT.md`（伺服器端 Claude 提示詞，含安全邊界與確認關卡）、`COMMERCE_V3_ARCHITECTURE.md`、`COMMERCE_V3_FINAL_REPORT.md`；更新 TEST_REPORT 與 PROGRESS。
+- **狀態**：Commerce V3 P1–P15 全部以 draft PR 存在，**未合併、未部署**。下一步由作者審閱並依 DEPLOYMENT.md 受控切換。
+
 ## 2026-12-02：Phase 14 Seeder v3（`feat/v3-sandbox`，基於 `feat/v3-perf`）
 
 - **完成**：`SandboxSeederV3` 在 v2 核對完成後新增示範優惠碼、示範點數、示範參考匯率；摘要 `v3` 欄位另列基準，v2 數字不變。開關關閉的項目略過並說明。
