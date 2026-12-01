@@ -4,6 +4,7 @@ import org.apache.ibatis.annotations.*;
 import java.util.List;
 @Mapper public interface ImageMapper {
  @Select("SELECT a.* FROM product_image_cover c JOIN product_image_asset a ON a.id=c.image_id WHERE c.product_id=#{id}") ProductImage cover(String id);
+ @Select({"<script>","SELECT a.* FROM product_image_cover c JOIN product_image_asset a ON a.id=c.image_id WHERE c.product_id IN <foreach collection='ids' item='i' open='(' separator=',' close=')'>#{i}</foreach>","</script>"}) java.util.List<ProductImage> covers(@org.apache.ibatis.annotations.Param("ids") java.util.Collection<String> ids);
  @Select("SELECT * FROM product_image_asset WHERE id=#{id}") ProductImage asset(String id);
  @Insert("INSERT INTO product_image_asset(id,product_id,object_key,sha256,source_sha256,content_type,alt,width,height,size_bytes) VALUES(#{id},#{productId},#{objectKey},#{sha256},#{sourceSha256},#{contentType},#{alt},#{width},#{height},#{sizeBytes})") void insert(ProductImage i);
  @Insert("INSERT INTO product_image_cover(product_id,image_id) VALUES(#{product},#{image}) ON DUPLICATE KEY UPDATE image_id=#{image}") void bind(@Param("product") String product,@Param("image") String image);

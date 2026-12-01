@@ -73,17 +73,38 @@ public class CatalogService {
     private static java.time.LocalDate day(Object v){return v==null?null:v instanceof java.sql.Date d?d.toLocalDate():(java.time.LocalDate)v;}
     private PublicView publicView(CatalogProduct p){return publicView(p,false);}
     private PublicView publicView(CatalogProduct p,boolean detail){return publicView(p,detail,null);}
-    private PublicView publicView(CatalogProduct p,boolean detail,String locale){
-        var skus=mapper.skus(p.getId()).stream().filter(CatalogSku::isEnabled).map(s->new PublicSku(s.getId(),s.getLabel(),s.getPriceTwd(),s.getQuantity()>0)).toList();
-        var b=mapper.openBatch(p.getId());
+    /**
+     * P12: data for one list page loaded with one query per kind (products, SKUs, open batches, covers),
+     * plus a memo for master names that repeat across products. Detail pages keep the single-row queries.
+     */
+    private final class Prefetch {
+        final Map<String,List<CatalogSku>> skus=new HashMap<>();final Map<String,Map<String,Object>> batches=new HashMap<>();
+        final Map<String,dev.jackteng.figura.pojo.ProductImage> covers=new HashMap<>();final Map<String,dev.jackteng.figura.dto.MasterPayloads.Master> masterCache=new HashMap<>();
+        Prefetch(Collection<String> ids){
+            if(ids.isEmpty())return;
+            for(var s:mapper.skusFor(ids))skus.computeIfAbsent(s.getProductId(),k->new ArrayList<>()).add(s);
+            for(var b:mapper.openBatches(ids))batches.put((String)b.get("productId"),b);
+            for(var c:images.covers(ids))covers.put(c.getProductId(),c);
+        }
+        dev.jackteng.figura.dto.MasterPayloads.Master master(String kind,String id){return masterCache.computeIfAbsent(kind+":"+id,k->masters.find(kind,id));}
+    }
+    private List<CatalogProduct> productsInOrder(List<String> ids){
+        if(ids.isEmpty())return List.of();var byId=new HashMap<String,CatalogProduct>();for(var p:mapper.findAll(ids))byId.put(p.getId(),p);
+        return ids.stream().map(byId::get).filter(Objects::nonNull).toList();
+    }
+    private PublicView publicView(CatalogProduct p,boolean detail,String locale){return publicView(p,detail,locale,null);}
+    private PublicView publicView(CatalogProduct p,boolean detail,String locale,Prefetch pf){
+        var skus=(pf!=null?pf.skus.getOrDefault(p.getId(),List.of()):mapper.skus(p.getId())).stream().filter(CatalogSku::isEnabled).map(s->new PublicSku(s.getId(),s.getLabel(),s.getPriceTwd(),s.getQuantity()>0)).toList();
+        var b=pf!=null?pf.batches.get(p.getId()):mapper.openBatch(p.getId());
         PreorderSummary preorder=b==null?null:new PreorderSummary((String)b.get("batchId"),taipei(b.get("openedAt")),taipei(b.get("deadlineAt")),day(b.get("arrivalFrom")),day(b.get("arrivalTo")),((Number)b.get("priceTwd")).intValue(),((Number)b.get("remaining")).intValue()>0);
         String availability=skus.stream().anyMatch(PublicSku::available)?"IN_STOCK":preorder!=null&&preorder.orderingEnabled()?"PREORDER":"SOLD_OUT";
         Integer min=skus.stream().map(PublicSku::priceTwd).min(Integer::compare).orElse(null);
         var original=new LinkedHashMap<String,String>();original.put("title",p.getTitle());original.put("description",p.getDescription());original.put("specNote",p.getSpecNote());
-        original.put("brand",masters.find("BRAND",p.getBrandId()).name());original.put("category",masters.find("CATEGORY",p.getCategoryId()).name());original.put("work",work(p));
+        original.put("brand",(pf!=null?pf.master("BRAND",p.getBrandId()):masters.find("BRAND",p.getBrandId())).name());original.put("category",(pf!=null?pf.master("CATEGORY",p.getCategoryId()):masters.find("CATEGORY",p.getCategoryId())).name());
+        original.put("work",p.getWorkId()==null?null:(pf!=null?pf.master("WORK",p.getWorkId()):masters.find("WORK",p.getWorkId())).name());
         var localized=translations.product(p.getId(),p.getBrandId(),p.getCategoryId(),p.getWorkId(),original,locale);var f=localized.fields();var s=specsOf(p,true);
         s=new Specs(s.characterName(),s.manufacturer(),s.scale(),s.heightMm(),s.dimensions(),s.materials(),s.productType(),s.edition(),s.limited(),s.accessories(),s.releaseDate(),s.releaseMonth(),f.get("specNote"),s.contentOrigin(),s.conceptMaterials());
-        return new PublicView(p.getId(),f.get("title"),f.get("brand"),f.get("category"),f.get("description"),skus,dev.jackteng.figura.dto.ImagePayloads.Image.from(images.cover(p.getId()),true),f.get("work"),
+        return new PublicView(p.getId(),f.get("title"),f.get("brand"),f.get("category"),f.get("description"),skus,dev.jackteng.figura.dto.ImagePayloads.Image.from(pf!=null?pf.covers.get(p.getId()):images.cover(p.getId()),true),f.get("work"),
                 s,p.getContentOrigin(),availability,min,preorder,p.getUpdatedAt()==null?null:p.getUpdatedAt().atOffset(java.time.ZoneOffset.ofHours(8)),detail?reviews.summary(p.getId()):null,models.publicModel(p.getId()),translations.enabled()?localized.contentLocale():null,translations.enabled()?localized.translatedFields():null);
     }
     private String work(CatalogProduct p){return p.getWorkId()==null?null:masters.find("WORK",p.getWorkId()).name();}
@@ -173,7 +194,9 @@ public class CatalogService {
         long total=sql.queryForObject("SELECT COUNT(*)"+where,args,Long.class);
         args.addValue("limit",pageSize).addValue("offset",(page-1)*pageSize);
         var ids=sql.queryForList("SELECT p.id"+where+order(s.sort(),hasQuery)+" LIMIT :limit OFFSET :offset",args,String.class);
-        return new Page<>(ids.stream().map(id->publicView(require(mapper.find(id)),false,locale)).toList(),page,pageSize,total);
+        var products=productsInOrder(ids);if(products.size()!=ids.size())throw new ResponseStatusException(HttpStatus.NOT_FOUND,"找不到商品");
+        var pf=new Prefetch(ids);
+        return new Page<>(products.stream().map(p->publicView(p,false,locale,pf)).toList(),page,pageSize,total);
     }
     private List<FacetValue> group(String expr,String labelExpr,String where,org.springframework.jdbc.core.namedparam.MapSqlParameterSource args){
         return sql.query("SELECT "+expr+" v,"+labelExpr+" l,COUNT(*) c"+where+" AND "+expr+" IS NOT NULL GROUP BY v,l ORDER BY c DESC,l",args,(r,n)->new FacetValue(r.getString("v"),r.getString("l"),r.getLong("c")));
@@ -203,7 +226,8 @@ public class CatalogService {
     @Transactional(readOnly=true) public PublicView publicDetail(String id,String locale){return publicView(require(mapper.publicFind(id)),true,locale);}
     /** 收藏／提醒用：只回目前公開的商品（下架或無可用款式者略過）。 */
     @Transactional(readOnly=true) public Map<String,PublicView> publicViews(List<String> ids){
-        var out=new LinkedHashMap<String,PublicView>();for(String id:ids){var p=mapper.publicFind(id);if(p!=null)out.put(id,publicView(p));}return out;}
+        var out=new LinkedHashMap<String,PublicView>();var pf=new Prefetch(ids);
+        for(String id:ids){var p=mapper.publicFind(id);if(p!=null)out.put(id,publicView(p,false,null,pf));}return out;}
     private void authorize(dev.jackteng.figura.pojo.CustomUserDetails actor,String code){
         if(actor==null||authorization.lockActor(actor.getId())==null||authorization.lockPermission(actor.getId(),code).isEmpty())throw new ResponseStatusException(HttpStatus.FORBIDDEN,"員工或授權已失效");
     }
