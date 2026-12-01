@@ -649,7 +649,7 @@
 - `GET /admin/masters/{masterId}/translations`、`PUT /admin/masters/{masterId}/translations/{locale}`（`{requestId, expectedVersion, name}`）同規則。
 - 稽核 `catalog_translation_event`（request_id、actor、target_type `PRODUCT|MASTER`、target_id、locale、before／after version、fingerprint、created_at），與譯文版本同交易，稽核失敗全部回滾。不提供刪除 API；清空欄位即視為無譯文（保留稽核）。
 - 鎖順序：actor／live grant → master guard → product（或 master）→ 譯文列，與既有商品／主檔寫入一致。
-- 權限（id 從 426 起）：`i18n.read`（讀譯文，一般員工有）、`i18n.write`（寫商品與主檔譯文）。
+- 權限（id 從 426 起）：商品譯文 `i18n.read`（一般員工有）／`i18n.write`；主檔譯文 `i18n.read.masters`（一般員工有）／`i18n.write.masters`（每個 URL＋method 一個權限碼，沿用 V43 作法）。
 
 ### 10.3 公開讀取
 
