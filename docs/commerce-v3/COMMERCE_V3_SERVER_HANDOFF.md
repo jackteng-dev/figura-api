@@ -1,5 +1,22 @@
 # Commerce V3 伺服器部署交接（持續更新）
 
+## Phase 8：3D 模型（V43，未 commit／未部署）
+
+**新增 V43 schema／權限位於受保護路徑，先不要 merge。** 作者須暫停 CD → 備份 → 隔離副本試套／整合測試／舊版回退演練 → 正常 PR 與 verify CI → 受控 merge／發布／套用 → 恢復 CD。V1–V42 不改；本輪沒有連 DB／Redis、跑 Docker、套 migration 或部署。
+
+| 設定 | 預設／作用 |
+|---|---|
+| `shop.models.enabled`／`SHOP_MODELS_ENABLED` | false；公開 model 投影為 null、下載 404 |
+| `shop.models.write-enabled`／`SHOP_MODELS_WRITE_ENABLED` | false；上傳／PATCH／啟用／退役／刪除 404，cleanup worker 停止；列表仍可授權讀取 |
+| `shop.models.max-bytes`／`SHOP_MODELS_MAX_BYTES` | 15728640（15 MiB）；GLB 驗證與有界讀取上限 |
+| `shop.models.cleanup-delay-ms` | 60000；首次延遲與每輪間隔，每輪最多 25 筆 |
+
+沿用 `shop.images.enabled=true` 與既有私有 S3／SeaweedFS endpoint、bucket、憑證才能實際 PUT／GET／DELETE；只開 models 不會初始化儲存。不要輸出或提交金鑰。GLB key 為 `models/{uuid}.glb`，bucket 不可公開。Multipart 只將最低 file／request size 提升至 15／16 MiB，保留較大既有設定與其他行為，memory threshold ≥ request size；其他圖片仍在服務檢查 5 MiB。若提高 models.max-bytes，需一併配置足夠的 multipart file／request size、記憶體與 proxy body 限制。
+
+先保持兩開關 false；隔離驗證 schema／六項授權／十版本上限、權利與比例核對、單一 ACTIVE、稽核回滾與 orphan cleanup 後才安排寫入。回退前關閉兩開關並等執行中交易結束；保留新表／稽核／queue／私有物件，舊程式不會清模型 queue，新版恢復後再續作，不 DROP 或重設 migration history。模型寫入／cleanup 必須在部署之間安排，納入資料指紋基準。
+
+代理須保留 GLB Content-Type、inline、nosniff、ETag、Range／If-Range、206／304／416；成功下載 public max-age=86400，退役後新請求 404，既有快取可能留一天。模型下載不可被代理改成 SPA HTML。真實模型、browser WebGL、Android Scene Viewer／iOS Quick Look（含所需格式與系統支援）未驗證；沒有 USDZ 轉換／追蹤功能。操作見 [3D workflow](COMMERCE_V3_3D_WORKFLOW.md)。
+
 ## Phase 7：本機 AI（V42，未部署／未 commit）
 
 **這個 PR 有 schema／權限變更，先不要 merge。** `V42__local_ai.sql` 為受保護路徑，作者需依 AGENTS 受控切換；V1–V41 不改。沒有執行 Docker、DB、Redis 或 migration。整合案例只編譯，不能據此啟用正式服務。

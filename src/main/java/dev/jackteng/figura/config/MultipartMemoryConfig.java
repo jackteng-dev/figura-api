@@ -5,20 +5,21 @@ import org.springframework.boot.autoconfigure.web.servlet.MultipartProperties;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.util.unit.DataSize;
 
 /**
- * Keeps multipart parts in memory (all uploads are already capped at 5 MB file / 6 MB request),
- * so public image search never writes visitor images to the container temp directory.
- * Replaces Boot's default element (threshold 0 B = always spill to disk); size limits still come from application.yml.
+ * Container ceiling for model uploads. MultipartRequestLimitFilter applies route limits
+ * before security or parsing; keep the configured 5/6 MiB defaults unchanged.
  */
 @Configuration
 @EnableConfigurationProperties(MultipartProperties.class)
 public class MultipartMemoryConfig {
     @Bean
     public MultipartConfigElement multipartConfigElement(MultipartProperties properties) {
-        DataSize request = properties.getMaxRequestSize();
-        properties.setFileSizeThreshold(request != null && request.toBytes() > 0 ? request : DataSize.ofMegabytes(6));
-        return properties.createMultipartConfig();
+        long file=properties.getMaxFileSize().toBytes(),request=properties.getMaxRequestSize().toBytes();
+        if(file<0||request<0)throw new IllegalArgumentException("Multipart limits must be bounded to guarantee in-memory parsing");
+        file=Math.max(file,15L*1048576);request=Math.max(request,16L*1048576);
+        long threshold=Math.max(properties.getFileSizeThreshold().toBytes(),request);
+        if(threshold>Integer.MAX_VALUE)throw new IllegalArgumentException("Multipart memory threshold exceeds servlet capacity");
+        return new MultipartConfigElement(properties.getLocation(),file,request,(int)threshold);
     }
 }

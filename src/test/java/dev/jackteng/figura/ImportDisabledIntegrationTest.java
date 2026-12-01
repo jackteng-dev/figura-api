@@ -16,7 +16,7 @@ class ImportDisabledIntegrationTest extends FinanceIntegrationSupport {
     @Autowired ImportWorker worker;
     @Test void allImportWritesAre404ButReadsExportsAndReportsRemainAvailable() throws Exception {
         var a=admin();var response=mvc.perform(multipart("/figura/api/admin/imports").file(new MockMultipartFile("file","test.csv","text/csv","x\ny".getBytes(java.nio.charset.StandardCharsets.UTF_8)))
-            .contextPath("/figura").servletPath("/api/admin/imports")
+            .header("Content-Length",2048).contextPath("/figura").servletPath("/api/admin/imports")
             .param("type","INVENTORY_ADJUST").param("requestId",uuid()).cookie(a.cookies().toArray(jakarta.servlet.http.Cookie[]::new)).header("X-XSRF-TOKEN",a.csrf())).andReturn();
         assertEquals(404,response.getResponse().getStatus());assertTrue(text(response).contains("匯入功能尚未啟用"));String id=uuid();
         ok(a,"POST","/admin/imports/"+id+"/confirm",Map.of("requestId",uuid(),"expectedVersion",1,"acknowledgeDuplicate",false),404);

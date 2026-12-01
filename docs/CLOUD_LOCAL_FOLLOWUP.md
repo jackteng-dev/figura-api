@@ -1,5 +1,14 @@
 # 雲端完成與本地待補
 
+## 2026-12-01：Commerce V3 P8 3D 模型待驗收
+
+- [ ] **V43 有 schema／權限變更，先不要 merge**：作者伺服器受控切換（暫停 CD、備份、隔離副本試套／回退演練、verify CI、受控 merge／發布／套用、恢復 CD）。V1–V42 不改，不能一般 CD 自動套用。
+- [ ] 全新隔離 MySQL／Redis，`SHOP_MYSQL_INTEGRATION=true` 執行 `ModelCommerceIntegrationTest` 13＋`ModelDisabledIntegrationTest` 1，確認 generated UNIQUE、鎖序／並發、版本／UUID、audit rollback、cleanup 與授權。本輪只編譯，不連 DB／Redis；物件用記憶體 mock。
+- [ ] 授權完整的真實 GLB：Blender 準備／內嵌 PNG/JPEG／無 Draco 或 meshopt／公尺比例，驗證私有 SeaweedFS PUT／GET／DELETE、失敗重試與十分鐘孤兒清理；不要用正式 bucket 做可拋棄測試。
+- [ ] Web 整合商品管理與 viewer、固定 notices、無 WebGL／載入失敗回圖片；真瀏覽器 Range／ETag／proxy cache／退役 404 與既有一天快取行為。前後台 UI 本輪未實作、未驗收。
+- [ ] Android Scene Viewer／iOS Quick Look 的實際格式與裝置支援、原生啟動、真實尺寸／光照／材質／載入效能；不自動產生 USDZ，不宣稱 GLB 一定可用 Quick Look。App 預定保留圖片並加網站提示，UI 尚未實作／驗收，無 3D 套件。禁止把伺服器合成 GLB 測試當作 AR 驗收。
+- [ ] 開啟前人工核對來源、授權、署名、AI 標示與真實比例；伺服器只做格式／尺寸／欄位／確認紀錄檢查，不驗證法律權利或幾何真實性。操作見 [3D workflow](commerce-v3/COMMERCE_V3_3D_WORKFLOW.md)。兩個 models flags 預設 false，沿用私有 image S3 設定；回退前停止寫入／worker，保留 audit／queue。
+
 ## 2026-12-01：Commerce V3 P7 本機 AI 待驗收
 
 - [ ] **V42 schema／權限受控切換，先不要 merge**：暫停 CD、備份、隔離副本試套與舊版回退演練；verify CI 通過後由作者受控 merge／發布／套正式／恢復 CD。V1–V41 不改。本輪沒有連 DB／Redis 或套 migration。
@@ -7,7 +16,7 @@
 - [ ] 作者自己安裝 Ollama，程序設 `OLLAMA_NO_CLOUD=1`，下載免費多語 embed／chat 本機權重（候選、資源估算、env 見 [AI 部署](commerce-v3/COMMERCE_V3_AI_DEPLOYMENT.md)）。核對最終模型 license／tag，實測 GPU／CPU、冷載入、5s embed／25s chat 與記憶體；這些都未驗證。
 - [ ] 真模型中文品質：合成查詢量測語意搜尋召回與 0.35 門檻、政策 RAG 0.45／引用／拒答、惡意問題與片段指令、不得捏造政策承諾或商品事實；fake 通過不代表模型安全或正確。驗收前 support／模型功能維持關閉。
 - [ ] 驗證 index SHA 競態、換模型 tag 重建、政策新發布／舊片清除、目前主圖簽章重建；真實公仔圖片排名與不同視角／背景、20,000 cache 記憶體／延遲／負載仍待量測。索引更新需在部署之間安排，納入 DB 指紋基準。
-- [ ] P7 Web／App 尚未實作或驗收：所有模型文字只以純文字呈現，草稿人工確認、政策 disclaimer／拒答連結、keyword fallback、429／503；公開 mobile POST 也需要 CSRF。營運 UI 保留 data 為準、未知結果以原 UUID 重試；不得自動改商品。
+- [ ] P7 Web／App 已實作（API #28／Web #34／App #18），尚未瀏覽器／裝置驗收：所有模型文字只以純文字呈現，草稿人工確認、政策 disclaimer／拒答連結、keyword fallback、429／503；公開 mobile POST 也需要 CSRF。營運 UI 保留 data 為準、未知結果以原 UUID 重試；不得自動改商品。
 - [ ] 作者反向代理／模型服務關閉 request-body、模型 I/O 與 SQL 綁定值 debug 日誌；驗證公開圖片只記憶體、問題不落 DB／日誌；Ollama 只私網可達。API 沒有任何雲端 AI 呼叫或付款服務。
 
 ## 2026-12-01：Commerce V3 P6 待隔離／正式啟用

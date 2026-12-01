@@ -576,3 +576,56 @@
 - 權限（接續 V41 之後的 id；管理員全部、一般員工只有 `ai.status.read` 與 `ai.product-drafts.read`）：`ai.status.read`（admin_router `/admin/ai`）、`ai.product-drafts.create`、`ai.product-drafts.read`、`ai.ops.ask`。
 - 設定：`shop.ai.enabled`、`shop.ai.base-url`（預設 `http://127.0.0.1:11434`）、`shop.ai.embed-model`、`shop.ai.chat-model`、`shop.ai.chat-timeout`、`shop.ai.semantic-min-score`、`shop.ai.support-enabled`、`shop.ai.image-search-enabled`、`shop.ai.index-worker-enabled`，全部預設關閉或空白。
 - 測試：以測試內建的本機假 Ollama（JDK HttpServer，以文字雜湊產生可重現向量、chat 依情境回固定 JSON／錯誤 JSON／延遲）驗證完整流程、退回、逾時、斷路器、輸出驗證、權限與冪等。**沒有用真實模型測試品質**，正式啟用前列入 `CLOUD_LOCAL_FOLLOWUP.md`。
+
+---
+
+## §9 3D 模型與 AR（Phase 8，V43）
+
+### 9.1 原則與標示
+
+- 每個商品可有多個 GLB 模型版本，同時最多一個 `ACTIVE`。前台只在 `shop.models.enabled=true`、商品已上架且有 ACTIVE 模型時顯示 3D；其他情況（未開啟、瀏覽器不支援 WebGL、載入失敗、App）一律退回既有圖片。
+- **標示規則**（API 回固定文字，前端照用）：
+  - 所有模型：「3D 模型僅供參考，實際商品以實物為準」。
+  - `aiGenerated=true`：「此 3D 模型由 AI 生成，為示意用途，不代表實際商品結構或細節」。
+  - 不得稱為「360 度實拍」；五張圖庫不是 3D，也不得被標成 3D。
+- **來源與授權**：`sourceType` 為 `OFFICIAL`（廠商提供）、`LICENSED`（取得授權）、`SELF_MADE`（店家自製）、`AI_GENERATED`。除 `SELF_MADE` 外都要填 `licenseName`；`OFFICIAL`／`LICENSED` 要填 `attribution`。啟用前要由具 `models.activate` 的員工勾選「已確認有權公開此模型」，記錄確認者與時間。
+- **AR**：只有員工確認 `realScale=true`（模型單位為公尺，且與商品規格尺寸核對過）時才可開 `arEnabled`；否則前台不顯示 AR 按鈕。AR 由瀏覽器／系統原生功能處理（Scene Viewer／Quick Look），伺服器不追蹤。
+
+### 9.2 GLB 驗證（伺服器端，純 Java，不新增依賴）
+
+上傳 `POST /admin/products/{productId}/models`（multipart：`file`＋`meta` JSON `{requestId, sourceType, licenseName, licenseUrl, attribution, aiGenerated, note}`）：
+- 檔案 ≤ `shop.models.max-bytes`（預設 15 MiB）；multipart 仍在記憶體處理。所有 multipart 必須帶 Content-Length；缺少、未知長度或 chunked 回 411。最高優先 filter 在 Security／multipart 解析前限制 request：僅精確 `POST /api/admin/products/{id}/models` 為 16 MiB，其餘路徑／方法為 6 MiB，超過回 413。`application.yml` 保持 file 5 MB／request 6 MB；容器 ceiling 最低 file 15 MiB／request 16 MiB，threshold ≥ request，保留較大的有界 operator 設定，不降低全記憶體保證。其他服務既有檔案大小限制不變。
+- 結構：magic `glTF`、version 2、header length 等於實際長度；chunk 對齊 4 bytes；第一個 chunk 為 JSON（≤ 1 MB，嚴格解析、拒絕重複 key），最多一個 BIN chunk。
+- **不允許外部資源**：`buffers[].uri`、`images[].uri` 一律拒絕（含 data URI）；圖片必須以 `bufferView` 內嵌，`mimeType` 只能 `image/png`／`image/jpeg`，以既有圖片解碼的尺寸檢查（≤ 4096×4096）讀表頭驗證。
+- **擴充白名單**：`extensionsUsed`／`extensionsRequired` 只允許 `KHR_materials_*`（官方材質擴充）、`KHR_texture_transform`、`KHR_mesh_quantization`、`KHR_materials_variants`；其他一律拒絕，特別是 `KHR_draco_mesh_compression`、`EXT_meshopt_compression`、`KHR_texture_basisu`（前端需另外下載解碼器）。
+- **複雜度上限**：nodes ≤ 2,000、meshes ≤ 500、materials ≤ 200、images ≤ 16、animations ≤ 50；以 accessors 估算三角形 ≤ 500,000、頂點 ≤ 1,000,000；所有 `bufferView` 範圍都在 BIN chunk 內、`accessor` 範圍不溢位。
+- 所有 accessor（包含未引用、無 bufferView、sparse、morph／動畫／skin）先計算 `count × components × componentSize`：單筆 ≤32 MiB、全檔合計 ≤64 MiB；共用 BIN 範圍仍逐筆計入。全檔 sparse.count 累計 ≤2,000,000，全部預算先檢查再掃描索引。Morph target 每個屬性 count 必須等於 primitive 基礎 POSITION；動畫 sampler input/output 與 skin inverseBindMatrices 也核對參照及類型。
+- 驗證失敗回 400 與通用原因（不回內部偏移量或檔案內容）。
+- 儲存：沿用 S3 私有 bucket，不可變隨機 key `models/{uuid}.glb`；SQL 與物件儲存之間沿用 V11 的「獨立已提交 cleanup queue」模式處理失敗與孤兒物件。
+
+### 9.3 管理 API
+
+- `GET /admin/products/{productId}/models`：版本列表（id、version、status、size、三角形數、來源、授權、AI 標示、realScale／arEnabled、確認者、建立者、時間）。
+- `POST /admin/products/{productId}/models`：見 9.2，建立 `DRAFT`。冪等：全域 requestId＋actor＋檔案 SHA-256＋meta 指紋；同內容重送回原紀錄，不同內容 409。每商品最多 10 個未刪除版本，超過 409。
+- `PATCH /admin/products/{productId}/models/{id}`（`{requestId, expectedVersion, sourceType, licenseName, licenseUrl, attribution, aiGenerated, realScale, arEnabled, rightsConfirmed, note}`）：只能改 `DRAFT`；`arEnabled` 需 `realScale`；`rightsConfirmed=true` 記錄確認者（需 `models.activate`）。
+- `POST .../{id}/activate`（`{requestId, expectedVersion}`）：只接受已確認權利、授權欄位完整的 `DRAFT` 或 `RETIRED`；同一交易內把原 ACTIVE 改為 `RETIRED`。
+- `POST .../{id}/retire`（`{requestId, expectedVersion}`）：ACTIVE 或 DRAFT → `RETIRED`。
+- `DELETE .../{id}`（`{requestId, expectedVersion}`，只能刪 `DRAFT`／`RETIRED`）：紀錄改為 `DELETED` 墓碑（保留稽核與指紋），物件交給 cleanup queue。
+- 鎖順序：actor／grant → master guard → product → model rows（依 id 排序），與既有商品寫入一致。版本、狀態、稽核 `product_model_event` 同交易；稽核失敗全部回滾。
+- 普通員工唯讀（`models.read`）；上傳、修改、刪除需 `models.write`；確認權利與啟用／退役需 `models.activate`。
+
+### 9.4 公開 API
+- GLB 下載端點（僅此端點）回 `Access-Control-Allow-Origin: *`、不允許憑證，允許 `Range`／`If-None-Match`／`If-Range` 並暴露 `Content-Range`／`ETag`；供 App 原生 viewer（loopback 來源）讀取公開模型。其他 API 不開放跨來源。
+
+- 既有公開商品投影新增 `model`（只在開關開啟、商品已上架且有 ACTIVE 模型時）：`{id, url, sizeBytes, aiGenerated, sourceType, attribution, licenseName, licenseUrl, arEnabled, notices:[...] }`，不回 object key、確認者或內部備註。
+- `GET`／`HEAD /catalog/products/{productId}/model/{id}`：回 `model/gltf-binary`，`X-Content-Type-Options: nosniff`，`Content-Disposition: inline`。只在該模型目前為 ACTIVE 且商品已上架時回 200，否則 404。因 key 不可變，回 `Cache-Control: public, max-age=86400`（退役後新請求 404，已快取的最長 1 天）。支援單一 `Range`／`If-Range`、206／416 與 `If-None-Match` 304。ETag 直接使用已儲存 SHA-256，不逐次下載或重算雜湊；GET 以 S3 GetObject Range 串流，固定 8 KiB buffer，HEAD／304／416 不開物件串流。每個應用程式全域最多四個模型下載（含 mobile 別名），忙碌回 503「服務忙碌，請稍後再試」與 `Retry-After: 1`，成功或失敗都釋放名額。
+- App：`/mobile/catalog/...` 投影同樣帶 `model`；App 目前沒有 3D 套件，只顯示「此商品提供 3D 模型，可在網站查看」與既有圖片。
+
+### 9.5 資料（V43，只新增）
+
+- `product_model_asset`（id、product_id、version_no、status `DRAFT|ACTIVE|RETIRED|DELETED`、object_key、sha256、size_bytes、triangle_count、vertex_count、image_count、source_type、license_name、license_url、attribution、ai_generated、real_scale、ar_enabled、rights_confirmed_by、rights_confirmed_at、note、created_by、created_at、updated_at、version；UNIQUE(product_id, version_no)；每商品最多一個 ACTIVE 以 generated column＋UNIQUE 保證）
+- `product_model_event`（request_id 全域唯一、actor、model、action、before／after version、fingerprint、note、created_at）
+- `product_model_cleanup`（沿用 V11 cleanup 結構）
+- 權限接續 V42 之後的 id：`models.read`（admin_router 依商品管理頁，不另開選單）、`models.write`、`models.activate`。管理員全部；一般員工只有 `models.read`。
+- 開關：`shop.models.enabled`（公開顯示）、`shop.models.write-enabled`（後台上傳），預設皆 false；`shop.models.max-bytes` 預設 15 MB。
+- 測試：以程式產生的最小合法 GLB（含內嵌 PNG）與各種竄改（外部 uri、data uri、Draco、超過上限、bufferView 越界、長度不符、重複 key、JPEG 偽裝）驗證；整合測試涵蓋冪等、版本衝突、單一 ACTIVE、權利確認、AR 需 realScale、公開投影與 404、cleanup。**沒有用真實模型檔或實機 AR 驗證**，列入 `CLOUD_LOCAL_FOLLOWUP.md`。

@@ -219,7 +219,7 @@ class ReviewCommerceIntegrationTest extends FinanceIntegrationSupport {
         for(int i=0;i<3;i++) {
             String path="/api/customer/reviews/"+id+"/images";var input=command(version(id));
             var r=mvc.perform(multipart("/figura"+path).file(new MockMultipartFile("file","../../untrusted.exe","image/png",png)).file(new MockMultipartFile("command","","application/json",json.writeValueAsBytes(input)))
-                    .contextPath("/figura").servletPath(path).cookie(c.cookies().toArray(jakarta.servlet.http.Cookie[]::new)).header("X-XSRF-TOKEN",c.csrf())).andReturn();assertEquals(200,r.getResponse().getStatus(),text(r));
+                    .header("Content-Length",png.length+json.writeValueAsBytes(input).length+1024).contextPath("/figura").servletPath(path).cookie(c.cookies().toArray(jakarta.servlet.http.Cookie[]::new)).header("X-XSRF-TOKEN",c.csrf())).andReturn();assertEquals(200,r.getResponse().getStatus(),text(r));
         }
         var keys=jdbc.queryForList("SELECT object_key FROM product_review_image WHERE review_id=?",String.class,id);ownKeys.addAll(keys);assertEquals(3,keys.size());for(String key:keys){assertEquals(1,imageMapper.referenced(key));assertFalse(key.contains("untrusted"));}
         assertThrows(org.springframework.web.server.ResponseStatusException.class,()->reviews.upload(c.id(),id,new dev.jackteng.figura.dto.ReviewPayloads.Command(uuid(),version(id)),new MockMultipartFile("file","x.png","image/png",png)));
