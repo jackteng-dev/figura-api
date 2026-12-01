@@ -57,12 +57,22 @@ public class SandboxSeeder implements ApplicationRunner {
     public static final String OPTION = "sandbox.seed.dir", ACTOR = "sandbox-seeder";
     static final String ROLE_NAME = "沙盒初始化", ROLE_DESCRIPTION = "公開沙盒初始化系統帳號（系統建立，執行完即停用）";
     static final List<String> ROLE_PERMISSIONS = List.of("masters.create", "catalog.write.create", "catalog.publish", "catalog.images.upload",
-            "inventory.adjust", "preorders.create", "preorders.open", "orders.ship.mock", "orders.deliver.mock");
+            "inventory.adjust", "preorders.create", "preorders.open", "orders.ship.mock", "orders.deliver.mock",
+            // Seeder v3 (P14): demo promotion, demo points, demo reference rates.
+            "promotions.create", "promotions.status", "members.adjust", "fx.write");
     private static final String LOCK = "figura_sandbox_seed", MASTER_DESCRIPTION = "Figura AI 原創展示型錄（虛構）";
     private static final ZoneId TAIPEI = ZoneId.of("Asia/Taipei");
     private static final Logger log = LoggerFactory.getLogger(SandboxSeeder.class);
 
-    public record Summary(String result, int products, int published, int preorders, int orders, Map<String, Integer> images, String seedSha256) {}
+    /** v2 acceptance numbers are unchanged; {@code v3} is the separate Seeder v3 baseline (null when v3 is unavailable). */
+    public record Summary(String result, int products, int published, int preorders, int orders, Map<String, Integer> images, String seedSha256,
+                          SandboxSeederV3.Baseline v3) {
+        public Summary(String result, int products, int published, int preorders, int orders, Map<String, Integer> images, String seedSha256) {
+            this(result, products, published, preorders, orders, images, seedSha256, null);
+        }
+    }
+    private SandboxSeederV3 v3;
+    @org.springframework.beans.factory.annotation.Autowired(required = false) void v3(SandboxSeederV3 v3) { this.v3 = v3; }
 
     private final ApplicationContext context; private final SandboxMode sandbox; private final JdbcTemplate db; private final DataSource dataSource;
     private final ObjectMapper json; private final BCryptPasswordEncoder passwords; private final TransactionTemplate tx;
@@ -218,7 +228,10 @@ public class SandboxSeeder implements ApplicationRunner {
         var byCode = new HashMap<String, SandboxSeedCatalog.Item>(); data.items().forEach(i -> byCode.put(i.code(), i));
         var keys = orderKeys(data, customerIds);
         for (int i = 0; i < data.orders().size(); i++) order(keys.get(i), data.orders().get(i), customerIds.get(data.orders().get(i).customer()), actor);
-        return summary(data, customerIds, keys);
+        var v2 = summary(data, customerIds, keys);   // v2 is verified complete before any v3 step runs
+        if (v3 == null) return v2;
+        var baseline = v3.populate(actor, customerIds.values());
+        return new Summary(v2.result(), v2.products(), v2.published(), v2.preorders(), v2.orders(), v2.images(), v2.seedSha256(), baseline);
     }
 
     /** 建立順序：依 series 交錯排列後反向建立，讓「最新」列表混合各系列（與現行 HTTP seed 相同）。 */

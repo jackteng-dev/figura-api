@@ -1,5 +1,11 @@
 # Figura（原 ELPSY Shop） 後端交接
 
+## 2026-12-02：Phase 14 Seeder v3（`feat/v3-sandbox`，基於 `feat/v3-perf`）
+
+- **完成**：`SandboxSeederV3` 在 v2 核對完成後新增示範優惠碼、示範點數、示範參考匯率；摘要 `v3` 欄位另列基準，v2 數字不變。開關關閉的項目略過並說明。
+- **測試**：`SandboxSeederV3IntegrationTest`（首次建立、重跑不重複、人工結束不復活）連跑兩次通過；`Sandbox*` 既有 30 項（含 v2 Seeder 95／64／8 驗收、需 SeaweedFS）通過。
+- **未完成**：沙盒伺服器實際 reset 驗收（需作者在伺服器執行）。
+
 ## 2026-12-02：Phase 12 效能、監控與測試（`feat/v3-perf`，基於 `feat/v3-security`）
 
 - **完成**：公開商品列表批次載入（消除 N+1）、Actuator＋Prometheus 於 loopback 管理埠、負載測試與測試資料腳本、效能與測試報告。
