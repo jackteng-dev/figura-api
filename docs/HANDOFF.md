@@ -1,5 +1,31 @@
 # Figura（原 ELPSY Shop） 後端交接
 
+## 2026-12-01：Phase 10 review 修正（`feat/v3-i18n`／HEAD `cf148a7`，未 commit／push）
+
+- 接續中斷工作的既有 diff，讀取 `codex-api-p10-review-answer.md` 並核對實作；沒有重置工作樹。fetch 因 `.git/FETCH_HEAD` 唯讀失敗，改用 GitHub 讀 main／HANDOFF，遠端 main `f74480db00bc0cda73f7e21ebc07d698f86b4bba`／tree `ca380b43eb39e16fc997d01d9582fa8f86637da6` 與本地 origin/main 相同；依作者指定保留目前分支，不改 refs。
+- **Sitemap**：一次商品查詢 LEFT JOIN en／ja title，row mapping 與 URL／alternates 組裝不再查 DB。依實際輸出 URL 數（含固定頁、已發布政策與各語系商品）分頁，每頁最多 45,000 個 `<url>`；不超限維持單一 urlset，超限主檔回 sitemapindex，指向 `/api/seo/sitemap-{n}.xml`（1 起算）。固定頁在前、政策依 slug、商品依 id，兩種旗標均保留所有可索引商品；頁碼不存在回 404。
+- **公開與代理**：新增 SeoController 分頁 GET 及 SecurityConfig 放行；JwtAuthenticationFilter 原本已允許 `/api/seo/` GET，無須修改。robots 允許分頁路徑；I18N／SERVER_HANDOFF／契約補充 nginx／CDN 不可讓子檔落入 SPA fallback，以及實際檔名快取 key。
+- **匯率（取代下方原 P10 的立即生效決策）**：公開與管理 current 以同一次 DB 時鐘取 `effective_at <= now` 的最大值，同時間依 sequence_no／id；未來歷史回 `scheduled=true`，到點下次讀取自動生效。尚無已生效值則該幣別不回 current。新 effectiveAt 不可早於最新既有 effective_at（含 scheduled）、不可晚於 DB 現在＋30 天；>20% 與 previousTwdPerUnit 均比較新列前的最新匯率（含 scheduled）。更新 API CONTRACT §10.4 與 I18N 說明，無 scheduler 或 schema 變更。
+- **重要檔案**：`SeoService`、`SeoController`、`SecurityConfig`、`ExchangeRateService`；`SeoI18nTest`、新 `SeoSecurityChainTest`／`I18nExchangeRateTest`、`I18nCommerceIntegrationTest`；`docs/commerce-v3/COMMERCE_V3_API_CONTRACT.md`／`COMMERCE_V3_I18N.md`／`COMMERCE_V3_SERVER_HANDOFF.md` 及本文件。
+- **測試／build**：Java 21.0.13.9。原指定 `mvn -q -o test -Dtest='Seo*,I18n*'` 因預設離線 cache 缺 Spring parent 失敗；改用既有 `-Dmaven.repo.local=work/p4-maven-repository` 後 test 通過，最終同範圍 `mvn -q -o -Dmaven.repo.local=work/p4-maven-repository package -Dtest='Seo*,I18n*'` 通過（含 production repackage、未 skipTests、無下載）。**23 項通過、0 failures／errors、17 項整合略過**：SeoI18n 6、SeoSecurityChain 2、I18nExchangeRate 4、I18nRules 8、I18nContract 3；略過 I18nCommerceIntegration 14／I18nDisabledIntegration 1／SeoIntegration 2。`git diff --check` 通過。
+- **未執行／下一步**：作者於隔離 DB／Redis 執行上述整合測試；新案例以可回滾 transaction 的 MySQL session clock 驗證未來值、到點生效、scheduled、同時間 tie、只有未來值時 current 缺席、拒絕早於最新時間及 >20% 比較基準，finally 還原 session clock。未連 DB／Redis、未試套 migration、未驗收 nginx／瀏覽器／部署。資料變更後分頁邊界可能移動，沒有跨請求快照。
+- **保存狀態**：本輪對 HEAD 未修改 `src/main/resources/` 或 `scripts/demo-identity-schema.sql`，V44 完全保留。分支既有 V44 仍未合併且需受控切換；本輪依作者要求不 commit／push／開 PR／merge，工作樹保留修改與新測試檔。
+
+## 2026-12-01：Commerce V3 Phase 10（`feat/v3-i18n`，未 commit／push）
+
+- 依作者要求在已 checkout、基於 `feat/v3-3d` 的分支實作；HEAD `4dcf604`。保留作者既有未提交的 API CONTRACT §10，沒有改寫它。讀 AGENTS／完整 §1–§10 與遠端 HANDOFF；fetch 因 `.git/FETCH_HEAD` 無寫入權限失敗，改用 GitHub 核對遠端 main `f74480db00bc0cda73f7e21ebc07d698f86b4bba`／tree `ca380b43eb39e16fc997d01d9582fa8f86637da6`，與本地 origin/main 一致；未改 refs。
+- **完成**：新增 V44 五表、約束／FK／索引與 426–431 權限；商品／主檔人工譯文 GET／PUT、UTF-16 上限、空白 NULL、全域 UUID／actor／目標／版本／內容指紋、原結果快照重播、409 與同交易 audit。鎖序 live actor/grant → master guard → product／master → translation。
+- 公開商品 list/search/detail/facets、calendar JSON／ICS、recommendation/home、最近瀏覽／本人商品詳情與 mobile 接 locale；逐欄退回，僅開啟時增 contentLocale／translatedFields。關鍵字同時比對繁中與請求語系 title；不影響 AI 索引／搜尋或交易快照。CatalogIntegrationTest 原公開欄位集合斷言沒有更改。
+- SEO 接 lang（含 X-Seo-Uri），商品本地化、htmlLang／head html lang、hreflang／x-default、未翻 title 的 noindex＋繁中 canonical、sitemap xhtml alternates。政策沒有譯文。兩公開旗標 `shop.i18n.enabled`／`shop.fx.enabled` 預設 false，關閉時原 Catalog／SEO 輸出保留。
+- 參考匯率公開 web／mobile、後台 current＋分頁歷史／POST：BigDecimal，最多六位有效小數且原 scale≤8，DB 時間／30天上限、相對變化>20%確認、currency guard、全域 requestId、不可變歷史兼 audit。依契約「新增並成為生效值」用 guard 內遞增 sequence 決定 current；effectiveAt 為標示（可未來30天），非排程。更正不得倒退時間。這項決策、notice 時間占位替換與 operator 步驟詳見 [I18N](commerce-v3/COMMERCE_V3_I18N.md)。
+- 權限 code 有 UNIQUE，因此主檔使用 i18n.read.masters／write.masters；role 1 六項全部、role 2 僅 426／428／430。翻譯不新增選單，FX `/admin/exchange-rates`。沒有新帳號、機器翻譯、真實匯率來源、新 Maven 依賴或外幣交易。
+- **重要檔案**：新增 `I18nPayloads`、`I18nController`、`CatalogTranslationService`、`ExchangeRateService`、`V44__i18n_and_exchange_rates.sql`；修改 `CatalogPayloads`／`CatalogService`／`CatalogController`、`CalendarService`／`RecommendationService`／`DiscoveryController`、`SeoService`／`SeoController`、`SecurityConfig`／`JwtAuthenticationFilter`。新增 `I18nRulesTest`／`I18nContractTest`／`SeoI18nTest`、`I18nCommerceIntegrationTest`／`I18nDisabledIntegrationTest`。文件新增 COMMERCE_V3_I18N，更新 DATABASE／PROGRESS（P8 三個 draft PR、P10）／SERVER_HANDOFF／本文件／CLOUD_LOCAL_FOLLOWUP。
+- **驗證**：JDK 21.0.13；原指定預設離線 cache 缺 Spring parent，改用既有忽略的 `work/p4-maven-repository`，沒有下載。離線 compile 通過；指定單元／相關回歸 production package 通過：**44 項通過，0 failure/error，另 14 項 DB opt-in 明確略過**。其中新增單元15（I18nRules 8、I18nContract 3、SeoI18n 4）；回歸 CalendarIcs 3、RecommendationRules 2、ReviewContract 3、ReviewDisabled 2、JwtAuthenticationFilter 7、AiPublicService 4、AiSecurityChain 4、ModelContract 4。不是全套回歸。
+- 指令（PowerShell 的 `-D...` 整組引號；子程序 SHOP_MYSQL_INTEGRATION=false）：`mvn -q -o -Dmaven.repo.local=work/p4-maven-repository package -Dtest=I18nRulesTest,I18nContractTest,SeoI18nTest,CalendarIcsTest,RecommendationRulesTest,ReviewContractTest,ReviewDisabledTest,JwtAuthenticationFilterTest,AiPublicServiceTest,AiSecurityChainTest,ModelContractTest,I18nCommerceIntegrationTest,I18nDisabledIntegrationTest`。原要求的離線 test 亦通過；package 含 production repackage，無 skipTests。
+- **未執行**：13 個 I18nCommerceIntegrationTest＋1 個 I18nDisabledIntegrationTest 僅編譯／opt-in 略過，留作者用全新隔離 MySQL／Redis 執行；包含譯文／FX 重播與並發、409、角色／live grant、audit rollback、退回／搜尋／facet／calendar／recommendation／SEO、歷史不變與 flags off。測試只建自己的商品／品牌／分類，保留稽核；不預先編碼 MockMvc query。沒有 Docker／DB／Redis／migration／Web／App／瀏覽器／正式部署驗收。
+- **受保護路徑**：本輪僅新增 V44，V1–V43 與 pom.xml 未改（與 HEAD 比較）；對 origin/main 的 stat 另含堆疊分支既有 V35–V43。**這個變更有 schema 變更，作者需在伺服器受控切換後才能 merge**。本輪依要求不 commit／push／開 PR／merge，工作目錄保留修改及新增檔，並非乾淨狀態。
+- **下一步／已知限制**：作者隔離試套 V44、執行整合測試；人工審核英／日譯文；Web／App 翻譯 UI 與 reference price 顯示；外層 html lang／SSI query cache 驗收；真實 FX source 尚未連接。先保持兩旗標 false，詳見 CLOUD_LOCAL_FOLLOWUP。
+
 ## 2026-12-01：Phase 8 四項 P2 review 修正（`feat/v3-3d`／HEAD `2457f3c`，未 commit／push）
 
 - 公開模型改用 `ImageObjectStore.getRange` → S3 GetObject Range 串流，以固定 8 KiB buffer 複製；ETag 使用 DB 已保存 SHA-256，不再完整讀取或重新雜湊。保留 304／206／416，新增公開 HEAD 且不讀物件；Web／mobile 共用四個下載名額，忙碌回 503「服務忙碌，請稍後再試」與 Retry-After: 1，例外／斷線亦釋放名額並關閉串流。

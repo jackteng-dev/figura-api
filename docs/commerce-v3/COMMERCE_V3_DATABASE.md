@@ -1,5 +1,21 @@
 # Commerce V3 資料庫變更
 
+## V44：人工譯文與參考匯率（Phase 10，2026-12-01）
+
+只新增 `V44__i18n_and_exchange_rates.sql`，V1–V43 不改。受保護 schema／權限變更，需作者受控切換；本輪沒有套用 migration 或連 DB。
+
+| 表 | 約束／用途 |
+|---|---|
+| product_translation | PK(product_id,locale)，FK catalog_product／updated_by，en／ja CHECK、version>0，三欄 nullable |
+| catalog_master_translation | PK(master_id,locale)，name nullable；typed brand／work／category FKs 恰一且等於 master_id，解決既有三張主檔表的多型 FK；version>0／en ja CHECK |
+| catalog_translation_event | request_id 全域唯一（商品與主檔共用），actor FK、前後版本與 fingerprint、result_json 原結果快照；複合 FK 指向相同 locale 的譯文，target/type CHECK，目標／時間索引；與譯文同交易 |
+| exchange_rate_guard | USD／JPY 各一列，currency CHECK，寫入時 FOR UPDATE |
+| exchange_rate | 不可變歷史兼 audit：actor FK、前值／新值／原因、request UNIQUE／fingerprint；DECIMAL(18,8)>0、currency CHECK；INDEX(currency,effective_at)、UNIQUE(currency,sequence_no)，guard 內單調 sequence 決定最後新增 current |
+
+權限 426–431：商品 i18n.read／write、主檔 i18n.read.masters／write.masters、fx.read／write。code UNIQUE 因而每個精確路徑使用獨立 code；role 1 全部、role 2 426／428／430。僅匯率有 admin_router `/admin/exchange-rates`。
+
+沒有回填商品、匯率或譯文，僅新增 guard 與權限資料。譯文 expectedVersion=0 建立，後續遞增；清空存 NULL 不刪。鎖序 live actor/grant → master guard → product／master → 譯文。匯率 live actor/grant → currency guard；歷史與 audit 是同一 INSERT，不會更新／刪除舊列。兩公開旗標預設 false，不需改 application.yml；操作／精度與時間規則見 [I18N](COMMERCE_V3_I18N.md)。
+
 ## V43：商品 3D 模型（Phase 8，2026-12-01）
 
 `feat/v3-3d`，疊在 P1–P7；契約 §9。**這個 PR 有 schema／權限變更，需作者在伺服器受控切換，先不要 merge。** 新增 `V43__product_3d_models.sql`，V1–V42 不改。本輪不連 DB／Redis，沒有套用 migration。

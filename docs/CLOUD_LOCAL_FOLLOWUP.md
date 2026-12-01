@@ -1,5 +1,15 @@
 # 雲端完成與本地待補
 
+## 2026-12-01：Commerce V3 P10 人工譯文／參考匯率待驗收
+
+- [ ] **V44 有 schema／權限變更，先不要 merge**：作者受控切換（暫停 CD → 備份 → 隔離副本試套／回退 → verify CI／受控 merge／發布／套用 → 恢復 CD）。本輪 V1–V43 未改；未 commit／push／連 DB／部署。
+- [ ] 全新隔離 MySQL／Redis，`SHOP_MYSQL_INTEGRATION=true` 跑 I18nCommerceIntegrationTest（13）與 I18nDisabledIntegrationTest（1），實測 V44 CHECK／FK、角色唯讀、UUID／版本／並發／audit rollback、退回與 locale 搜尋、SEO、FX 20%與有效時間／不可變歷史。本輪只離線編譯與15新單元＋29相關回歸通過，DB整合均略過。
+- [ ] 人工翻譯與母語審核 en／ja 的商品 title／description／specNote、品牌／作品／分類 name；核對授權名稱與規格事實，不使用機器翻譯。未翻欄位與政策頁固定繁中聲明；不影響訂單／付款／發票／通知快照。
+- [ ] Web／App UI 字串與後台譯文編輯／匯率管理、逐欄退回提示、未設定幣別隱藏、HALF_UP（USD2／JPY0）、「約」與 notice 的有效時間替換；所有結帳寫入維持 TWD。
+- [ ] 瀏覽器檢視 html lang（最外層）、SEO title／description／hreflang／x-default、未翻 title 的 canonical／noindex、sitemap xhtml 與 SSI／CDN query cache key。人工譯文修改後五分鐘 SEO cache 的實際行為尚未驗收。
+- [ ] **真實匯率來源尚未連接**，目前僅員工人工填入參考值。確認來源、更新頻率與人工覆核流程後另做 adapter；沒有 API key 或付費服務。本版 current 為最後新增紀錄，future effectiveAt 不代表排程，操作前先看 [I18N 流程](commerce-v3/COMMERCE_V3_I18N.md)。
+- [ ] 受控切換與隔離驗證完成才安排私有 `SHOP_I18N_ENABLED`／`SHOP_FX_ENABLED`，預設 false；回退先關閉、保留新表與稽核。正式資料寫入安排在部署之間並更新指紋基準。
+
 ## 2026-12-01：Commerce V3 P8 3D 模型待驗收
 
 - [ ] **V43 有 schema／權限變更，先不要 merge**：作者伺服器受控切換（暫停 CD、備份、隔離副本試套／回退演練、verify CI、受控 merge／發布／套用、恢復 CD）。V1–V42 不改，不能一般 CD 自動套用。

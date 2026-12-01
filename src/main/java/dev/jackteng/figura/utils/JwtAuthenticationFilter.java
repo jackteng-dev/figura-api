@@ -48,7 +48,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             }
             try {chain.doFilter(request,response);} finally {SecurityContextHolder.clearContext();}return;
         }
-        if ("GET".equals(request.getMethod()) && (path.equals("/api/catalog/calendar") || path.equals("/api/catalog/calendar.ics") || path.equals("/api/catalog/home-sections") || matcher.match("/api/catalog/products/*/recommendations",path) || matcher.match("/api/catalog/products/*/reviews",path) || matcher.match("/api/catalog/reviews/*/images/*",path) || path.equals("/api/catalog/preorders") || matcher.match("/api/catalog/preorders/*",path) || path.equals("/api/catalog/products") || path.equals("/api/catalog/facets") || path.equals("/api/catalog/promotions") || matcher.match("/api/catalog/products/*",path) || matcher.match("/api/catalog/products/*/image/*",path) || matcher.match("/api/catalog/products/*/image",path) || path.startsWith("/api/seo/") || path.equals("/api/site-pages") || matcher.match("/api/site-pages/*",path))) {
+        if ("GET".equals(request.getMethod()) && (path.equals("/api/catalog/exchange-rates") || path.equals("/api/catalog/calendar") || path.equals("/api/catalog/calendar.ics") || path.equals("/api/catalog/home-sections") || matcher.match("/api/catalog/products/*/recommendations",path) || matcher.match("/api/catalog/products/*/reviews",path) || matcher.match("/api/catalog/reviews/*/images/*",path) || path.equals("/api/catalog/preorders") || matcher.match("/api/catalog/preorders/*",path) || path.equals("/api/catalog/products") || path.equals("/api/catalog/facets") || path.equals("/api/catalog/promotions") || matcher.match("/api/catalog/products/*",path) || matcher.match("/api/catalog/products/*/image/*",path) || matcher.match("/api/catalog/products/*/image",path) || path.startsWith("/api/seo/") || path.equals("/api/site-pages") || matcher.match("/api/site-pages/*",path))) {
             chain.doFilter(request,response); return;
         }
         if ("POST".equals(request.getMethod()) && (path.equals("/api/payments/mock/callback") || path.equals("/api/preorder-payments/mock/callback") || path.equals("/api/payments/ecpay/callback"))) { chain.doFilter(request,response); return; }
@@ -121,8 +121,9 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             path.startsWith("/api/mobile/")?"/api/mobile/catalog/products/*/model/*":"/api/catalog/products/*/model/*",path);
     }
     public static boolean mobileCatalogRoute(String path,String method) {
-        return "GET".equals(method) && (path.equals("/api/mobile/catalog/products")
-            || new AntPathMatcher().match("/api/mobile/catalog/products/*",path));
+        return "GET".equals(method) && (Set.of("/api/mobile/catalog/products","/api/mobile/catalog/exchange-rates","/api/mobile/catalog/facets","/api/mobile/catalog/calendar","/api/mobile/catalog/calendar.ics","/api/mobile/catalog/home-sections").contains(path)
+            || new AntPathMatcher().match("/api/mobile/catalog/products/*",path)
+            || new AntPathMatcher().match("/api/mobile/catalog/products/*/recommendations",path));
     }
     public static boolean aiPublicRoute(String path,String method) {
         return (method.equals("GET")&&Set.of("/api/catalog/semantic-search","/api/mobile/catalog/semantic-search").contains(path))

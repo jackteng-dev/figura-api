@@ -27,9 +27,9 @@ API 的 V35–V39 都是受保護路徑（schema／權限資料），需作者�
 | P5 行事曆／評價／推薦 | ✅ V40、行事曆＋ICS、評價（審核／回覆／投票／檢舉／圖片）、規則推薦、瀏覽紀錄（單元 13、整合 14 通過；Codex 審查 4 個 P2 已修正） | 進行中 | 進行中 | 進行中 | `feat/v3-reviews`；需受控切換；`shop.reviews.enabled` 預設關閉 |
 | P6 通知中心／第三方登入 | ✅ V41，[PR #27](https://github.com/jackteng-dev/figura-api/pull/27) | ✅ [PR #33](https://github.com/jackteng-dev/figura-web/pull/33)；尚未瀏覽器驗收 | ✅ [PR #17](https://github.com/jackteng-dev/figura-app/pull/17)；尚未真機驗收 | ✅ Web／API 唯讀查詢 | 三個 PR 均 open（2026-12-01 透過 GitHub 核對）；需受控切換，真 OIDC／推播未驗收；真 sender 未實作 |
 | P7 AI | ✅ V42，API [#28](https://github.com/jackteng-dev/figura-api/pull/28) | ✅ [#34](https://github.com/jackteng-dev/figura-web/pull/34)，未瀏覽器驗收 | ✅ [#18](https://github.com/jackteng-dev/figura-app/pull/18)，未裝置驗收 | ✅ API／Web | 實作完成；真模型／瀏覽器／裝置未驗證，V42 仍需受控切換；下方 P7 為初次實作證據 |
-| P8 3D／AR | 已實作 V43、GLB 驗證、模型管理／冪等／公開下載；離線 60 項通過 | 未實作 | 未實作（規格為圖片＋網站提示） | API 已實作，UI 待串接 | `feat/v3-3d`；未 commit／未部署；V43 受控切換；整合／真 GLB／AR 待驗收 |
+| P8 3D／AR | ✅ V43，draft [PR #29](https://github.com/jackteng-dev/figura-api/pull/29) | ✅ draft [PR #35](https://github.com/jackteng-dev/figura-web/pull/35) | ✅ draft [PR #19](https://github.com/jackteng-dev/figura-app/pull/19) | ✅ API／Web | API／Web／App PR 實作完成（2026-12-01 核對連結；draft 狀態依作者）；未合併／未部署；V43 受控切換，真 GLB／瀏覽器／裝置 AR 未驗收；下方 P8 為初次實作證據 |
 | P9 對帳／發票／物流 | ✅ V37、對帳、Mock 發票、出貨批次（14 項單元測試、11 項整合測試通過；Codex 審查 2 個 P2 已修正）PR #23 | ✅ PR #29（尚未瀏覽器實測） | ✅ PR #15（尚未真機測試） | ✅（Web） | 需受控切換；開關預設關閉 |
-| P10 多語系多幣別 | 未開始 | | | | |
+| P10 多語系多幣別 | V44、人工譯文、逐欄退回／搜尋、SEO、匯率管理與參考價規則已實作；離線驗證見 HANDOFF | 未實作 | 未實作 | API 已實作 | `feat/v3-i18n` 基於 P8；未 commit／push；兩旗標 false；整合測試由作者執行，V44 須受控切換；流程見 COMMERCE_V3_I18N.md |
 | P11 安全與風險 | 未開始 | | | | |
 | P12 效能監控測試 | 未開始 | | | | |
 | P13 體驗升級 | 未開始 | | | | |

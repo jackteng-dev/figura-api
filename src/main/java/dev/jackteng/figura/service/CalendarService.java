@@ -11,9 +11,24 @@ import java.util.*;
 @Service
 public class CalendarService {
     private final JdbcTemplate db;
-    public CalendarService(JdbcTemplate db) {this.db=db;}
+    private final CatalogTranslationService translations;
+    public CalendarService(JdbcTemplate db,CatalogTranslationService translations) {this.db=db;this.translations=translations;}
     public record Event(String type,String id,String productId,String title,String start,String end,
-                        boolean allDay,boolean monthOnly,String month,boolean estimated) {}
+                        boolean allDay,boolean monthOnly,String month,boolean estimated,
+                        @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL) String contentLocale,
+                        @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL) List<String> translatedFields) {
+        public Event(String type,String id,String productId,String title,String start,String end,boolean allDay,boolean monthOnly,String month,boolean estimated) {this(type,id,productId,title,start,end,allDay,monthOnly,month,estimated,null,null);}
+    }
+    @Transactional(readOnly=true) public List<Event> events(String from,int months,String customer,String locale) {
+        return events(from,months,customer).stream().map(e->localize(e,locale)).toList();
+    }
+    Event localize(Event e,String locale) {
+        if(!translations.enabled()||e.productId()==null)return e; // Personal order snapshots remain authoritative Chinese.
+        var rows=db.queryForList("SELECT title FROM catalog_product WHERE id=?",String.class,e.productId());if(rows.isEmpty())return e;
+        String original=rows.get(0);var l=translations.title(e.productId(),original,locale);
+        String title=e.title().startsWith(original)?l.fields().get("title")+e.title().substring(original.length()):e.title();
+        return new Event(e.type(),e.id(),e.productId(),title,e.start(),e.end(),e.allDay(),e.monthOnly(),e.month(),e.estimated(),l.contentLocale(),l.translatedFields());
+    }
     static LocalDate day(Object v) {return v instanceof java.sql.Date d?d.toLocalDate():(LocalDate)v;}
     static LocalDateTime time(Object v) {return v instanceof java.sql.Timestamp t?t.toLocalDateTime():(LocalDateTime)v;}
     private static String title(Map<String,Object> r) {return r.get("title")+("AI_CONCEPT".equals(r.get("content_origin"))?"（概念展示）":"");}
