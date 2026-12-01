@@ -34,6 +34,19 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain) throws ServletException, IOException {
         String path = request.getServletPath();
+        if (aiPublicRoute(path,request.getMethod())) {
+            // Public POSTs retain the normal CSRF chain, including /mobile public variants.
+            // Optional credentials are used only for the additional per-customer support limit.
+            if(path.endsWith("/support/ai/ask")) {
+                try {
+                    dev.jackteng.figura.pojo.Customer c=null;
+                    if(path.startsWith("/api/mobile/")) {String h=request.getHeader("Authorization");if(h!=null&&h.startsWith("Bearer ")&&h.length()<=4096)c=customers.mobileAuthenticate(h.substring(7));}
+                    else {String token=JwtUtil.extractCookieToken(request,CustomerSessionService.ACCESS_COOKIE);if(token!=null)c=customers.authenticate(token);}
+                    if(c!=null)SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(new CustomerPrincipal(c.getId()),null,List.of()));
+                }catch(RuntimeException ignored){ /* Guest questions remain public. */ }
+            }
+            try {chain.doFilter(request,response);} finally {SecurityContextHolder.clearContext();}return;
+        }
         if ("GET".equals(request.getMethod()) && (path.equals("/api/catalog/calendar") || path.equals("/api/catalog/calendar.ics") || path.equals("/api/catalog/home-sections") || matcher.match("/api/catalog/products/*/recommendations",path) || matcher.match("/api/catalog/products/*/reviews",path) || matcher.match("/api/catalog/reviews/*/images/*",path) || path.equals("/api/catalog/preorders") || matcher.match("/api/catalog/preorders/*",path) || path.equals("/api/catalog/products") || path.equals("/api/catalog/facets") || path.equals("/api/catalog/promotions") || matcher.match("/api/catalog/products/*",path) || matcher.match("/api/catalog/products/*/image/*",path) || matcher.match("/api/catalog/products/*/image",path) || path.startsWith("/api/seo/") || path.equals("/api/site-pages") || matcher.match("/api/site-pages/*",path))) {
             chain.doFilter(request,response); return;
         }
@@ -101,6 +114,10 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         var principal = new CustomUserDetails(user.getUsername(), user.getId(), authorities);
         SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(principal, null, authorities));
         try { chain.doFilter(request, response); } finally { SecurityContextHolder.clearContext(); }
+    }
+    public static boolean aiPublicRoute(String path,String method) {
+        return (method.equals("GET")&&Set.of("/api/catalog/semantic-search","/api/mobile/catalog/semantic-search").contains(path))
+            || (method.equals("POST")&&Set.of("/api/catalog/image-search","/api/mobile/catalog/image-search","/api/support/ai/ask","/api/mobile/support/ai/ask").contains(path));
     }
     public static boolean oidcPublicRoute(String path,String method) {
         var matcher=new AntPathMatcher();

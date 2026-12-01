@@ -55,6 +55,7 @@ public class SecurityConfig {
                         "/api/sandbox/config", "/api/sandbox/mfa-demo/accounts",
                         "/api/customer/auth/register", "/api/customer/auth/login", "/api/customer/auth/refresh", "/api/customer/auth/logout",
                         "/api/customer/auth/email/verify", "/api/customer/auth/password/forgot", "/api/customer/auth/password/reset").permitAll()
+                        .requestMatchers(request -> JwtAuthenticationFilter.aiPublicRoute(request.getServletPath(),request.getMethod())).permitAll()
                         .requestMatchers(org.springframework.http.HttpMethod.POST,"/api/payments/mock/callback","/api/preorder-payments/mock/callback","/api/payments/ecpay/callback").permitAll()
                         .requestMatchers(request -> JwtAuthenticationFilter.oidcPublicRoute(request.getServletPath(),request.getMethod())).permitAll()
                         .anyRequest().authenticated());

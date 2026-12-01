@@ -99,9 +99,12 @@ public class CatalogService {
     private List<String> ids(List<String> v,String label){var out=clean(v);for(String x:out)if(!UUID_RE.matcher(x).matches())throw bad(label+"不正確");if(out.size()>20)throw bad(label+"過多");return out;}
     /** 依條件組 WHERE；回傳 SQL 片段並填入參數。 */
     private String where(Search s,org.springframework.jdbc.core.namedparam.MapSqlParameterSource args,boolean includeAvailability){
+        return where(s,args,includeAvailability,80);
+    }
+    private String where(Search s,org.springframework.jdbc.core.namedparam.MapSqlParameterSource args,boolean includeAvailability,int maxQuery){
         var w=new StringBuilder(PUBLIC_FROM);
         String q=s.q()==null?"":s.q().trim();
-        if(q.length()>80)throw bad("搜尋文字過長");
+        if(q.codePointCount(0,q.length())>maxQuery)throw bad("搜尋文字過長");
         if(!q.isEmpty()){
             // ngram 斷詞最短 2 字；1 字或含特殊符號時改用 LIKE（商品數量有限，仍可接受）
             String term=q.replaceAll("[+\\-<>()~*\"@]"," ").trim();
@@ -138,9 +141,15 @@ public class CatalogService {
         };
     }
     @Transactional(readOnly=true) public Page<PublicView> search(Search s,int page,int pageSize){
+        return search(s,page,pageSize,80);
+    }
+    @Transactional(readOnly=true) public List<PublicView> aiKeywordSearch(String q,int limit){
+        return search(new Search(q,null,null,null,null,null,null,null,null,null,null,null,null,null),1,limit,200).items();
+    }
+    private Page<PublicView> search(Search s,int page,int pageSize,int maxQuery){
         if(page<1||page>1000||pageSize<1||pageSize>50)throw bad("分頁範圍不正確");
         var args=new org.springframework.jdbc.core.namedparam.MapSqlParameterSource();
-        String where=where(s,args,true);boolean hasQuery=s.q()!=null&&!s.q().isBlank();
+        String where=where(s,args,true,maxQuery);boolean hasQuery=s.q()!=null&&!s.q().isBlank();
         if(hasQuery)args.addValue("qn",s.q().trim());
         long total=sql.queryForObject("SELECT COUNT(*)"+where,args,Long.class);
         args.addValue("limit",pageSize).addValue("offset",(page-1)*pageSize);
