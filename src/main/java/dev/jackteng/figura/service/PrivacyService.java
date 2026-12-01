@@ -83,9 +83,10 @@ public class PrivacyService {
     }
     /** PROMOTION email/push gate. Only enforced while the privacy feature is on (otherwise consent cannot be recorded). */
     public boolean marketingAllowed(String owner,String channel){
-        if(!enabled)return true;
         var rows=db.queryForList("SELECT marketing_email,marketing_push FROM customer_marketing_consent WHERE customer_id=?",owner);
-        if(rows.isEmpty())return false;
+        // A recorded choice is always honoured, even if the privacy feature is later switched off.
+        // Without a record: required while the feature is on; legacy behaviour (preferences only) while it is off.
+        if(rows.isEmpty())return !enabled;
         return NotificationCenterService.bool(rows.get(0).get(channel.equals("EMAIL")?"marketing_email":"marketing_push"));
     }
 
@@ -125,11 +126,20 @@ public class PrivacyService {
         var existing=new HashSet<>(db.queryForList("SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE()",String.class));
         for(var e:EXPORT_TABLES.entrySet()){
             if(!existing.contains(e.getKey()))continue;
-            tables.put(e.getKey(),clean(db.queryForList("SELECT * FROM "+e.getKey()+" WHERE "+e.getValue()+"=? LIMIT "+EXPORT_ROWS,owner)));
+            tables.put(e.getKey(),clean(bounded("SELECT * FROM "+e.getKey()+" WHERE "+e.getValue()+"=?",owner)));
         }
-        if(existing.contains("customer_order_line"))tables.put("customer_order_line",clean(db.queryForList("SELECT l.* FROM customer_order_line l JOIN customer_order o ON o.id=l.order_id WHERE o.customer_id=? LIMIT "+EXPORT_ROWS,owner)));
+        if(existing.contains("customer_order_line"))tables.put("customer_order_line",clean(bounded("SELECT l.* FROM customer_order_line l JOIN customer_order o ON o.id=l.order_id WHERE o.customer_id=?",owner)));
+        // Refund summaries (safe projection: no staff identity or internal note).
+        tables.put("refunds",clean(bounded("SELECT 'STOCK' AS order_kind,r.order_id,r.payment_id AS payment,r.action,r.amount_twd,r.created_at FROM mock_refund_event r JOIN customer_order o ON o.id=r.order_id WHERE o.customer_id=?",owner)));
+        tables.put("preorder_refunds",clean(bounded("SELECT 'PREORDER' AS order_kind,r.order_id,r.payment_id AS payment,r.action,r.amount_twd,r.created_at FROM preorder_refund_event r JOIN preorder_order o ON o.id=r.order_id WHERE o.customer_id=?",owner)));
         out.put("data",tables);
         try{return json.writerWithDefaultPrettyPrinter().writeValueAsString(out);}catch(Exception e){throw new IllegalStateException("Export encoding failed");}
+    }
+    /** Reads at most EXPORT_ROWS rows; more than that is refused instead of silently returning a partial copy. */
+    private List<Map<String,Object>> bounded(String sql,String owner){
+        var rows=db.queryForList(sql+" LIMIT "+(EXPORT_ROWS+1),owner);
+        if(rows.size()>EXPORT_ROWS)throw fail(413,"資料量超過自助匯出上限，請聯絡客服協助");
+        return rows;
     }
     static List<Map<String,Object>> clean(List<Map<String,Object>> rows){
         var result=new ArrayList<Map<String,Object>>();
@@ -163,8 +173,9 @@ public class PrivacyService {
     @Transactional(isolation=Isolation.READ_COMMITTED)
     public Deletion cancelDeletion(String owner,String id,String requestId){
         gate();RiskService.uuid(id);RiskService.uuid(requestId);lockCustomer(owner);
-        var prior=db.queryForList("SELECT deletion_id,action FROM privacy_event WHERE request_id=?",requestId);
-        if(!prior.isEmpty()){if(!id.equals(prior.get(0).get("deletion_id"))||!"CANCEL".equals(prior.get(0).get("action")))throw fail(409,"操作編號已用於不同內容");return deletion(id);}
+        var prior=db.queryForList("SELECT e.deletion_id,e.action,r.customer_id FROM privacy_event e JOIN customer_deletion_request r ON r.id=e.deletion_id WHERE e.request_id=?",requestId);
+        // A replay is answered only for the owner of the original request.
+        if(!prior.isEmpty()){if(!id.equals(prior.get(0).get("deletion_id"))||!"CANCEL".equals(prior.get(0).get("action"))||!owner.equals(prior.get(0).get("customer_id")))throw fail(409,"操作編號已用於不同內容");return deletion(id);}
         var rows=db.queryForList("SELECT * FROM customer_deletion_request WHERE id=? AND customer_id=? FOR UPDATE",id,owner);if(rows.isEmpty())throw fail(404,"找不到刪除申請");var r=rows.get(0);
         if(!Set.of("REQUESTED","APPROVED").contains((String)r.get("status")))throw fail(409,"申請已結束，無法取消");
         if(!FinanceSupport.local(r.get("cooling_until")).isAfter(now()))throw fail(409,"冷靜期已結束，請聯絡客服");
@@ -231,17 +242,20 @@ public class PrivacyService {
         if(count("SELECT COUNT(*) FROM customer_order WHERE customer_id=? AND (status='PENDING_PAYMENT' OR (status='PAID' AND fulfillment_status<>'DELIVERED'))",customer)>0)out.add("現貨訂單");
         if(count("SELECT COUNT(*) FROM preorder_order WHERE customer_id=? AND (status='PENDING' OR (status='PAID' AND fulfillment_status<>'DELIVERED'))",customer)>0)out.add("預購訂單");
         if(count("SELECT COUNT(*) FROM mock_order_return WHERE customer_id=? AND status IN ('REQUESTED','RECEIVED')",customer)>0)out.add("退貨");
-        if(count("SELECT COUNT(*) FROM mock_payment WHERE customer_id=? AND status IN ('INITIATED','REVIEW_REQUIRED')",customer)>0)out.add("待核對付款");
-        if(count("SELECT COUNT(*) FROM preorder_mock_payment WHERE customer_id=? AND status IN ('INITIATED','REVIEW_REQUIRED')",customer)>0)out.add("待核對預購付款");
+        // A REVIEW_REQUIRED payment that already has its review refund recorded is resolved (the payment keeps its status).
+        if(count("SELECT COUNT(*) FROM mock_payment p WHERE p.customer_id=? AND (p.status='INITIATED' OR (p.status='REVIEW_REQUIRED' AND NOT EXISTS(SELECT 1 FROM mock_refund_event r WHERE r.payment_id=p.id)))",customer)>0)out.add("待核對付款");
+        if(count("SELECT COUNT(*) FROM preorder_mock_payment p WHERE p.customer_id=? AND (p.status='INITIATED' OR (p.status='REVIEW_REQUIRED' AND NOT EXISTS(SELECT 1 FROM preorder_refund_event r WHERE r.payment_id=p.id)))",customer)>0)out.add("待核對預購付款");
         if(count("SELECT COUNT(*) FROM risk_event WHERE customer_id=? AND status='OPEN'",customer)>0)out.add("風險審核");
         return out;
     }
     private void anonymize(String customer,LocalDate until){
-        db.update("UPDATE customer SET email=NULL,phone=NULL,email_verified_at=NULL,display_name=?,password_hash=?,enabled=FALSE,updated_at=CURRENT_TIMESTAMP(6) WHERE id=?",DELETED_NAME,UNUSABLE_PASSWORD,customer);
+        db.update("UPDATE customer SET email=NULL,phone=NULL,email_verified_at=NULL,birthday=NULL,birthday_set_at=NULL,display_name=?,password_hash=?,enabled=FALSE,updated_at=CURRENT_TIMESTAMP(6) WHERE id=?",DELETED_NAME,UNUSABLE_PASSWORD,customer);
         db.update("UPDATE customer_address SET deleted=TRUE,version=version+1,recipient_name='',phone='',postal_code='',city='',district='',street='' WHERE customer_id=? AND deleted=FALSE",customer);
-        for(String t:List.of("customer_cart_item","customer_favorite","customer_product_alert","customer_browsing","customer_notification_channel","customer_mfa_backup_code","customer_mfa","customer_login_device","customer_identity"))
+        for(String t:List.of("customer_cart_item","customer_favorite","customer_product_alert","customer_browsing","customer_notification_channel","customer_mfa_backup_code","customer_mfa","customer_login_device","customer_identity",
+                "customer_email_token","customer_mock_email","customer_invoice_profile","customer_personalization"))
             if(exists(t))db.update("DELETE FROM "+t+" WHERE customer_id=?",customer);
-        db.update("UPDATE customer_push_device SET enabled=FALSE WHERE customer_id=?",customer);
+        // Push devices may be referenced by delivery history: keep tombstones, drop the encrypted endpoint and label.
+        db.update("UPDATE customer_push_device SET enabled=FALSE,endpoint_ciphertext='',endpoint_suffix='',label='',endpoint_hash=SHA2(CONCAT('deleted:',id),256) WHERE customer_id=?",customer);
         db.update("UPDATE customer_marketing_consent SET marketing_email=FALSE,marketing_push=FALSE,version=version+1,updated_at=CURRENT_TIMESTAMP(6) WHERE customer_id=?",customer);
         db.update("DELETE FROM customer_privacy_export WHERE customer_id=?",customer);
         db.update("INSERT INTO customer_retention(customer_id,retention_until) VALUES(?,?) ON DUPLICATE KEY UPDATE retention_until=VALUES(retention_until)",customer,until);
@@ -259,8 +273,12 @@ public class PrivacyService {
         return Boolean.TRUE.equals(tx.execute(s->{
             var rows=db.queryForList("SELECT customer_id FROM customer_retention WHERE customer_id=? AND anonymized_at IS NULL AND retention_until<=CURRENT_DATE FOR UPDATE",customer);
             if(rows.isEmpty())return false;
+            // Every retained copy of contact data is cleared in the same transaction before marking completion.
             db.update("UPDATE customer_order SET recipient_name=?,phone='',postal_code='',city='',district='',street='' WHERE customer_id=?",DELETED_NAME,customer);
             db.update("UPDATE preorder_order SET shipping=JSON_OBJECT('recipientName',?,'phone','','postalCode','','city','','district','','street','') WHERE customer_id=?",DELETED_NAME,customer);
+            db.update("UPDATE shipment SET destination=JSON_OBJECT('recipientName',?,'phone','','postalCode','','city','','district','','street','','anonymized',TRUE) WHERE customer_id=?",DELETED_NAME,customer);
+            db.update("UPDATE invoice SET buyer_snapshot=JSON_OBJECT('anonymized',TRUE) WHERE customer_id=?",customer);
+            db.update("UPDATE support_message SET body=? WHERE customer_id=?","[已依保留期限刪除]",customer);
             db.update("UPDATE customer_retention SET anonymized_at=CURRENT_TIMESTAMP(6) WHERE customer_id=?",customer);return true;
         }));
     }

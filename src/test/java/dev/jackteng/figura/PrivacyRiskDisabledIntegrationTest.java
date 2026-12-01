@@ -10,6 +10,13 @@ import static org.junit.jupiter.api.Assertions.*;
 @EnabledIfEnvironmentVariable(named="SHOP_MYSQL_INTEGRATION",matches="true")
 @SpringBootTest
 class PrivacyRiskDisabledIntegrationTest extends FinanceIntegrationSupport {
+    @org.springframework.beans.factory.annotation.Autowired dev.jackteng.figura.service.PrivacyService privacy;
+    @Test void recordedConsentIsHonouredAfterThePrivacyFeatureIsSwitchedOff()throws Exception{
+        var c=customer();assertTrue(privacy.marketingAllowed(c.id(),"EMAIL"),"no record: legacy behaviour while off");
+        jdbc.update("INSERT INTO customer_marketing_consent(customer_id,marketing_email,marketing_push) VALUES(?,FALSE,TRUE)",c.id());
+        try{assertFalse(privacy.marketingAllowed(c.id(),"EMAIL"));assertTrue(privacy.marketingAllowed(c.id(),"PUSH"));}
+        finally{jdbc.update("DELETE FROM customer_marketing_consent WHERE customer_id=?",c.id());}
+    }
     @Test void privacyOffAndRiskOffLeaveExistingFlowsUnchanged()throws Exception{
         var c=customer();var a=admin();var f=fixture(a,5);
         ok(c,"GET","/customer/privacy/consents",null,404);

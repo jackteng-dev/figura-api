@@ -15,6 +15,10 @@ class CustomerLoginLockoutTest {
         var s=service(mock(StringRedisTemplate.class),new MockEnvironment());
         assertEquals(s.identifierKey(" Person@Example.TEST "),s.identifierKey("person@example.test"));
         assertEquals(s.identifierKey("+886 912-345-678"),s.identifierKey("0912345678"));
+        // Review fix: Unicode spaces and phone punctuation cannot mint new counters.
+        assertEquals(s.identifierKey("\u20030912-345-678\u2003"),s.identifierKey("0912345678"));
+        assertEquals(s.identifierKey("(0912) 345\u3000678"),s.identifierKey("0912345678"));
+        assertEquals(s.identifierKey("\u2003Person@Example.TEST"),s.identifierKey("person@example.test"));
         assertFalse(s.identifierKey("person@example.test").contains("person"));assertFalse(s.identifierKey("0912345678").contains("0912345678"));
         assertNotEquals(s.identifierKey("a@example.test"),s.identifierKey("b@example.test"));
         assertNotEquals(s.identifierKey("a@example.test"),new CustomerLoginLockoutService(mock(StringRedisTemplate.class),new MockEnvironment(),"different-unit-key").identifierKey("a@example.test"));

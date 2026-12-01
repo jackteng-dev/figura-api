@@ -33,7 +33,12 @@ CONFIG_EXT = {".yml", ".yaml", ".properties", ".env", ".ini", ".toml", ".conf", 
 # Unquoted key=value in config files.
 CONFIG_RULE = re.compile(r"(?i)^\s*[\w.\-]*(password|passwd|secret|api[_-]?key|access[_-]?key|private[_-]?key|client[_-]?secret|token)[\w.\-]*\s*[:=]\s*(?P<value>[^\s#\"']{8,})\s*(#.*)?$")
 # Property names (a.b.c), URL/query templates, and obviously synthetic test values.
-NOT_SECRET = re.compile(r"(?i)^[a-z0-9_]+(\.[a-z0-9_\-]+)+$|[&=+]|test|wrong|invalid|local")
+# Structural exclusions only; a Base64 secret may legitimately contain '=', '+' or '/'.
+#  - dotted property names (shop.push.web.public-key)
+#  - string concatenation fragments ("+secret+")
+#  - URL / query templates (://, ?a=, &a=)
+#  - obviously synthetic values used by smoke scripts
+NOT_SECRET = re.compile(r"(?i)^[a-z0-9_]+(\.[a-z0-9_\-]+)+$|^\+|\+$|://|[?&][a-z_][a-z0-9_]*=|^(wrong|invalid|local)[-_]|[-_](test|wrong)[-_]|^test[-_]")
 KEY_BODY = re.compile(r"^[A-Za-z0-9+/=]{40,}$")
 VENDOR = re.compile(r"(^|/)(src/assets/|node_modules/|vendor/|build/)")
 

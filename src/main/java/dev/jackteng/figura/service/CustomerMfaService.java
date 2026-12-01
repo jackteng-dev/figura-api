@@ -30,12 +30,14 @@ public class CustomerMfaService {
     public boolean active(){return env.getProperty("shop.customer-mfa.enabled",Boolean.class,false);}
     public boolean available(){return active()&&crypto.available();}
     private void gate(){if(!available())throw fail(503,"顧客雙因素驗證尚未啟用或設定");}
+    /** Existing MFA must keep working (and keep being required) even after the feature flag is turned off. */
+    private void gateExisting(){if(!crypto.available())throw fail(503,"雙因素驗證暫時無法使用，請稍後再試或聯絡客服");}
     public record Status(boolean available,boolean enabled,int backupCodesRemaining) {}
     public record Setup(String setupToken,String secret,String otpauthUri){@Override public String toString(){return "CustomerMfaSetup[credentials hidden]";}}
     public record BackupCodes(List<String> codes,boolean alreadyIssued){@Override public String toString(){return "CustomerBackupCodes[credentials hidden]";}}
     public record Challenge(boolean mfaRequired,String challenge){@Override public String toString(){return "CustomerMfaChallenge[hidden]";}}
     public record Pending(String owner,String realm,String device,boolean remember,String stamp){@Override public String toString(){return "CustomerMfaPending[hidden]";}}
-    public Status status(String owner){return new Status(available(),enabled(owner),db.queryForObject("SELECT COUNT(*) FROM customer_mfa_backup_code WHERE customer_id=? AND used_at IS NULL",Integer.class,owner));}
+    public Status status(String owner){boolean on=enabled(owner);return new Status(available()||(on&&crypto.available()),on,db.queryForObject("SELECT COUNT(*) FROM customer_mfa_backup_code WHERE customer_id=? AND used_at IS NULL",Integer.class,owner));}
     private Map<String,Object> row(String owner){var rows=db.queryForList("SELECT * FROM customer_mfa WHERE customer_id=? FOR UPDATE",owner);return rows.isEmpty()?null:rows.get(0);}
     public boolean enabled(String owner){return Boolean.TRUE.equals(db.queryForObject("SELECT EXISTS(SELECT 1 FROM customer_mfa WHERE customer_id=? AND enabled=TRUE)",Boolean.class,owner));}
     private String stamp(String owner){return PushDeviceCipher.hash(Objects.toString(db.queryForObject("SELECT password_hash FROM customer WHERE id=?",String.class,owner),""));}
@@ -53,7 +55,9 @@ public class CustomerMfaService {
     });}
     /** Caller holds the owner lock. Key loss fails closed for an enabled MFA account. */
     public Challenge challenge(String owner,String realm,String device,boolean remember){
-        if(!active()||!enabled(owner))return null;gate();var row=row(owner);
+        // The flag only controls new enrolment: an account that already has MFA always needs its second factor,
+        // and a missing key fails closed instead of issuing a session.
+        if(!enabled(owner))return null;gateExisting();var row=row(owner);
         return new Challenge(true,token("challenge",owner,(String)row.get("generation"),realm,device,remember,"",300));
     }
     @SuppressWarnings("unchecked") private List<Object> reserve(String type,String token){
@@ -74,14 +78,14 @@ public class CustomerMfaService {
             var codes=backupCodes(owner);security.event(owner,"MFA_ENABLED",CustomerSecurityMetadata.realm(),true);return new BackupCodes(codes,false);
         });
     }
-    public void disable(String owner,String password,String code,String request){gate();security.locked(owner,()->{
+    public void disable(String owner,String password,String code,String request){gateExisting();security.locked(owner,()->{
         if(replay(owner,request,"DISABLE|"+password+"|"+code))return null;budget(owner);password(owner,password);
         var row=row(owner);if(row==null||!NotificationCenterService.bool(row.get("enabled")))throw fail(409,"尚未啟用雙因素驗證");
         if(!verifyCode(owner,row,code,true))throw fail(400,"驗證碼不正確");
         db.update("DELETE FROM customer_mfa_backup_code WHERE customer_id=?",owner);db.update("DELETE FROM customer_mfa WHERE customer_id=?",owner);
         security.event(owner,"MFA_DISABLED",CustomerSecurityMetadata.realm(),true);return null;
     });}
-    public BackupCodes regenerate(String owner,String code,String request){gate();return security.locked(owner,()->{
+    public BackupCodes regenerate(String owner,String code,String request){gateExisting();return security.locked(owner,()->{
         if(replay(owner,request,"REGENERATE|"+code))return new BackupCodes(List.of(),true);budget(owner);var row=row(owner);
         if(row==null||!NotificationCenterService.bool(row.get("enabled")))throw fail(409,"尚未啟用雙因素驗證");
         if(!verifyCode(owner,row,code,false))throw fail(400,"驗證碼不正確");
@@ -95,7 +99,7 @@ public class CustomerMfaService {
         try{db.update("INSERT INTO customer_security_command(request_id,customer_id,fingerprint,targets_json) VALUES(?,?,?,'[]')",request,owner,fp);}catch(org.springframework.dao.DuplicateKeyException e){throw fail(409,"操作編號已用於不同內容");}return false;
     }
     public Object complete(String challenge,String code,boolean mobile,Function<Pending,Object> issue){
-        gate();var p=reserve("challenge",challenge);String owner=field(p,0);if(!field(p,3).equals(mobile?"APP":"WEB"))throw fail(401,"驗證入口不正確");budget(owner);
+        gateExisting();var p=reserve("challenge",challenge);String owner=field(p,0);if(!field(p,3).equals(mobile?"APP":"WEB"))throw fail(401,"驗證入口不正確");budget(owner);
         return security.locked(owner,()->{
             validate(owner,p);var row=row(owner);if(row==null||!NotificationCenterService.bool(row.get("enabled"))||!field(p,2).equals(row.get("generation")))throw fail(401,"驗證已過期，請重新登入");
             if(!verifyCode(owner,row,code,true))throw fail(401,"驗證碼不正確");consume("challenge",challenge);

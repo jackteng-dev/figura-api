@@ -114,7 +114,12 @@ public class RiskService {
     private String sharedAddress(JsonNode p,Candidate c){
         if(c.address()==null)return null;
         int max=p.get("maxCustomers").asInt(),days=p.get("windowDays").asInt();String key=addressKey(c.address());
-        long others=num(db.queryForObject("SELECT COUNT(DISTINCT customer_id) FROM (SELECT customer_id,postal_code,city,district,street FROM customer_order WHERE created_at>=CURRENT_TIMESTAMP(6)-INTERVAL "+days+" DAY AND customer_id<>?) o WHERE LOWER(REPLACE(CONCAT(postal_code,city,district,street),' ',''))=?",Long.class,c.customer(),key));
+        // Stock and preorder address snapshots together, distinct customers, normalized like addressKey().
+        String norm="LOWER(REPLACE(REPLACE(CONCAT(a.postal_code,a.city,a.district,a.street),' ',''),'\u3000',''))";
+        long others=num(db.queryForObject("SELECT COUNT(DISTINCT a.customer_id) FROM ("
+            +"SELECT customer_id,postal_code,city,district,street FROM customer_order WHERE created_at>=CURRENT_TIMESTAMP(6)-INTERVAL "+days+" DAY AND customer_id<>?"
+            +" UNION ALL SELECT customer_id,JSON_UNQUOTE(JSON_EXTRACT(shipping,'$.postalCode')),JSON_UNQUOTE(JSON_EXTRACT(shipping,'$.city')),JSON_UNQUOTE(JSON_EXTRACT(shipping,'$.district')),JSON_UNQUOTE(JSON_EXTRACT(shipping,'$.street')) FROM preorder_order WHERE created_at>=CURRENT_TIMESTAMP(6)-INTERVAL "+days+" DAY AND customer_id<>?"
+            +") a WHERE "+norm+"=?",Long.class,c.customer(),c.customer(),key));
         return others+1>max?"同一收件地址 "+days+" 天內有 "+(others+1)+" 位顧客（上限 "+max+"）":null;
     }
     static String addressKey(Address a){return (Objects.toString(a.postalCode(),"")+Objects.toString(a.city(),"")+Objects.toString(a.district(),"")+Objects.toString(a.street(),"")).replace(" ","").replace("　","").toLowerCase(Locale.ROOT);}

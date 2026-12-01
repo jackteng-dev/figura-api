@@ -53,6 +53,7 @@ class PrivacyRiskIntegrationTest extends FinanceIntegrationSupport {
         var content=json.readTree(download.getResponse().getContentAsString(StandardCharsets.UTF_8));
         assertEquals(c.id(),content.path("profile").get(0).path("id").asText());
         assertEquals(1,content.path("data").path("customer_address").size());
+        assertTrue(content.path("data").has("refunds"));assertTrue(content.path("data").has("preorder_refunds"));
         String raw=content.toString();assertFalse(raw.contains("password_hash"));assertFalse(raw.contains("$2a$"));assertFalse(raw.contains(other.id()));
         ok(other,"GET","/customer/privacy/exports/"+first.path("id").asText()+"/download",null,404);
         assertEquals(1,count("SELECT COUNT(*) FROM customer_security_event WHERE customer_id=? AND kind='PRIVACY_EXPORT'",c.id()));
@@ -63,8 +64,11 @@ class PrivacyRiskIntegrationTest extends FinanceIntegrationSupport {
         String request=uuid();var d=data(ok(c,"POST","/customer/privacy/deletion-requests",Map.of("requestId",request,"password",PASSWORD,"reason","不再使用"),200));
         assertEquals("REQUESTED",d.path("status").asText());
         ok(c,"POST","/customer/privacy/deletion-requests",Map.of("requestId",uuid(),"password",PASSWORD),409);
-        var cancelled=data(ok(c,"POST","/customer/privacy/deletion-requests/"+d.path("id").asText()+"/cancel",Map.of("requestId",uuid()),200));
+        String cancelRequest=uuid();
+        var cancelled=data(ok(c,"POST","/customer/privacy/deletion-requests/"+d.path("id").asText()+"/cancel",Map.of("requestId",cancelRequest),200));
         assertEquals("CANCELLED",cancelled.path("status").asText());
+        // Review fix: another customer replaying the same command id gets nothing back.
+        var intruder=customer();ok(intruder,"POST","/customer/privacy/deletion-requests/"+d.path("id").asText()+"/cancel",Map.of("requestId",cancelRequest),409);
         d=data(ok(c,"POST","/customer/privacy/deletion-requests",Map.of("requestId",uuid(),"password",PASSWORD),200));String id=d.path("id").asText();
         // Ordinary staff read only.
         ok(staff,"GET","/admin/privacy/deletion-requests/"+id,null,200);
@@ -78,10 +82,13 @@ class PrivacyRiskIntegrationTest extends FinanceIntegrationSupport {
         var blocked=ok(a,"POST","/admin/privacy/deletion-requests/"+id+"/execute",Map.of("requestId",uuid(),"expectedVersion",2,"confirm",true),409);
         assertTrue(text(blocked).contains("現貨訂單"));
         ok(c,"POST","/customer/orders/"+order.path("id").asText()+"/cancel",Map.of("expectedVersion",order.path("version").asInt()),200);
+        jdbc.update("UPDATE customer SET birthday='1990-01-01',birthday_set_at=CURRENT_TIMESTAMP(6) WHERE id=?",c.id());
         String execute=uuid();var done=data(ok(a,"POST","/admin/privacy/deletion-requests/"+id+"/execute",Map.of("requestId",execute,"expectedVersion",2,"confirm",true),200)).path("request");
         assertEquals("EXECUTED",done.path("status").asText());assertFalse(done.path("retentionUntil").isNull());
         assertEquals(done,data(ok(a,"POST","/admin/privacy/deletion-requests/"+id+"/execute",Map.of("requestId",execute,"expectedVersion",2,"confirm",true),200)).path("request"));
         var row=jdbc.queryForMap("SELECT email,phone,display_name,enabled,password_hash FROM customer WHERE id=?",c.id());
+        assertNull(jdbc.queryForObject("SELECT birthday FROM customer WHERE id=?",java.sql.Date.class,c.id()));
+        assertEquals(0,count("SELECT COUNT(*) FROM customer_email_token WHERE customer_id=?",c.id()));assertEquals(0,count("SELECT COUNT(*) FROM customer_mock_email WHERE customer_id=?",c.id()));
         assertNull(row.get("email"));assertNull(row.get("phone"));assertEquals("已刪除會員",row.get("display_name"));assertEquals(Boolean.FALSE,row.get("enabled"));assertEquals("!deleted",row.get("password_hash"));
         assertEquals(0,count("SELECT COUNT(*) FROM customer_address WHERE customer_id=? AND deleted=FALSE",c.id()));
         assertEquals("",jdbc.queryForObject("SELECT street FROM customer_address WHERE id=?",String.class,address));
@@ -118,6 +125,14 @@ class PrivacyRiskIntegrationTest extends FinanceIntegrationSupport {
         pay(c,stock(c,sid));assertEquals("PAID",stock(c,sid).path("status").asText());
     }
 
+    @Test void sharedAddressCountsPreorderSnapshotsToo()throws Exception{
+        var a=admin();var f=fixture(a,10);var b=batch(a,f,10,1500,true);
+        var first=customer();preorder(first,b,1,1500);
+        rule(a,"SHARED_ADDRESS",Map.of("maxCustomers",1,"windowDays",1),"REVIEW","收件地址需人工確認");
+        var second=customer();var pre=preorder(second,b,1,1500);
+        // The fixture address is the same for every test customer; the earlier preorder alone must count.
+        assertEquals(1,count("SELECT COUNT(*) FROM risk_event WHERE order_kind='PREORDER' AND order_id=? AND status='OPEN'",pre.path("id").asText()));
+    }
     @Test void rejectCancelsStockAndPreorderAndReleasesHolds()throws Exception{
         var a=admin();var c=customer();var f=fixture(a,10);
         rule(a,"PRODUCT_LIMIT",Map.of("productId",f.product(),"maxPerCustomer",1,"windowDays",30),"REVIEW","需人工審核");

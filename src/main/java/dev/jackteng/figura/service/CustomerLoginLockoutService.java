@@ -23,9 +23,17 @@ public class CustomerLoginLockoutService {
     public static final class Locked extends ResponseStatusException {
         public Locked(){super(HttpStatus.TOO_MANY_REQUESTS,"嘗試次數過多，請 15 分鐘後再試");}
     }
+    /**
+     * Same resolution as the login lookup (strip, then Email if it has '@', else Taiwan phone), so every
+     * spelling that reaches the same account shares one counter. Anything else is canonicalized by removing
+     * all Unicode whitespace and phone punctuation, so format variants cannot mint new counters.
+     */
     static String normalize(String raw){
-        String email=CustomerPayloads.normalizeEmail(raw);if(email!=null)return email;
-        String phone=CustomerPayloads.normalizePhone(raw);return phone!=null?phone:Objects.toString(raw,"").strip().toLowerCase(Locale.ROOT);
+        String v=Objects.toString(raw,"").strip();
+        if(v.contains("@")){String email=CustomerPayloads.normalizeEmail(v);if(email!=null)return email;}
+        else{String phone=CustomerPayloads.normalizePhone(v);if(phone!=null)return phone;}
+        String canonical=v.replaceAll("(?U)[\\s\\-()\\u00A0\\u2000-\\u200B\\u3000]","").toLowerCase(Locale.ROOT);
+        String phone=CustomerPayloads.normalizePhone(canonical);return phone!=null?phone:canonical;
     }
     String identifierKey(String raw){return "shop:customer:login:"+hmac(normalize(raw));}
     private String hmac(String value){try{var m=Mac.getInstance("HmacSHA256");m.init(new SecretKeySpec(key,"HmacSHA256"));return HexFormat.of().formatHex(m.doFinal(value.getBytes(StandardCharsets.UTF_8)));}catch(Exception e){throw new IllegalStateException("Login key unavailable");}}
