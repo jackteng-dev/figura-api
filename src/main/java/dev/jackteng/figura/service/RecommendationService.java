@@ -16,12 +16,30 @@ public class RecommendationService {
     private final JdbcTemplate db;
     private final TransactionTemplate tx;
     private final boolean jobEnabled;
+    private CatalogTranslationService translations;
+    @org.springframework.beans.factory.annotation.Autowired
+    public RecommendationService(JdbcTemplate db,PlatformTransactionManager manager,@Value("${shop.recommendations.job-enabled:false}") boolean jobEnabled,CatalogTranslationService translations) {
+        this(db,manager,jobEnabled);this.translations=translations;
+    }
     public RecommendationService(JdbcTemplate db,PlatformTransactionManager manager,@Value("${shop.recommendations.job-enabled:false}") boolean jobEnabled) {
         this.db=db;this.jobEnabled=jobEnabled;tx=new TransactionTemplate(manager);tx.setIsolationLevel(org.springframework.transaction.TransactionDefinition.ISOLATION_READ_COMMITTED);
     }
     static final String PUBLIC="p.status='PUBLISHED' AND EXISTS(SELECT 1 FROM catalog_sku s WHERE s.product_id=p.id AND s.enabled=TRUE)";
     static final String BUYABLE=PUBLIC+" AND ("+CatalogService.IN_STOCK+" OR "+CatalogService.OPEN_BATCH+")";
-    public record Card(String productId,String title,String reason) {}
+    public record Card(String productId,String title,String reason,
+            @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL) String contentLocale,
+            @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL) List<String> translatedFields) {
+        public Card(String productId,String title,String reason){this(productId,title,reason,null,null);}
+    }
+    private Card localize(Card c,String locale) {
+        if(translations==null||!translations.enabled())return c;var l=translations.title(c.productId(),c.title(),locale);
+        return new Card(c.productId(),l.fields().get("title"),c.reason(),l.contentLocale(),l.translatedFields());
+    }
+    @Transactional(readOnly=true) public List<Card> recommendations(String id,String locale) {return recommendations(id).stream().map(c->localize(c,locale)).toList();}
+    @Transactional(readOnly=true) public List<Card> browsing(String customer,String locale) {return browsing(customer).stream().map(c->localize(c,locale)).toList();}
+    @Transactional(readOnly=true) public Home home(CalendarService calendar,String locale) {
+        var h=home(calendar);return new Home(h.bestSellers().stream().map(c->localize(c,locale)).toList(),h.newProducts().stream().map(c->localize(c,locale)).toList(),h.upcoming().stream().map(e->calendar.localize(e,locale)).toList(),h.salesNote());
+    }
     /** Input lists already have stable SQL ordering; first source wins its reason. */
     public static List<Card> merge(String self,List<List<Card>> sources) {
         var result=new LinkedHashMap<String,Card>();

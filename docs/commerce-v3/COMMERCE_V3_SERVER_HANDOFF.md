@@ -1,5 +1,16 @@
 # Commerce V3 伺服器部署交接（持續更新）
 
+## Phase 10：人工譯文與參考匯率（V44，未 commit／push／部署）
+
+**這個變更有 schema／權限變更，先不要 merge。** `V44__i18n_and_exchange_rates.sql` 位於受保護路徑，需作者暫停 CD → 備份 → 隔離副本試套／整合與舊版回退演練 → verify CI 通過的 PR → 受控 merge／發布／套用 → 恢復 CD。V1–V43 不改，本輪不連 DB／Redis、不套 migration。
+
+- `SHOP_I18N_ENABLED` → `shop.i18n.enabled`，預設 false：關閉忽略 locale、不增語系欄位，SEO 維持原輸出；管理譯文仍可用。
+- `SHOP_FX_ENABLED` → `shop.fx.enabled`，預設 false：公開 rates=[]，管理匯率仍可用。USD／JPY 尚無值時不顯示幣別；TWD 結帳不受影響。
+- V44 只新增五表、兩幣別 guard 與 426–431 權限，沒有預填譯文／匯率。按 [人工操作流程](COMMERCE_V3_I18N.md) 準備、人工審核、開旗標、核對公開與 mobile；沒有機器翻譯／外部 FX API。
+- 先讓作者執行 I18nCommerceIntegrationTest／I18nDisabledIntegrationTest（SHOP_MYSQL_INTEGRATION=true）；涵蓋 SQL 稽核／重送／版本／角色／並發／語系退回／SEO／FX。未跑前不能宣稱 DB 驗收成功。
+- SEO 仍五分鐘 public cache，需確認代理 query／X-Seo-Uri 的 cache key；Web 套用 meta.htmlLang 到最外層 html。所有參考外幣處替換 notice 的生效時間並顯示 TWD 結帳聲明。
+- 回退先關兩旗標、排空寫入；保留 V44 表、譯文與歷史，不 DROP／重設 Flyway。譯文／匯率新增安排在部署之間，納入新的資料指紋基準。
+
 ## Phase 8：3D 模型（V43，未 commit／未部署）
 
 **新增 V43 schema／權限位於受保護路徑，先不要 merge。** 作者須暫停 CD → 備份 → 隔離副本試套／整合測試／舊版回退演練 → 正常 PR 與 verify CI → 受控 merge／發布／套用 → 恢復 CD。V1–V42 不改；本輪沒有連 DB／Redis、跑 Docker、套 migration 或部署。

@@ -30,38 +30,70 @@ public class SeoService {
             "/shop/reset-password", "/shop/verify-email", "/shop/account", "/shop/my-orders", "/shop/orders", "/shop/preorder-orders", "/shop/addresses", "/shop/favorites", "/shop/notifications", "/shop/shipments", "/shop/support");
     private final CatalogService catalog; private final JdbcTemplate db; private final ObjectMapper json;
     private final String base; private final boolean offers;
+    private final CatalogTranslationService translations;
 
     public SeoService(CatalogService catalog, JdbcTemplate db, ObjectMapper json,
-                      @Value("${shop.seo.base-url:https://figura.jackteng.dev}") String base, @Value("${shop.seo.product-offers:false}") boolean offers) {
-        this.catalog = catalog; this.db = db; this.json = json; this.base = base.replaceAll("/+$", ""); this.offers = offers;
+                      @Value("${shop.seo.base-url:https://figura.jackteng.dev}") String base, @Value("${shop.seo.product-offers:false}") boolean offers,CatalogTranslationService translations) {
+        this.translations=translations;this.catalog = catalog; this.db = db; this.json = json; this.base = base.replaceAll("/+$", ""); this.offers = offers;
     }
 
-    public record Page(String title, String description, String canonical, boolean index, String ogType, String image, List<Object> jsonLd, String body, boolean found) {}
+    public record Page(String title, String description, String canonical, boolean index, String ogType, String image, List<Object> jsonLd, String body, boolean found,
+            @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL) String htmlLang,
+            @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL) Map<String,String> alternates) {
+        public Page(String title,String description,String canonical,boolean index,String ogType,String image,List<Object> jsonLd,String body,boolean found) {this(title,description,canonical,index,ogType,image,jsonLd,body,found,null,null);}
+    }
 
     /** 解析原始請求 URI（含 query）。 */
     public Page resolve(String uri) {
+        String raw=uri==null?"":uri;int query=raw.indexOf('?');
+        String lang=translations.publicLocale(query<0?null:parse(raw.substring(query+1)).get("lang"));
+        var p=resolveBase(uri,lang);if(!translations.enabled())return p;
+        String path=(query<0?raw:raw.substring(0,query)).replaceAll("/+$", "");
+        var product=PRODUCT.matcher(path);boolean isProduct=product.matches();
+        boolean translated=isProduct&&translations.hasTitle(product.group(1),lang);
+        boolean localized=!lang.equals("zh-Hant")&&translated;
+        String canonical=localized?languageUrl(p.canonical(),lang):p.canonical();
+        var alternates=alternates(p.canonical(),p.found()&&p.index(),isProduct?product.group(1):null);
+        String body=p.body();if(!lang.equals("zh-Hant")&&POLICY.matcher(path).matches())body="<p>本頁僅提供繁體中文版本，以中文為準</p>"+body;
+        return new Page(p.title(),p.description(),canonical,p.index()&&(lang.equals("zh-Hant")||translated),p.ogType(),p.image(),p.jsonLd(),body,p.found(),lang,alternates);
+    }
+    public Page resolve(String uri,String lang) {
+        if(lang==null||!translations.enabled())return resolve(uri);
+        String raw=uri==null?"/shop":uri;
+        int q=raw.indexOf('?');String path=q<0?raw:raw.substring(0,q);var params=parse(q<0?"":raw.substring(q+1));params.put("lang",CatalogTranslationService.locale(lang));
+        String query=params.entrySet().stream().map(e->java.net.URLEncoder.encode(e.getKey(),StandardCharsets.UTF_8)+"="+java.net.URLEncoder.encode(e.getValue(),StandardCharsets.UTF_8)).collect(java.util.stream.Collectors.joining("&"));
+        return resolve(path+"?"+query);
+    }
+    private static String languageUrl(String path,String lang) {return lang.equals("zh-Hant")?path:path+(path.contains("?")?"&":"?")+"lang="+lang;}
+    private Map<String,String> alternates(String path,boolean found,String product) {
+        var out=new LinkedHashMap<String,String>();if(!found)return out;
+        out.put("zh-Hant",base+path);
+        if(product!=null)for(String lang:List.of("en","ja"))if(translations.hasTitle(product,lang))out.put(lang,base+languageUrl(path,lang));
+        out.put("x-default",base+path);return out;
+    }
+    private Page resolveBase(String uri,String lang) {
         String path = uri == null || uri.isBlank() ? "/" : uri;
         if (path.length() > 2048) path = path.substring(0, 2048);
         String query = "";
         int q = path.indexOf('?'); if (q >= 0) { query = path.substring(q + 1); path = path.substring(0, q); }
         path = path.replaceAll("/+$", ""); if (path.isEmpty()) path = "/";
         var params = parse(query);
-        if (path.equals("/shop")) return home();
-        if (path.equals("/shop/products")) return list(params);
+        if (path.equals("/shop")) return home(lang);
+        if (path.equals("/shop/products")) return list(params,lang);
         if (path.equals("/shop/preorders")) return simple("預購情報｜" + SITE, "Figura 開放中的預購批次：截單時間、預計到貨區間與配額。", "/shop/preorders", true, "<h1>預購情報</h1><p>查看開放中的預購批次、截單時間與預計到貨區間。</p>" + guideLinks());
         if (path.equals("/shop/guides")) return guides();
         var g = GUIDE.matcher(path); if (g.matches()) return guide(g.group(1));
         if (path.equals("/shop/pages")) return simple("政策與說明｜" + SITE, "Figura 的服務條款、隱私權、配送與退換貨說明（以已審核發布的版本為準）。", "/shop/pages", true, "<h1>政策與說明</h1>");
         var pg = POLICY.matcher(path); if (pg.matches()) return policy(pg.group(1));
-        var m = PRODUCT.matcher(path); if (m.matches()) return product(m.group(1));
+        var m = PRODUCT.matcher(path); if (m.matches()) return product(m.group(1),lang);
         for (String p : NOINDEX_PREFIX) if (path.equals(p) || path.startsWith(p + "/")) return simple(SITE, DEFAULT_DESC, path, false, "");
         if (path.equals("/") || path.startsWith("/shop/")) return path.startsWith("/shop/") ? notFound(path) : simple(SITE, DEFAULT_DESC, "/shop", false, "");
         // 員工後台與其他非商店路徑：不索引
         return simple(SITE + " 管理後台", "Figura 員工管理後台。", path, false, "");
     }
 
-    private Page home() {
-        var latest = catalog.search(Search.none(), 1, 12).items();
+    private Page home(String lang) {
+        var latest = catalog.search(Search.none(), 1, 12,lang).items();
         var b = new StringBuilder("<h1>Figura 公仔與收藏品</h1><p>").append(esc(DEFAULT_DESC)).append("</p><h2>最新商品</h2><ul>");
         latest.forEach(p -> b.append("<li><a href=\"/shop/products/").append(p.id()).append("\">").append(esc(p.title())).append("</a></li>"));
         b.append("</ul><p><a href=\"/shop/products\">所有商品</a>・<a href=\"/shop/preorders\">預購情報</a></p>").append(guideLinks());
@@ -70,13 +102,13 @@ public class SeoService {
         return new Page("Figura｜公仔與收藏品", DEFAULT_DESC, "/shop", true, "website", null, List.of(site), b.toString(), true);
     }
 
-    private Page list(Map<String, String> params) {
+    private Page list(Map<String, String> params,String lang) {
         int page = 1;
         try { page = Math.max(1, Math.min(1000, Integer.parseInt(params.getOrDefault("page", "1")))); } catch (NumberFormatException ignored) {}
         // 只有「全部商品＋分頁」可索引；搜尋與篩選組合 noindex,follow 並 canonical 到全部商品，避免大量重複頁
-        boolean filtered = params.keySet().stream().anyMatch(k -> !k.equals("page"));
+        boolean filtered = params.keySet().stream().anyMatch(k -> !k.equals("page")&&!(translations.enabled()&&k.equals("lang")));
         String canonical = "/shop/products" + (page > 1 && !filtered ? "?page=" + page : "");
-        var result = catalog.search(Search.none(), page, 24);
+        var result = catalog.search(Search.none(), page, 24,lang);
         var b = new StringBuilder("<h1>所有商品</h1><ul>");
         result.items().forEach(p -> b.append("<li><a href=\"/shop/products/").append(p.id()).append("\">").append(esc(p.title())).append("</a>")
                 .append(p.availability() == null ? "" : "（" + esc(availability(p.availability())) + "）").append("</li>"));
@@ -89,13 +121,14 @@ public class SeoService {
         return new Page(title, "瀏覽 Figura 全部公仔與收藏品，依品牌、作品、比例、材質與現貨／預購篩選。", canonical, !filtered && page <= pages, "website", null, List.of(), b.toString(), true);
     }
 
-    private Page product(String id) {
+    private Page product(String id,String lang) {
         PublicView p;
-        try { p = catalog.publicDetail(id); } catch (ResponseStatusException e) { return notFound("/shop/products/" + id); }
+        try { p = catalog.publicDetail(id,lang); } catch (ResponseStatusException e) { return notFound("/shop/products/" + id); }
         boolean ai = "AI_CONCEPT".equals(p.contentOrigin());
         var rows = specRows(p, ai);
         String desc = (ai ? "AI 生成概念展示商品。" : "") + p.brand() + (p.work() == null ? "" : "・" + p.work()) + "｜" + p.title() + "。" + availability(p.availability())
                 + (rows.stream().anyMatch(r -> r[0].equals("比例")) ? "，" + rows.stream().filter(r -> r[0].equals("比例")).findFirst().get()[1] : "") + "。";
+        if(!lang.equals("zh-Hant"))desc=p.description().length()>160?p.description().substring(0,160):p.description();
         String image = p.image() == null ? null : base + p.image().url() + "?width=1024";
         var b = new StringBuilder("<nav aria-label=\"麵包屑\"><a href=\"/shop\">首頁</a> › <a href=\"/shop/products\">所有商品</a> › ").append(esc(p.title())).append("</nav>");
         b.append("<article><h1>").append(esc(p.title())).append("</h1><p>").append(esc(availability(p.availability())));
@@ -194,11 +227,13 @@ public class SeoService {
     // ---- 輸出 ----
     public String head(Page p) {
         var h = new StringBuilder();
+        if(p.htmlLang()!=null)h.append("<html lang=\"").append(esc(p.htmlLang())).append("\">\n");
         h.append("<title>").append(esc(p.title())).append("</title>\n");
         h.append(meta("name", "description", p.description()));
         h.append(meta("name", "robots", p.index() ? "index,follow,max-image-preview:large" : "noindex,follow"));
-        if (p.index()) h.append("<link rel=\"canonical\" href=\"").append(esc(base + p.canonical())).append("\" data-seo>\n");
-        h.append(meta("property", "og:site_name", SITE)).append(meta("property", "og:locale", "zh_TW")).append(meta("property", "og:type", p.ogType()))
+        if (p.index()||p.htmlLang()!=null) h.append("<link rel=\"canonical\" href=\"").append(esc(base + p.canonical())).append("\" data-seo>\n");
+        if(p.alternates()!=null)p.alternates().forEach((lang,url)->h.append("<link rel=\"alternate\" hreflang=\"").append(lang).append("\" href=\"").append(esc(url)).append("\" data-seo>\n"));
+        h.append(meta("property", "og:site_name", SITE)).append(meta("property", "og:locale", "en".equals(p.htmlLang())?"en_US":"ja".equals(p.htmlLang())?"ja_JP":"zh_TW")).append(meta("property", "og:type", p.ogType()))
                 .append(meta("property", "og:title", p.title())).append(meta("property", "og:description", p.description())).append(meta("property", "og:url", base + p.canonical()));
         if (p.image() != null) h.append(meta("property", "og:image", p.image())).append(meta("name", "twitter:card", "summary_large_image"));
         else h.append(meta("name", "twitter:card", "summary"));
@@ -212,13 +247,15 @@ public class SeoService {
 
     public String sitemap() {
         var x = new StringBuilder("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">\n");
-        for (String p : List.of("/shop", "/shop/products", "/shop/preorders", "/shop/guides")) x.append(url(p, null));
-        GuideCatalog.ALL.forEach(g -> x.append(url("/shop/guides/" + g.slug(), g.updated())));
-        db.query("SELECT slug,DATE_FORMAT(published_at,'%Y-%m-%d') d FROM site_page WHERE published_revision>0 ORDER BY slug", rs -> { x.append(url("/shop/pages/" + rs.getString("slug"), rs.getString("d"))); });
+        if(translations.enabled())x=new StringBuilder("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\" xmlns:xhtml=\"http://www.w3.org/1999/xhtml\">\n");
+        final var output=x;
+        for (String p : List.of("/shop", "/shop/products", "/shop/preorders", "/shop/guides")) output.append(url(p, null));
+        GuideCatalog.ALL.forEach(g -> output.append(url("/shop/guides/" + g.slug(), g.updated())));
+        db.query("SELECT slug,DATE_FORMAT(published_at,'%Y-%m-%d') d FROM site_page WHERE published_revision>0 ORDER BY slug", rs -> { output.append(url("/shop/pages/" + rs.getString("slug"), rs.getString("d"))); });
         // 只列上架且有啟用款式的商品；lastmod 取商品更新時間
-        db.query("SELECT p.id,DATE_FORMAT(p.updated_at,'%Y-%m-%d') d FROM catalog_product p WHERE p.status='PUBLISHED' AND EXISTS(SELECT 1 FROM catalog_sku s WHERE s.product_id=p.id AND s.enabled=TRUE) ORDER BY p.created_at DESC,p.id LIMIT 45000",
-                rs -> { x.append(url("/shop/products/" + rs.getString("id"), rs.getString("d"))); });
-        return x.append("</urlset>\n").toString();
+        db.query("SELECT p.id,DATE_FORMAT(p.updated_at,'%Y-%m-%d') d FROM catalog_product p WHERE p.status='PUBLISHED' AND EXISTS(SELECT 1 FROM catalog_sku s WHERE s.product_id=p.id AND s.enabled=TRUE) ORDER BY p.created_at DESC,p.id LIMIT "+(translations.enabled()?15000:45000),
+                rs -> { String path="/shop/products/"+rs.getString("id");String lastmod=rs.getString("d");output.append(url(path,lastmod));if(translations.enabled())for(String lang:List.of("en","ja"))if(translations.hasTitle(rs.getString("id"),lang))output.append(url(languageUrl(path,lang),lastmod)); });
+        return output.append("</urlset>\n").toString();
     }
     public String robots() {
         return """
@@ -245,7 +282,15 @@ public class SeoService {
     }
 
     // ---- 工具 ----
-    private String url(String path, String lastmod) { return "<url><loc>" + esc(base + path) + "</loc>" + (lastmod == null ? "" : "<lastmod>" + lastmod + "</lastmod>") + "</url>\n"; }
+    private String url(String path, String lastmod) {
+        if(translations.enabled()) {
+            String clean=path.split("\\?",2)[0];var m=PRODUCT.matcher(clean);var links=alternates(clean,true,m.matches()?m.group(1):null);
+            var out=new StringBuilder("<url><loc>").append(esc(base+path)).append("</loc>");
+            if(lastmod!=null)out.append("<lastmod>").append(lastmod).append("</lastmod>");
+            links.forEach((lang,url)->out.append("<xhtml:link rel=\"alternate\" hreflang=\"").append(lang).append("\" href=\"").append(esc(url)).append("\"/>"));
+            return out.append("</url>\n").toString();
+        }
+        return "<url><loc>" + esc(base + path) + "</loc>" + (lastmod == null ? "" : "<lastmod>" + lastmod + "</lastmod>") + "</url>\n"; }
     private static Map<String, Object> crumb(int pos, String name, String item) { return Map.of("@type", "ListItem", "position", pos, "name", name, "item", item); }
     private static String meta(String attr, String key, String content) { return "<meta " + attr + "=\"" + key + "\" content=\"" + esc(content) + "\" data-seo>\n"; }
     private String guideLinks() {

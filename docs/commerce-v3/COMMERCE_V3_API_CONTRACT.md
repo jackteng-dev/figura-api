@@ -619,7 +619,7 @@
 
 - 既有公開商品投影新增 `model`（只在開關開啟、商品已上架且有 ACTIVE 模型時）：`{id, url, sizeBytes, aiGenerated, sourceType, attribution, licenseName, licenseUrl, arEnabled, notices:[...] }`，不回 object key、確認者或內部備註。
 - `GET`／`HEAD /catalog/products/{productId}/model/{id}`：回 `model/gltf-binary`，`X-Content-Type-Options: nosniff`，`Content-Disposition: inline`。只在該模型目前為 ACTIVE 且商品已上架時回 200，否則 404。因 key 不可變，回 `Cache-Control: public, max-age=86400`（退役後新請求 404，已快取的最長 1 天）。支援單一 `Range`／`If-Range`、206／416 與 `If-None-Match` 304。ETag 直接使用已儲存 SHA-256，不逐次下載或重算雜湊；GET 以 S3 GetObject Range 串流，固定 8 KiB buffer，HEAD／304／416 不開物件串流。每個應用程式全域最多四個模型下載（含 mobile 別名），忙碌回 503「服務忙碌，請稍後再試」與 `Retry-After: 1`，成功或失敗都釋放名額。
-- App：`/mobile/catalog/...` 投影同樣帶 `model`；App 目前沒有 3D 套件，只顯示「此商品提供 3D 模型，可在網站查看」與既有圖片。
+- App：`/mobile/catalog/...` 投影同樣帶 `model`；App 以 `model_viewer_plus` 顯示（開啟 3D 畫面時才建立），失敗退回圖片與提示。
 
 ### 9.5 資料（V43，只新增）
 
@@ -629,3 +629,56 @@
 - 權限接續 V42 之後的 id：`models.read`（admin_router 依商品管理頁，不另開選單）、`models.write`、`models.activate`。管理員全部；一般員工只有 `models.read`。
 - 開關：`shop.models.enabled`（公開顯示）、`shop.models.write-enabled`（後台上傳），預設皆 false；`shop.models.max-bytes` 預設 15 MB。
 - 測試：以程式產生的最小合法 GLB（含內嵌 PNG）與各種竄改（外部 uri、data uri、Draco、超過上限、bufferView 越界、長度不符、重複 key、JPEG 偽裝）驗證；整合測試涵蓋冪等、版本衝突、單一 ACTIVE、權利確認、AR 需 realScale、公開投影與 404、cleanup。**沒有用真實模型檔或實機 AR 驗證**，列入 `CLOUD_LOCAL_FOLLOWUP.md`。
+
+
+## §10 多語系與多幣別參考價（Phase 10，V44）
+
+### 10.1 原則
+
+- 支援語系：`zh-Hant`（預設、權威內容）、`en`、`ja`。所有公開讀取端點接受 `?locale=`；未給、不支援或格式錯誤一律視為 `zh-Hant`（不回 400，不讀 Cookie，不依 Accept-Language 自動切換，避免快取混雜）。
+- **翻譯缺少時退回繁中**：逐欄位退回，回應帶 `contentLocale`（整體實際語系：全部欄位都有譯文才是請求語系，否則 `zh-Hant`）與 `translatedFields`（實際使用譯文的欄位清單）。前端在退回時顯示「此內容尚未提供{語言}版本，以下為繁體中文」。
+- **不自動翻譯**：不接機器翻譯／AI 翻譯；譯文全部由員工輸入。政策頁（POLICY／PAGE）不提供譯文，en／ja 介面照常顯示繁中內容並標示「本頁僅提供繁體中文版本，以中文為準」。
+- 訂單、付款、發票、退款、通知內容與快照一律維持既有繁中與 TWD，不因語系變動。
+- 多幣別僅為**參考價**：TWD 以外只用於顯示，結帳、訂單、付款、退款、報表全部 TWD。所有顯示外幣處都要帶固定文字（API 回）：「外幣金額僅供參考，依 {生效時間} 匯率換算，實際以新台幣結帳」。
+
+### 10.2 商品與主檔譯文（管理）
+
+- 可翻譯欄位：商品 `title`（≤120）、`description`（≤8000）、`specNote`（≤2000）；主檔（品牌／作品／分類）`name`（≤100）。長度以 UTF-16 計（與既有 DTO 一致）。空字串或 null 代表「沒有該欄位譯文」，該欄位退回繁中。
+- `GET /admin/products/{productId}/translations`：回 `en`／`ja` 兩筆（不存在則欄位為 null、`version=0`）。
+- `PUT /admin/products/{productId}/translations/{locale}`（`{requestId, expectedVersion, title, description, specNote}`）：`locale` 僅 `en|ja`；`expectedVersion=0` 表示建立。冪等：全域 requestId＋actor＋目標＋內容指紋；相同重送回原結果，不同內容 409。版本不符 409（不自動覆寫）。
+- `GET /admin/masters/{masterId}/translations`、`PUT /admin/masters/{masterId}/translations/{locale}`（`{requestId, expectedVersion, name}`）同規則。
+- 稽核 `catalog_translation_event`（request_id、actor、target_type `PRODUCT|MASTER`、target_id、locale、before／after version、fingerprint、created_at），與譯文版本同交易，稽核失敗全部回滾。不提供刪除 API；清空欄位即視為無譯文（保留稽核）。
+- 鎖順序：actor／live grant → master guard → product（或 master）→ 譯文列，與既有商品／主檔寫入一致。
+- 權限（id 從 426 起）：`i18n.read`（讀譯文，一般員工有）、`i18n.write`（寫商品與主檔譯文）。
+
+### 10.3 公開讀取
+
+- 商品列表、搜尋、詳情、facet、行事曆、推薦（含 `/mobile/...` 別名）接受 `locale`：`title`／`description`／`specNote`／`brand`／`category`／`work` 依 10.1 逐欄位退回；另回 `contentLocale`、`translatedFields`。
+- 關鍵字搜尋：`q` 同時比對繁中與請求語系的譯文 title（不跨其他語系）。
+- 語意搜尋、以圖搜圖、政策小幫手、AI 草稿不受語系影響（仍用繁中索引）。
+- SEO：
+  - `SeoService` 接受 `?lang=en|ja`（Web 路由使用 `lang` 查詢參數）；head 輸出 `<html lang>` 對應值、本地化 title／description，以及 `<link rel="alternate" hreflang="zh-Hant|en|ja|x-default">`（x-default 指向繁中）。
+  - 只有「該語系 title 有譯文」的商品頁在該語系可被索引；退回繁中的頁面 canonical 指向繁中網址、`noindex,follow`，避免重複內容。
+  - `sitemap.xml` 對每個可索引網址輸出 `xhtml:link` alternates（僅列出可索引的語系版本）。
+
+### 10.4 匯率
+
+- 幣別：`TWD`（基準，固定 1）、`USD`、`JPY`。匯率以「1 單位外幣 = N TWD」（`twdPerUnit`，DECIMAL(18,8)，>0，≤ 6 位有效小數以外的輸入拒絕）保存。
+- `GET /catalog/exchange-rates`（公開、亦有 `/mobile` 別名）：`{base:"TWD", rates:[{currency, twdPerUnit, effectiveAt, rateId}], notice, rounding:{USD:2, JPY:0}}`；未設定的幣別不出現在 rates（前端隱藏該幣別選項）。開關 `shop.fx.enabled` 預設 false，關閉時 `rates:[]`。
+- **換算規則**（Web／App 共用、需有單元測試）：`amount = twdAmount / twdPerUnit`，依幣別小數位 HALF_UP；USD 2 位、JPY 0 位；顯示加「約」與幣別符號（例：約 US$12.34、約 ¥1,234）。不得把參考價用於任何寫入請求。
+- 管理：
+  - `GET /admin/exchange-rates`：目前生效值＋歷史（分頁，新到舊）。
+  - `POST /admin/exchange-rates`（`{requestId, currency, twdPerUnit, effectiveAt?, note, confirmLargeChange}`）：新增一筆歷史並成為生效值（`effectiveAt` 省略為現在；不可早於目前生效值、不可晚於現在＋30 天）。與目前生效值相差 > 20% 時需 `confirmLargeChange=true`，否則 409 `LARGE_CHANGE_CONFIRM_REQUIRED`。冪等：全域 requestId＋actor＋內容指紋。
+  - 歷史不可修改或刪除；更正以新增一筆處理。每幣別以 singleton guard 列鎖序列化，稽核（actor、前值、新值、note）與新列同交易。
+- 權限：`fx.read`（一般員工有）、`fx.write`（管理員）。
+
+### 10.5 資料（V44，只新增）
+
+- `product_translation`（product_id、locale `en|ja`、title、description、spec_note、version、updated_by、updated_at；PK(product_id, locale)；FK catalog_product）
+- `catalog_master_translation`（master_id、locale、name、version、updated_by、updated_at；PK(master_id, locale)）
+- `catalog_translation_event`（見 10.2）
+- `exchange_rate`（id、currency `USD|JPY`、twd_per_unit DECIMAL(18,8)、effective_at、note、created_by、created_at、request_id UNIQUE、fingerprint；INDEX(currency, effective_at)）
+- `exchange_rate_guard`（currency PK，序列化寫入）
+- 權限 426 起：`i18n.read`、`i18n.write`、`fx.read`、`fx.write`；admin_router：譯文在商品編輯頁與主檔頁內（不另開選單），匯率 `/admin/exchange-rates`。管理員全部；一般員工（role 2）`i18n.read`、`fx.read`。
+- 開關：`shop.i18n.enabled`（公開端點是否套用譯文，預設 false：關閉時忽略 `locale`，照舊回繁中且不帶 `translatedFields`）、`shop.fx.enabled`（預設 false）。
+- Web／App 介面字串（含後台）的多語系由前端資源檔處理，不經 API；未翻譯的字串退回繁中。
