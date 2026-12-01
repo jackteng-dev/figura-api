@@ -1,5 +1,26 @@
 # Figura（原 ELPSY Shop） 後端交接
 
+## 2026-12-01：Commerce V3 Phase 8 3D 模型（V43，未 commit／未部署）
+
+- 在 `feat/v3-3d`／HEAD `ac14704` 保留中斷工作的 §9 與核心草稿，完成模型管理、GLB 驗證、公開投影與下載、測試及交接。`git fetch origin main` 因 `.git/FETCH_HEAD` 無寫入權限被拒；改用已連線 GitHub 讀遠端 HANDOFF 與 main `f74480db00bc0cda73f7e21ebc07d698f86b4bba`，和本地 origin/main 一致（tree `ca380b43eb39e16fc997d01d9582fa8f86637da6`）。保留 P1–P7 stack，未更新 refs、未 commit／push／PR／merge。
+- **V43 有 schema／權限變更，先不要 merge**：新增三表、generated column＋UNIQUE 限每商品一個 ACTIVE、420–425 六個精確 path／verb 權限；admin role 1 全部、staff role 2 僅 read、無新選單。V1–V42 的 42 個 migration 已逐一和 HEAD blob hash 比對，零變更。`git diff --stat origin/main` 含前階段堆疊的受保護 resources；本輪只新增 V43，未套用。後續須作者伺服器受控切換與 verify CI。
+- `ProductModelService`：live actor/grant → master guard → product → id 排序 models；全域 requestId＋actor／target／檔案 SHA／正規化 meta／原版本核對；十個未刪版本、DRAFT PATCH、權利確認與時間、AR 需 realScale、啟用時原 ACTIVE 同交易退役、版本與 audit 同交易、DELETED 墓碑。寫入需基礎 models.write／activate 與各 verb grant；普通員工唯讀，重播仍即時查授權。
+- `GlbValidator`：純 Java、無新依賴；有界讀取預設 15 MiB，GLB2 header／chunk／嚴格 UTF-8 JSON 與重複 key、所有外部／data URI 拒絕、PNG／JPEG 表頭共享 ImageDecoder 尺寸限制、官方擴充白名單、bufferView／accessor（含 sparse／矩陣 padding）範圍與複雜度計數。Multipart 最低 file／request 15／16 MiB、threshold ≥ request，保留其他設定，圖片自身 5 MiB 限制不變。
+- S3 沿用既有 ImageObjectStore／私有 bucket，隨機不可變 `models/{uuid}.glb`。獨立 REQUIRES_NEW cleanup reservation 在 PUT 前提交，主交易鎖 queue，綁定成功才 unqueue；回滾／PUT 未知結果保留孤兒。worker 隨 models.write-enabled、十分鐘寬限、SKIP LOCKED、每輪最多 25 筆、有效引用不刪、失敗五分鐘後重試。不是 SQL/S3 分散式原子交易。
+- Catalog PublicView 與 `/mobile/catalog/products`／詳情同 nullable model，僅公開 flag＋PUBLISHED＋ACTIVE；不回 key／actor／內部 note，固定一般／AI notices。GLB 下載含 mobile 別名，MIME／inline／nosniff／Range／If-Range／ETag／304／416、成功一天 public cache；退役／下架／關閉新請求 404，既有快取可能留一天。公開只允精確 GET，寫入仍 Cookie＋CSRF。模型 flags 預設 false，max-bytes 預設 15728640；真正儲存另需既有 shop.images.enabled 與私有 S3 設定。
+- 驗證：JDK 21，預設 offline cache 缺 parent，依指示改用既有 `work/p4-maven-repository`，未下載依賴。離線 compile 通過；最終 **60 項通過，0 failure/error**：GlbValidatorTest 13、ModelContractTest 4、ProductModelServiceTest 6、ModelHttpTest 5（新增共 28）；回歸 ImageDecoderTest 4、JwtAuthenticationFilterTest 7、AiAlgorithmsTest 8、AiContractTest 3、AiPublicServiceTest 4、AiSecurityChainTest 3、ReviewContractTest 3。另 14 個 opt-in 整合案例在執行前明確以 SHOP_MYSQL_INTEGRATION=false 略過，沒有啟動 DB／Redis 整合 context。含真 Spring MVC／Security 鏈、multipart JSON form／file part、staff 寫入／缺 CSRF；GLB 僅程式生成。曾在合併重複 UTF-8 測試時 testCompile 遇到重複變數，已修正並重跑通過。
+- 最終命令：先 `mvn -q -o -Dmaven.repo.local=work/p4-maven-repository compile`，再 `mvn -q -o -Dmaven.repo.local=work/p4-maven-repository test -Dtest=GlbValidatorTest,ModelContractTest,ProductModelServiceTest,ModelHttpTest,ImageDecoderTest,JwtAuthenticationFilterTest,AiAlgorithmsTest,AiContractTest,AiPublicServiceTest,AiSecurityChainTest,ReviewContractTest,ModelCommerceIntegrationTest,ModelDisabledIntegrationTest -Dsurefire.failIfNoSpecifiedTests=false`；PowerShell 各 `-D...` 整組引號，子程序 JAVA_HOME 指向 JDK 21、SHOP_MYSQL_INTEGRATION=false。正式 pom.xml 未改。較早的共享 target 重跑曾出現 JUnit discovery／class 缺失；隔離 `work/p8-verification.pom.xml`／`work/p8-final-target` 的八類 45 項驗證已通過，之後上述原 POM／target 的完整指定測試亦通過。原始日誌／reports 僅在忽略目錄。
+- `ModelCommerceIntegrationTest` **13**＋`ModelDisabledIntegrationTest` **1** 已編譯，**未執行**。環境需 SHOP_MYSQL_INTEGRATION=true 與明確隔離 MySQL／Redis；S3 用記憶體 mock。涵蓋 UUID／內容 409／原版本、權利／授權與比例、十版本、單一 ACTIVE／generated UNIQUE／並發、公開與 mobile／下載、audit 回滾、PUT ACK 遺失／孤兒、墓碑重播／清理重試／有效引用、staff 唯讀／live grant、gates off。worker 測試只挑自己 keys，保留業務歷史。
+- 文件：新增 Blender／GLB 製作與權利清單，更新 V43 資料庫／旗標／進度／本地待辦。P7 row 按作者指定標為 API #28／Web #34／App #18 實作完成，真模型／瀏覽器／裝置未驗證；下方 P7 為初次實作歷史。
+- 未完成／下一步：全新隔離環境套 V43、上述 14 整合案例與完整 mvn package；真 GLB／SeaweedFS／WebGL／proxy cache／Android Scene Viewer／iOS Quick Look／真實比例與效能。Web／App P8 UI 未做，API 不產生 USDZ 或追蹤 AR。這些已列 CLOUD_LOCAL_FOLLOWUP；本輪不跑 Docker、不接 DB／Redis、不做部署。本地保留預期未提交成果，不宣稱乾淨。
+
+本輪完整變更檔案（28 個，含中斷草稿；非 P1–P7 stack 清單）：
+
+- 文件（7）：`docs/HANDOFF.md`、`docs/CLOUD_LOCAL_FOLLOWUP.md`、`docs/commerce-v3/COMMERCE_V3_API_CONTRACT.md`、`COMMERCE_V3_DATABASE.md`、`COMMERCE_V3_PROGRESS.md`、`COMMERCE_V3_SERVER_HANDOFF.md`、`COMMERCE_V3_3D_WORKFLOW.md`（後五個均在 docs/commerce-v3）。
+- 主程式（13，以下均在 src/main/java/dev/jackteng/figura）：`config/MultipartMemoryConfig.java`、`controller/CatalogController.java`、`controller/ProductModelController.java`、`dto/CatalogPayloads.java`、`dto/ModelPayloads.java`、`service/CatalogService.java`、`service/ImageDecoder.java`、`service/GlbValidator.java`、`service/ProductModelService.java`、`service/ProductModelStore.java`、`service/ModelCleanupService.java`、`utils/JwtAuthenticationFilter.java`、`utils/SecurityConfig.java`。
+- Migration（1）：`src/main/resources/db/demo-migration/V43__product_3d_models.sql`。
+- 測試（7，以下均在 src/test/java/dev/jackteng/figura）：`GlbFixtures.java`、`ModelHttpTest.java`、`ModelCommerceIntegrationTest.java`、`ModelDisabledIntegrationTest.java`、`service/GlbValidatorTest.java`、`service/ModelContractTest.java`、`service/ProductModelServiceTest.java`。
+
 ## 2026-12-01：Commerce V3 Phase 7 本機 AI（V42，未 commit／未部署）
 
 - 延續 `feat/v3-ai`，HEAD `272d519`（P6 API PR #27 head）；開始時保留已修改的 API 合約 §8 與六個未追蹤 AI 基礎類別，沒有重置／覆寫已有工作。`git fetch origin main` 因 `.git/FETCH_HEAD` 唯讀被拒，改以連線 GitHub 讀遠端 HANDOFF、main commit `f74480db00bc0cda73f7e21ebc07d698f86b4bba`、tree `ca380b43eb39e16fc997d01d9582fa8f86637da6`，與本地 origin/main／tree 一致；保留 stack，沒有更新 refs。

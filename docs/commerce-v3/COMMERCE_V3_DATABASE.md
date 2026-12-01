@@ -1,5 +1,23 @@
 # Commerce V3 資料庫變更
 
+## V43：商品 3D 模型（Phase 8，2026-12-01）
+
+`feat/v3-3d`，疊在 P1–P7；契約 §9。**這個 PR 有 schema／權限變更，需作者在伺服器受控切換，先不要 merge。** 新增 `V43__product_3d_models.sql`，V1–V42 不改。本輪不連 DB／Redis，沒有套用 migration。
+
+| 新表 | 約束與用途 |
+|---|---|
+| `product_model_asset` | immutable 隨機 object key／SHA／大小／複雜度、來源授權與 AI／AR、權利確認者／時間、建立者、樂觀版本；UNIQUE(product_id,version_no)；generated `active_product_id`＋UNIQUE 限單一 ACTIVE；DELETED 保留墓碑 |
+| `product_model_event` | 全域 requestId、DB actor username、目標與 action／指紋／前後版本；啟用另記原 ACTIVE 被退役的 id 與前後版本；與資產狀態同交易 |
+| `product_model_cleanup` | 與 V11 相同的 queue／十分鐘寬限／attempts；無 FK，REQUIRES_NEW reservation 在 PUT 前獨立提交；主交易鎖 queue，成功綁定才 unqueue；失敗與程序中斷保留孤兒清理 |
+
+V42 最大權限 419，V43 使用 420–425：`models.read`、`models.write`、`models.write.patch`、`models.write.delete`、`models.activate`、`models.activate.retire`。後三種 write／retire alias 使每個 URL＋verb 精確且唯一匹配；服務另檢查對應 `models.write`／`models.activate` 基礎能力，PATCH 確認權利需 activate。role 1 全部，role 2 只有 420；admin_router 全為 NULL，不新增選單。`ModelContractTest` 比對 V42 編號與六個端點。
+
+鎖序為 live actor/grant → master guard → product → models（id 排序）。product 鎖序列化十版本上限與 version_no 分配；DELETED 不計上限且不重用編號。冪等核對 actor／product／model／action／正規化 meta／原版本／來源 bytes SHA。同 UUID 改內容 409；重播原事件＋目前狀態。啟用／退役與 audit 同交易，audit 失敗全部回滾；SQL/S3 並非分散式原子交易。
+
+物件為既有私有 S3 bucket 下 `models/{uuid}.glb`。cleanup 只刪無任何未刪除模型引用的 key，失敗延後五分鐘；每輪最多 25 筆短交易、SKIP LOCKED，由 models.write-enabled 控制。公開 model 只在 enabled＋PUBLISHED＋ACTIVE，無 object key／內部 note／actor；舊商品投影增加 nullable model，mobile 同投影。V43 不修改舊表或既有資料列，但新增權限資料，不能由一般 CD 自動套用。
+
+單元／HTTP 測試見 PROGRESS；`ModelCommerceIntegrationTest`／`ModelDisabledIntegrationTest` 已編譯、未執行，需全新隔離 MySQL／Redis 驗證 SQL、generated UNIQUE、並發與回滾。物件使用記憶體 mock，無需 SeaweedFS。真 GLB／裝置 AR 待驗收。
+
 ## V42：本機 AI（Phase 7，2026-12-01）
 
 `feat/v3-ai`；依 API 合約 §8。**新增 schema／權限位於受保護路徑，須作者伺服器受控切換，先不要 merge。** 本輪未套 migration、未連 DB／Redis、未 commit；V1–V41 不改。

@@ -34,6 +34,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain) throws ServletException, IOException {
         String path = request.getServletPath();
+        if (modelPublicRoute(path,request.getMethod()) || mobileCatalogRoute(path,request.getMethod())) { chain.doFilter(request,response); return; }
         if (aiPublicRoute(path,request.getMethod())) {
             // Public POSTs retain the normal CSRF chain, including /mobile public variants.
             // Optional credentials are used only for the additional per-customer support limit.
@@ -114,6 +115,14 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         var principal = new CustomUserDetails(user.getUsername(), user.getId(), authorities);
         SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(principal, null, authorities));
         try { chain.doFilter(request, response); } finally { SecurityContextHolder.clearContext(); }
+    }
+    public static boolean modelPublicRoute(String path,String method) {
+        return "GET".equals(method) && new AntPathMatcher().match(
+            path.startsWith("/api/mobile/")?"/api/mobile/catalog/products/*/model/*":"/api/catalog/products/*/model/*",path);
+    }
+    public static boolean mobileCatalogRoute(String path,String method) {
+        return "GET".equals(method) && (path.equals("/api/mobile/catalog/products")
+            || new AntPathMatcher().match("/api/mobile/catalog/products/*",path));
     }
     public static boolean aiPublicRoute(String path,String method) {
         return (method.equals("GET")&&Set.of("/api/catalog/semantic-search","/api/mobile/catalog/semantic-search").contains(path))
