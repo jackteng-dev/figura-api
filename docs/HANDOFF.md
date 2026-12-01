@@ -1,5 +1,21 @@
 # Figura（原 ELPSY Shop） 後端交接
 
+## 2026-12-01：Phase 8 四項 P2 review 修正（`feat/v3-3d`／HEAD `2457f3c`，未 commit／push）
+
+- 公開模型改用 `ImageObjectStore.getRange` → S3 GetObject Range 串流，以固定 8 KiB buffer 複製；ETag 使用 DB 已保存 SHA-256，不再完整讀取或重新雜湊。保留 304／206／416，新增公開 HEAD 且不讀物件；Web／mobile 共用四個下載名額，忙碌回 503「服務忙碌，請稍後再試」與 Retry-After: 1，例外／斷線亦釋放名額並關閉串流。
+- 新增最高優先 `MultipartRequestLimitFilter`，在 Security／multipart 解析前要求 Content-Length，chunked／未知長度回 411；精確模型 POST request 上限 16 MiB，其餘一律 6 MiB，超過回 413。YAML 仍為 file 5 MB／request 6 MB；容器 ceiling 最低 15／16 MiB，保留較大有界設定，threshold 永遠 ≥ request（無法表示的設定直接啟動失敗，避免落地）。既有各服務檔案限制保留。
+- `GlbValidator` 在任何 sparse 索引掃描前預檢：全檔 sparse 元素累計 ≤2,000,000；所有 accessor 的 decoded bytes 單筆 ≤32 MiB、合計 ≤64 MiB，含未使用、共用 BIN、無 bufferView、morph／動畫／skin。Morph 屬性 count 必須等於基礎 POSITION，另核對 animation sampler／channel 與 inverseBindMatrices 參照、類型、數量。
+- 回歸涵蓋一 byte Range、HEAD／304／416 不讀 storage、第五個下載拒絕與失敗後恢復、S3 Range 與串流關閉、圖片搜尋 7 MiB 在 controller／限流前 413、模型 15 MiB 通過 filter、缺長度／chunked 拒絕、4000 accessor 重用百萬 sparse 索引、decoded 邊界、100M-count sparse morph target。記憶體物件 stub 改支援 Range；既有 multipart 測試補 Content-Length，以保留原本權限／CSRF／業務斷言。
+- 驗證：JDK 21，預設 Maven offline cache 缺 Spring parent，改用既有 `work/p4-maven-repository`，沒有下載依賴。`mvn -q -o -Dmaven.repo.local=work/p4-maven-repository test -Dtest='Glb*,Model*,ProductModelServiceTest,Ai*'` 通過：**95 項，61 成功、34 opt-in DB 整合略過，0 failure/error**；同參數 `package` 亦通過（未跳測試，非全套測試）。`SHOP_MYSQL_INTEGRATION=false`，未啟動／連線 DB、Redis、S3。首輪新增測試 URI／servletPath 不一致，已修正後完整重跑通過。
+- `git diff --check` 通過；V1–V43 migrations 與 `application.yml` 均和本輪 HEAD 零差異。本輪沒有受保護路徑修改；與 origin/main 的既有 P1–P8 stack 仍含 V35–V43，後續 merge 仍需受控切換。`git fetch` 因 `.git/FETCH_HEAD` 唯讀失敗；GitHub 工具確認 main 仍為 `f74480db00bc0cda73f7e21ebc07d698f86b4bba`，與本地 origin/main 相同，已讀遠端 HANDOFF，保留指定 HEAD。
+- 下一步：作者執行隔離 DB 整合與真 SeaweedFS／瀏覽器下載驗收；本輪沒有 commit、push、PR 或部署，成果留工作目錄。
+
+本輪變更檔案（26 個；以下 Java 相對於 `src/main/java/dev/jackteng/figura`，測試相對於 `src/test/java/dev/jackteng/figura`）：
+
+- 程式（8）：`config/ImageStorageConfig.java`、`config/MultipartMemoryConfig.java`、`config/MultipartRequestLimitFilter.java`（新增）、`controller/ProductModelController.java`、`service/ImageObjectStore.java`、`service/ProductModelService.java`、`service/GlbValidator.java`、`utils/JwtAuthenticationFilter.java`。
+- 測試（15）：`ModelHttpTest.java`、`ModelMultipartLimitTest.java`（新增）、`config/ModelObjectStoreTest.java`（新增）、`service/GlbValidatorTest.java`、`service/ModelContractTest.java`、`service/ProductModelServiceTest.java`、`ModelCommerceIntegrationTest.java`、`ModelDisabledIntegrationTest.java`、`AiSecurityChainTest.java`、`AiCommerceIntegrationTest.java`、`AiDisabledIntegrationTest.java`、`ImageIntegrationTest.java`、`ImportCommerceIntegrationTest.java`、`ImportDisabledIntegrationTest.java`、`ReviewCommerceIntegrationTest.java`。
+- 文件（3）：`docs/HANDOFF.md`、`docs/commerce-v3/COMMERCE_V3_API_CONTRACT.md` §9、`docs/commerce-v3/COMMERCE_V3_3D_WORKFLOW.md`。
+
 ## 2026-12-01：Commerce V3 Phase 8 3D 模型（V43，未 commit／未部署）
 
 - 在 `feat/v3-3d`／HEAD `ac14704` 保留中斷工作的 §9 與核心草稿，完成模型管理、GLB 驗證、公開投影與下載、測試及交接。`git fetch origin main` 因 `.git/FETCH_HEAD` 無寫入權限被拒；改用已連線 GitHub 讀遠端 HANDOFF 與 main `f74480db00bc0cda73f7e21ebc07d698f86b4bba`，和本地 origin/main 一致（tree `ca380b43eb39e16fc997d01d9582fa8f86637da6`）。保留 P1–P7 stack，未更新 refs、未 commit／push／PR／merge。

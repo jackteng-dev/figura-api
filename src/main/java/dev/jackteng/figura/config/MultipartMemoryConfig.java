@@ -5,23 +5,21 @@ import org.springframework.boot.autoconfigure.web.servlet.MultipartProperties;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.util.unit.DataSize;
 
 /**
- * Keeps multipart parts in memory, including 15 MiB GLB files plus metadata.
- * so public image search never writes visitor images to the container temp directory.
- * Other upload services retain their own 5 MiB checks. Larger configured limits are preserved.
+ * Container ceiling for model uploads. MultipartRequestLimitFilter applies route limits
+ * before security or parsing; keep the configured 5/6 MiB defaults unchanged.
  */
 @Configuration
 @EnableConfigurationProperties(MultipartProperties.class)
 public class MultipartMemoryConfig {
     @Bean
     public MultipartConfigElement multipartConfigElement(MultipartProperties properties) {
-        // Other upload services retain their own 5 MiB checks.
-        if(properties.getMaxFileSize().toBytes()<15728640)properties.setMaxFileSize(DataSize.ofBytes(15728640));
-        if(properties.getMaxRequestSize().toBytes()<16777216)properties.setMaxRequestSize(DataSize.ofBytes(16777216));
-        DataSize request = properties.getMaxRequestSize();
-        if(properties.getFileSizeThreshold().toBytes()<request.toBytes())properties.setFileSizeThreshold(request);
-        return properties.createMultipartConfig();
+        long file=properties.getMaxFileSize().toBytes(),request=properties.getMaxRequestSize().toBytes();
+        if(file<0||request<0)throw new IllegalArgumentException("Multipart limits must be bounded to guarantee in-memory parsing");
+        file=Math.max(file,15L*1048576);request=Math.max(request,16L*1048576);
+        long threshold=Math.max(properties.getFileSizeThreshold().toBytes(),request);
+        if(threshold>Integer.MAX_VALUE)throw new IllegalArgumentException("Multipart memory threshold exceeds servlet capacity");
+        return new MultipartConfigElement(properties.getLocation(),file,request,(int)threshold);
     }
 }

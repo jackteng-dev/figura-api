@@ -594,11 +594,12 @@
 ### 9.2 GLB 驗證（伺服器端，純 Java，不新增依賴）
 
 上傳 `POST /admin/products/{productId}/models`（multipart：`file`＋`meta` JSON `{requestId, sourceType, licenseName, licenseUrl, attribution, aiGenerated, note}`）：
-- 檔案 ≤ `shop.models.max-bytes`（預設 15 MB）；multipart 仍在記憶體處理。
+- 檔案 ≤ `shop.models.max-bytes`（預設 15 MiB）；multipart 仍在記憶體處理。所有 multipart 必須帶 Content-Length；缺少、未知長度或 chunked 回 411。最高優先 filter 在 Security／multipart 解析前限制 request：僅精確 `POST /api/admin/products/{id}/models` 為 16 MiB，其餘路徑／方法為 6 MiB，超過回 413。`application.yml` 保持 file 5 MB／request 6 MB；容器 ceiling 最低 file 15 MiB／request 16 MiB，threshold ≥ request，保留較大的有界 operator 設定，不降低全記憶體保證。其他服務既有檔案大小限制不變。
 - 結構：magic `glTF`、version 2、header length 等於實際長度；chunk 對齊 4 bytes；第一個 chunk 為 JSON（≤ 1 MB，嚴格解析、拒絕重複 key），最多一個 BIN chunk。
 - **不允許外部資源**：`buffers[].uri`、`images[].uri` 一律拒絕（含 data URI）；圖片必須以 `bufferView` 內嵌，`mimeType` 只能 `image/png`／`image/jpeg`，以既有圖片解碼的尺寸檢查（≤ 4096×4096）讀表頭驗證。
 - **擴充白名單**：`extensionsUsed`／`extensionsRequired` 只允許 `KHR_materials_*`（官方材質擴充）、`KHR_texture_transform`、`KHR_mesh_quantization`、`KHR_materials_variants`；其他一律拒絕，特別是 `KHR_draco_mesh_compression`、`EXT_meshopt_compression`、`KHR_texture_basisu`（前端需另外下載解碼器）。
 - **複雜度上限**：nodes ≤ 2,000、meshes ≤ 500、materials ≤ 200、images ≤ 16、animations ≤ 50；以 accessors 估算三角形 ≤ 500,000、頂點 ≤ 1,000,000；所有 `bufferView` 範圍都在 BIN chunk 內、`accessor` 範圍不溢位。
+- 所有 accessor（包含未引用、無 bufferView、sparse、morph／動畫／skin）先計算 `count × components × componentSize`：單筆 ≤32 MiB、全檔合計 ≤64 MiB；共用 BIN 範圍仍逐筆計入。全檔 sparse.count 累計 ≤2,000,000，全部預算先檢查再掃描索引。Morph target 每個屬性 count 必須等於 primitive 基礎 POSITION；動畫 sampler input/output 與 skin inverseBindMatrices 也核對參照及類型。
 - 驗證失敗回 400 與通用原因（不回內部偏移量或檔案內容）。
 - 儲存：沿用 S3 私有 bucket，不可變隨機 key `models/{uuid}.glb`；SQL 與物件儲存之間沿用 V11 的「獨立已提交 cleanup queue」模式處理失敗與孤兒物件。
 
@@ -616,7 +617,7 @@
 ### 9.4 公開 API
 
 - 既有公開商品投影新增 `model`（只在開關開啟、商品已上架且有 ACTIVE 模型時）：`{id, url, sizeBytes, aiGenerated, sourceType, attribution, licenseName, licenseUrl, arEnabled, notices:[...] }`，不回 object key、確認者或內部備註。
-- `GET /catalog/products/{productId}/model/{id}`：回 `model/gltf-binary`，`X-Content-Type-Options: nosniff`，`Content-Disposition: inline`。只在該模型目前為 ACTIVE 且商品已上架時回 200，否則 404。因 key 不可變，回 `Cache-Control: public, max-age=86400`（退役後新請求 404，已快取的最長 1 天）。支援 `Range`／`ETag`（SHA-256）。
+- `GET`／`HEAD /catalog/products/{productId}/model/{id}`：回 `model/gltf-binary`，`X-Content-Type-Options: nosniff`，`Content-Disposition: inline`。只在該模型目前為 ACTIVE 且商品已上架時回 200，否則 404。因 key 不可變，回 `Cache-Control: public, max-age=86400`（退役後新請求 404，已快取的最長 1 天）。支援單一 `Range`／`If-Range`、206／416 與 `If-None-Match` 304。ETag 直接使用已儲存 SHA-256，不逐次下載或重算雜湊；GET 以 S3 GetObject Range 串流，固定 8 KiB buffer，HEAD／304／416 不開物件串流。每個應用程式全域最多四個模型下載（含 mobile 別名），忙碌回 503「服務忙碌，請稍後再試」與 `Retry-After: 1`，成功或失敗都釋放名額。
 - App：`/mobile/catalog/...` 投影同樣帶 `model`；App 目前沒有 3D 套件，只顯示「此商品提供 3D 模型，可在網站查看」與既有圖片。
 
 ### 9.5 資料（V43，只新增）

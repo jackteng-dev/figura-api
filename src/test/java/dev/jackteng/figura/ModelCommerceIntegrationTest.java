@@ -31,6 +31,7 @@ class ModelCommerceIntegrationTest extends FinanceIntegrationSupport {
     @BeforeEach void storage(){
         doAnswer(i->{String key=i.getArgument(0);ownKeys.add(key);memory.put(key,((byte[])i.getArgument(1)).clone());return null;}).when(objects).put(anyString(),any(),anyString());
         doAnswer(i->{byte[] value=memory.get(i.getArgument(0));if(value==null)throw new IllegalStateException("synthetic missing object");return value.clone();}).when(objects).get(anyString());
+        doAnswer(i->{byte[] value=memory.get(i.getArgument(0));if(value==null)throw new IllegalStateException("synthetic missing object");long start=i.getArgument(1),end=i.getArgument(2);return new java.io.ByteArrayInputStream(value,(int)start,(int)(end-start+1));}).when(objects).getRange(anyString(),anyLong(),anyLong());
         doAnswer(i->{memory.remove(i.getArgument(0));return null;}).when(objects).delete(anyString());
         // The explicit worker invocation must never process another test's queue entries.
         doAnswer(i->{if(ownKeys.isEmpty())return null;var keys=new ArrayList<>(ownKeys);return jdbc.query("SELECT object_key FROM product_model_cleanup WHERE object_key IN ("+String.join(",",Collections.nCopies(keys.size(),"?"))+") AND not_before<=CURRENT_TIMESTAMP(6) ORDER BY not_before,object_key LIMIT 1 FOR UPDATE SKIP LOCKED",(r,n)->r.getString(1),keys.toArray()).stream().findFirst().orElse(null);}).when(models).nextCleanup();
@@ -44,7 +45,7 @@ class ModelCommerceIntegrationTest extends FinanceIntegrationSupport {
     private String path(Fixture f){return "/admin/products/"+f.product()+"/models";}
     private Map<String,Object> meta(){return new HashMap<>(Map.of("requestId",uuid(),"sourceType","SELF_MADE","aiGenerated",false,"note","合成模型"));}
     private MvcResult upload(Client a,Fixture f,Map<String,Object> meta,byte[] bytes,int status)throws Exception{
-        var b=multipart("/figura/api"+path(f)).file(new MockMultipartFile("file","../../ignored.glb","application/octet-stream",bytes)).file(new MockMultipartFile("meta","","application/json",json.writeValueAsBytes(meta))).contextPath("/figura").servletPath("/api"+path(f));
+        var b=multipart("/figura/api"+path(f)).file(new MockMultipartFile("file","../../ignored.glb","application/octet-stream",bytes)).file(new MockMultipartFile("meta","","application/json",json.writeValueAsBytes(meta))).header("Content-Length",bytes.length+json.writeValueAsBytes(meta).length+1024).contextPath("/figura").servletPath("/api"+path(f));
         if(a!=null)b.cookie(a.cookies().toArray(jakarta.servlet.http.Cookie[]::new)).header("X-XSRF-TOKEN",a.csrf());var result=mvc.perform(b).andReturn();assertEquals(status,result.getResponse().getStatus(),text(result));return result;
     }
     private JsonNode upload(Client a,Fixture f)throws Exception{return data(upload(a,f,meta(),GlbFixtures.minimal(),200)).path("current");}

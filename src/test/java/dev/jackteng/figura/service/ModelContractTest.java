@@ -42,6 +42,7 @@ class ModelContractTest {
     @Test void publicMatchersAllowOnlyExactGetPaths() {
         for(String prefix:List.of("/api","/api/mobile")){
             String path=prefix+"/catalog/products/p/model/m";assertTrue(JwtAuthenticationFilter.modelPublicRoute(path,"GET"));
+            assertTrue(JwtAuthenticationFilter.modelPublicRoute(path,"HEAD"));
             for(String verb:List.of("POST","PATCH","DELETE","PUT"))assertFalse(JwtAuthenticationFilter.modelPublicRoute(path,verb));
             for(String path2:List.of(path+"/extra",prefix+"/admin/products/p/models",prefix+"/catalog/products/p/model"))assertFalse(JwtAuthenticationFilter.modelPublicRoute(path2,"GET"));
         }
@@ -51,8 +52,12 @@ class ModelContractTest {
     @Test void multipartStaysInMemoryAt15MiBAndPreservesLargerConfiguredLimits() {
         var p=new MultipartProperties();p.setMaxFileSize(DataSize.ofMegabytes(5));p.setMaxRequestSize(DataSize.ofMegabytes(6));
         var config=new MultipartMemoryConfig().multipartConfigElement(p);assertEquals(15728640,config.getMaxFileSize());assertEquals(16777216,config.getMaxRequestSize());assertTrue(config.getFileSizeThreshold()>=config.getMaxRequestSize());
+        assertEquals(DataSize.ofMegabytes(5),p.getMaxFileSize());assertEquals(DataSize.ofMegabytes(6),p.getMaxRequestSize());
+        p.setMaxRequestSize(DataSize.ofMegabytes(22));p.setFileSizeThreshold(DataSize.ofBytes(0));
+        assertEquals(22*1048576,new MultipartMemoryConfig().multipartConfigElement(p).getFileSizeThreshold());
         p.setMaxFileSize(DataSize.ofMegabytes(20));p.setMaxRequestSize(DataSize.ofMegabytes(22));p.setFileSizeThreshold(DataSize.ofMegabytes(24));
         config=new MultipartMemoryConfig().multipartConfigElement(p);assertEquals(20*1048576,config.getMaxFileSize());assertEquals(22*1048576,config.getMaxRequestSize());assertEquals(24*1048576,config.getFileSizeThreshold());
+        p.setMaxRequestSize(DataSize.ofBytes(-1));assertThrows(IllegalArgumentException.class,()->new MultipartMemoryConfig().multipartConfigElement(p));
     }
     @Test void unknownCommandFieldsCannotSupplyActorOrObjectKey() {
         var json=new ObjectMapper().disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES);

@@ -101,4 +101,59 @@ class GlbValidatorTest {
         // A byte MAT3 requires 12 bytes per element, not 9.
         tamper(r->{var a=r.withArray("accessors").addObject();a.put("bufferView",0).put("componentType",5121).put("type","MAT3").put("count",4);});
     }
+    private ObjectNode sparseFile(int accessorCount,int count)throws Exception {
+        var root=(ObjectNode)new com.fasterxml.jackson.databind.ObjectMapper().readTree("{\"asset\":{\"version\":\"2.0\"}}");
+        root.putArray("buffers").addObject().put("byteLength",count*5);
+        var views=root.putArray("bufferViews");views.addObject().put("buffer",0).put("byteLength",count*4);views.addObject().put("buffer",0).put("byteOffset",count*4).put("byteLength",count);
+        var a=new com.fasterxml.jackson.databind.ObjectMapper().createObjectNode().put("componentType",5121).put("type","SCALAR").put("count",count);
+        var sparse=a.putObject("sparse");sparse.put("count",count);sparse.putObject("indices").put("bufferView",0).put("componentType",5125);sparse.putObject("values").put("bufferView",1);
+        var accessors=root.putArray("accessors");for(int i=0;i<accessorCount;i++)accessors.add(a);
+        return root;
+    }
+    @Test void fourThousandAccessorsSharingMillionIndicesAreRejectedBeforeScanning()throws Exception {
+        int count=1000000;byte[] bin=new byte[count*5];var b=ByteBuffer.wrap(bin).order(ByteOrder.LITTLE_ENDIAN);for(int i=0;i<count;i++)b.putInt(i);
+        byte[] attack=glb(sparseFile(4000,count),bin);assertTrue(attack.length<6*1048576);
+        assertTimeoutPreemptively(java.time.Duration.ofSeconds(5),()->bad(attack));
+        // Isolate the sparse budget from the separate decoded-byte budget (only 3 MiB decoded).
+        assertEquals(new GlbValidator.Counts(0,0,0),validator.validate(glb(sparseFile(2,count),bin),LIMIT));
+        bad(glb(sparseFile(3,count),bin));
+    }
+    @Test void everyAccessorIncludingUnusedAndZeroInitializedHasPerAccessorAndWholeFileBudget()throws Exception {
+        var json=new com.fasterxml.jackson.databind.ObjectMapper();
+        var root=json.createObjectNode();root.putObject("asset").put("version","2.0");var accessors=root.putArray("accessors");
+        var a=accessors.addObject().put("componentType",5121).put("type","SCALAR").put("count",32*1048576);
+        assertEquals(new GlbValidator.Counts(0,0,0),validator.validate(glb(root,null),LIMIT));
+        a.put("count",32*1048576+1);bad(glb(root,null));a.put("count",32*1048576);
+        accessors.add(a.deepCopy());assertEquals(0,validator.validate(glb(root,null),LIMIT).vertices());
+        accessors.addObject().put("componentType",5121).put("type","SCALAR").put("count",1);bad(glb(root,null));
+        // Decoded components, rather than only count, are charged (including matrices).
+        for(String type:List.of("VEC3","MAT4")){accessors.removeAll();accessors.addObject().put("componentType",5126).put("type",type).put("count",3000000);bad(glb(root,null));}
+    }
+    @Test void sparseMorphTargetsMustFitDecodedBudgetAndMatchBasePositionCount()throws Exception {
+        for(int count:List.of(100000000,4,3)){
+            byte[] image=png(1,1);var root=json(image.length);var a=root.withArray("accessors").addObject().put("componentType",5126).put("type","VEC3").put("count",count);
+            var sparse=a.putObject("sparse");sparse.put("count",1);sparse.putObject("indices").put("bufferView",0).put("componentType",5121);sparse.putObject("values").put("bufferView",0);
+            ((ObjectNode)root.path("meshes").get(0).path("primitives").get(0)).putArray("targets").addObject().put("POSITION",1);
+            byte[] bytes=glb(root,bin(image));if(count==3)assertEquals(3,validator.validate(bytes,LIMIT).vertices());else bad(bytes);
+        }
+        tamper(r->((ObjectNode)r.path("meshes").get(0).path("primitives").get(0)).putArray("targets").addObject().put("NORMAL",99));
+    }
+    @Test void animationAndSkinAccessorsAreBudgetedAndReferencesAndTypesAreValidated()throws Exception {
+        for(String use:List.of("input","output","inverseBindMatrices")){
+            tamper(root->{root.withArray("accessors").addObject().put("componentType",5126).put("type",use.equals("inverseBindMatrices")?"MAT4":"SCALAR").put("count",100000000);
+                if(use.equals("inverseBindMatrices"))root.putArray("skins").addObject().put("inverseBindMatrices",1).putArray("joints").add(0);
+                else root.putArray("animations").addObject().putArray("samplers").addObject().put("input",use.equals("input")?1:0).put("output",use.equals("output")?1:0);
+            });
+        }
+        byte[] image=png(1,1);var root=json(image.length);
+        root.withArray("accessors").addObject().put("componentType",5126).put("type","SCALAR").put("count",3);
+        var animation=root.putArray("animations").addObject();var sampler=animation.putArray("samplers").addObject().put("input",1).put("output",0);
+        animation.putArray("channels").addObject().put("sampler",0).putObject("target").put("node",0).put("path","translation");
+        root.withArray("accessors").addObject().put("componentType",5126).put("type","MAT4").put("count",1);
+        var skin=root.putArray("skins").addObject().put("inverseBindMatrices",2);skin.putArray("joints").add(0);
+        assertEquals(3,validator.validate(glb(root,bin(image)),LIMIT).vertices());
+        sampler.put("input",99);bad(glb(root,bin(image)));sampler.put("input",1).put("output",99);bad(glb(root,bin(image)));sampler.put("output",0);
+        sampler.put("interpolation","CUBICSPLINE");bad(glb(root,bin(image)));sampler.remove("interpolation");
+        skin.put("inverseBindMatrices",0);bad(glb(root,bin(image)));skin.put("inverseBindMatrices",99);bad(glb(root,bin(image)));
+    }
 }

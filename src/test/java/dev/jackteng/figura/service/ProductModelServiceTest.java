@@ -38,4 +38,24 @@ class ProductModelServiceTest {
         when(store.request(request)).thenReturn(new Event(request,2,"other",product,model,"DELETE",1,2,"different",null,null,null,null,null));
         status(409,()->service.command(product,model,"DELETE",new Command(request,1),actor));verify(store,never()).state(any(),anyString());
     }
+    @Test void tinyDownloadUsesOnlyStoreRangeAndAlwaysClosesStream()throws Exception {
+        var asset=new ProductModelStore.Asset(view("ACTIVE",1,true),"key","stored-sha-without-rehash");
+        var input=spy(new java.io.ByteArrayInputStream(new byte[]{42}));when(objects.getRange("key",10,10)).thenReturn(input);
+        var output=new java.io.ByteArrayOutputStream();service.content(asset,10,10,output);
+        assertArrayEquals(new byte[]{42},output.toByteArray());verify(input).close();verify(objects,never()).get(anyString());verifyNoInteractions(store);
+    }
+    @Test void fullDownloadUsesBoundedReadsAndClosesEvenWhenClientDisconnects()throws Exception {
+        var asset=new ProductModelStore.Asset(view("ACTIVE",1,true),"key","sha");
+        class BoundedInput extends java.io.ByteArrayInputStream {
+            boolean closed;BoundedInput(){super(new byte[100]);}
+            @Override public synchronized int read(byte[] b,int off,int len){assertTrue(b.length<=8192);return super.read(b,off,len);}
+            @Override public void close(){closed=true;}
+        }
+        var input=new BoundedInput();when(objects.getRange("key",0,99)).thenReturn(input);
+        var broken=new java.io.OutputStream(){@Override public void write(int b)throws java.io.IOException{throw new java.io.IOException("disconnected");}};
+        assertThrows(java.io.IOException.class,()->service.content(asset,0,99,broken));assertTrue(input.closed);
+        when(objects.getRange("key",0,99)).thenReturn(new java.io.ByteArrayInputStream(new byte[1]));
+        assertThrows(java.io.EOFException.class,()->service.content(asset,0,99,new java.io.ByteArrayOutputStream()));
+        verify(objects,never()).get(anyString());
+    }
 }

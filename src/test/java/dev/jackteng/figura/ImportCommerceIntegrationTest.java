@@ -28,7 +28,7 @@ class ImportCommerceIntegrationTest extends FinanceIntegrationSupport {
     private final Set<String> jobs=new HashSet<>();
     private MvcResult upload(Client actor,String type,String request,String csv) throws Exception {
         return mvc.perform(multipart("/figura/api/admin/imports").file(new MockMultipartFile("file","input.csv","text/csv",csv.getBytes(StandardCharsets.UTF_8)))
-            .contextPath("/figura").servletPath("/api/admin/imports")
+            .header("Content-Length",csv.getBytes(StandardCharsets.UTF_8).length+2048).contextPath("/figura").servletPath("/api/admin/imports")
             .param("type",type).param("requestId",request).cookie(actor.cookies().toArray(jakarta.servlet.http.Cookie[]::new)).header("X-XSRF-TOKEN",actor.csrf())).andReturn();
     }
     private JsonNode upload(Client a,String type,String csv) throws Exception {

@@ -115,5 +115,11 @@ public class ProductModelService {
     public PublicModel publicModel(String product){if(!enabled)return null;var a=models.active(product);if(a==null)return null;var v=a.view();return new PublicModel(v.id(),"/api/catalog/products/"+product+"/model/"+v.id(),v.sizeBytes(),v.aiGenerated(),v.sourceType(),v.attribution(),v.licenseName(),v.licenseUrl(),v.arEnabled(),v.aiGenerated()?List.of(NOTICE,AI_NOTICE):List.of(NOTICE));}
     @Transactional(readOnly=true)
     public ProductModelStore.Asset published(String product,String model){if(!enabled)throw fail(404,"找不到模型");id(product);id(model);var a=models.active(product);if(a==null||!a.view().id().equals(model))throw fail(404,"找不到模型");return a;}
-    public byte[] content(ProductModelStore.Asset asset){try{var bytes=objects.get(asset.objectKey());if(bytes.length!=asset.view().sizeBytes()||!ImageDecoder.sha(bytes).equals(asset.sha256()))throw new IllegalStateException();return bytes;}catch(RuntimeException e){throw fail(503,"模型暫時無法載入");}}
+    public void content(ProductModelStore.Asset asset,long start,long end,java.io.OutputStream output)throws java.io.IOException {
+        if(start<0||end<start||end>=asset.view().sizeBytes())throw new IllegalArgumentException("Invalid model range");
+        try(var input=objects.getRange(asset.objectKey(),start,end)) {
+            byte[] buffer=new byte[8192];long remaining=end-start+1;
+            while(remaining>0){int n=input.read(buffer,0,(int)Math.min(buffer.length,remaining));if(n<0)throw new java.io.EOFException("Incomplete model range");output.write(buffer,0,n);remaining-=n;}
+        }catch(RuntimeException e){throw fail(503,"模型暫時無法載入");}
+    }
 }

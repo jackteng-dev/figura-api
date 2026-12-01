@@ -117,7 +117,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         try { chain.doFilter(request, response); } finally { SecurityContextHolder.clearContext(); }
     }
     public static boolean modelPublicRoute(String path,String method) {
-        return "GET".equals(method) && new AntPathMatcher().match(
+        return ("GET".equals(method)||"HEAD".equals(method)) && new AntPathMatcher().match(
             path.startsWith("/api/mobile/")?"/api/mobile/catalog/products/*/model/*":"/api/catalog/products/*/model/*",path);
     }
     public static boolean mobileCatalogRoute(String path,String method) {

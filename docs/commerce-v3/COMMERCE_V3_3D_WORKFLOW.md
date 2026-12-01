@@ -21,8 +21,14 @@
 | GLB／JSON chunk | 預設 15 MiB（15,728,640 bytes）／1 MiB |
 | nodes／meshes／materials | 2,000／500／200 |
 | images／animations | 16／50 |
+| 每 accessor／全檔 decoded bytes | 32 MiB／64 MiB，所有 accessor 均計入 |
+| sparse 元素 | 全檔合計 ≤2,000,000，先檢查預算再掃描 |
 | 三角形／頂點 | 500,000／1,000,000，依 primitive accessor 計數 |
 | 內嵌圖片 | PNG／JPEG，每邊 ≤4,096，總像素 ≤16,000,000 |
+
+Morph target 的每個屬性 count 須與 primitive 基礎 POSITION 相同；動畫與 skin accessor 同受 decoded 預算限制。
+
+所有 multipart 上傳需 Content-Length，chunked／未知長度回 411；模型 POST request ≤16 MiB，其他 endpoint ≤6 MiB，超過在 Security／解析前回 413。全域 YAML 的 5 MB file／6 MB request 保持原值，容器為模型使用 15／16 MiB ceiling 並保證 threshold ≥ request；其他服務仍保留原檔案限制。
 
 這些是接受上限，不是裝置效能保證。先減少重複幾何、無用動畫與紋理尺寸，預留行動裝置記憶體；不要啟用禁用壓縮來塞入。服務端只讀圖片表頭檢查尺寸，不完整重新編碼 GLB 或紋理。
 
@@ -47,6 +53,6 @@ GET `/admin/products/{productId}/models` 列版本；POST multipart `file`＋`me
 
 API 固定回「3D 模型僅供參考，實際商品以實物為準」；AI 模型另回「此 3D 模型由 AI 生成，為示意用途，不代表實際商品結構或細節」。只有公開開關開啟、商品 PUBLISHED 且模型 ACTIVE 才提供投影與下載。Web 應在缺模型、WebGL 不支援或載入失敗時保留既有圖片。App 預定只用圖片及「此商品提供 3D 模型，可在網站查看」，本輪未修改或驗收 App UI。
 
-下載為 `model/gltf-binary`、inline／nosniff、SHA-256 ETag、單一 byte Range 與一天 public cache。Range 回應仍會在伺服器記憶體讀取並核對完整的有界物件，沒有額外 S3 分段讀取介面。退役後新請求 404，既有快取最長仍可保留一天。AR 由瀏覽器／系統處理；API 不追蹤、不產生 USDZ，不保證 Quick Look 或 Scene Viewer 相容。
+下載為 `model/gltf-binary`、inline／nosniff、SHA-256 ETag、單一 byte Range 與一天 public cache。ETag 使用上傳時儲存的 SHA-256；GET 只串流 S3 指定 Range，以 8 KiB buffer 複製，不重新讀取／雜湊完整物件。HEAD、304、416 不讀取物件。每應用程式全域最多四個公開下載（Web／mobile 共用），忙碌回 503「服務忙碌，請稍後再試」與 Retry-After: 1；連線失敗也釋放名額。退役後新請求 404，既有快取最長仍可保留一天。AR 由瀏覽器／系統處理；API 不追蹤、不產生 USDZ，不保證 Quick Look 或 Scene Viewer 相容。
 
 本輪只有合成 GLB、離線單元／HTTP 測試；沒有真實模型、WebGL、實機 AR、真實尺寸／外觀／授權法律效力驗證。驗證器檢查有界 GLB 結構、存取範圍與圖片表頭，不代替完整 glTF schema、紋理像素或 GPU 渲染安全驗證。MySQL／Redis opt-in 整合只編譯、未執行。待辦見 [CLOUD_LOCAL_FOLLOWUP](../CLOUD_LOCAL_FOLLOWUP.md)。

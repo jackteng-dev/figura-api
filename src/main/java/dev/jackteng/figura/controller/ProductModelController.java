@@ -14,6 +14,7 @@ import java.util.*;
 @RestController
 public class ProductModelController {
     private final ProductModelService models;
+    private final java.util.concurrent.Semaphore downloads=new java.util.concurrent.Semaphore(4);
     public ProductModelController(ProductModelService models){this.models=models;}
     @GetMapping("/admin/products/{productId}/models") public Result<?> list(@PathVariable String productId,@AuthenticationPrincipal CustomUserDetails actor){return Result.success(models.list(productId,actor));}
     @PostMapping(value="/admin/products/{productId}/models",consumes="multipart/form-data")
@@ -41,6 +42,10 @@ public class ProductModelController {
         String match=request.getHeader("If-None-Match");if(match!=null&&Arrays.stream(match.split(",")).map(String::trim).anyMatch(s->s.equals("*")||s.equals(etag)||s.equals("W/"+etag))){response.setHeader("Cache-Control","public, max-age=86400");response.setStatus(304);return;}
         long length=asset.view().sizeBytes(),start=0,end=length-1;String range=request.getHeader("Range"),ifRange=request.getHeader("If-Range");
         if(range!=null&&(ifRange==null||ifRange.equals(etag))){try{var ranges=HttpRange.parseRanges(range);if(ranges.size()!=1)throw new IllegalArgumentException();start=ranges.get(0).getRangeStart(length);end=ranges.get(0).getRangeEnd(length);if(start>=length||end<start)throw new IllegalArgumentException();response.setStatus(206);response.setHeader("Content-Range","bytes "+start+"-"+end+"/"+length);}catch(IllegalArgumentException e){response.setStatus(416);response.setHeader("Content-Range","bytes */"+length);return;}}
-        var bytes=models.content(asset);response.setHeader("Cache-Control","public, max-age=86400");response.setContentType("model/gltf-binary");response.setContentLengthLong(end-start+1);response.getOutputStream().write(bytes,(int)start,(int)(end-start+1));
+        if("HEAD".equals(request.getMethod())){response.setContentType("model/gltf-binary");response.setContentLengthLong(end-start+1);response.setHeader("Cache-Control","public, max-age=86400");return;}
+        if(!downloads.tryAcquire()){response.setStatus(503);response.setHeader("Retry-After","1");response.setHeader("Cache-Control","no-store");response.setContentType("text/plain;charset=UTF-8");response.getWriter().write("服務忙碌，請稍後再試");return;}
+        try{response.setHeader("Cache-Control","public, max-age=86400");response.setContentType("model/gltf-binary");response.setContentLengthLong(end-start+1);models.content(asset,start,end,response.getOutputStream());}
+        catch(java.io.IOException|RuntimeException e){if(!response.isCommitted()){response.reset();response.setHeader("Cache-Control","no-store");}throw e;}
+        finally{downloads.release();}
     }
 }

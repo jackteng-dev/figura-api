@@ -61,7 +61,7 @@ class ImageIntegrationTest {
     private JsonNode fresh(Client c,JsonNode p) throws Exception{return data(call(c,"GET","/admin/products/"+p.path("id").asText(),null));}
     private Map<String,Object> input(JsonNode p){return new HashMap<>(Map.of("requestId",UUID.randomUUID().toString(),"expectedVersion",p.path("version").asInt(),"alt","合成主圖 <img src=x>"));}
     private MvcResult upload(Client c,JsonNode p,Map<String,Object> input,byte[] bytes,String type) throws Exception{
-        var b=multipart("/figura/api"+path(p)).file(new org.springframework.mock.web.MockMultipartFile("file","../../secret.svg",type,bytes));b.contextPath("/figura").servletPath("/api"+path(p));
+        var b=multipart("/figura/api"+path(p)).file(new org.springframework.mock.web.MockMultipartFile("file","../../secret.svg",type,bytes));b.header("Content-Length",bytes.length+1024).contextPath("/figura").servletPath("/api"+path(p));
         input.forEach((k,v)->b.param(k,v.toString()));if(c!=null)b.cookie(c.cookies().toArray(Cookie[]::new)).header("X-XSRF-TOKEN",c.csrf());return mvc.perform(b).andReturn();
     }
     private MvcResult upload(Client c,JsonNode p,Map<String,Object> input) throws Exception{return upload(c,p,input,png(24,18,0xff5533aa),"image/png");}
