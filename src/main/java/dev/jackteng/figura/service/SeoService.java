@@ -245,17 +245,81 @@ public class SeoService {
     }
     public String body(Page p) { return p.body().isEmpty() ? "" : "<div id=\"seo-prerender\">" + p.body() + "</div>"; }
 
+    static final int SITEMAP_LIMIT = 45_000;
+    private static final String SITEMAP_NS = "http://www.sitemaps.org/schemas/sitemap/0.9";
+    private static final String XML_HEADER = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n";
+    record SitemapUrl(String path, String lastmod, Map<String,String> alternates) {}
+    record SitemapProduct(String id, String lastmod, String englishTitle, String japaneseTitle) {}
+
     public String sitemap() {
-        var x = new StringBuilder("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">\n");
-        if(translations.enabled())x=new StringBuilder("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\" xmlns:xhtml=\"http://www.w3.org/1999/xhtml\">\n");
-        final var output=x;
-        for (String p : List.of("/shop", "/shop/products", "/shop/preorders", "/shop/guides")) output.append(url(p, null));
-        GuideCatalog.ALL.forEach(g -> output.append(url("/shop/guides/" + g.slug(), g.updated())));
-        db.query("SELECT slug,DATE_FORMAT(published_at,'%Y-%m-%d') d FROM site_page WHERE published_revision>0 ORDER BY slug", rs -> { output.append(url("/shop/pages/" + rs.getString("slug"), rs.getString("d"))); });
-        // 只列上架且有啟用款式的商品；lastmod 取商品更新時間
-        db.query("SELECT p.id,DATE_FORMAT(p.updated_at,'%Y-%m-%d') d FROM catalog_product p WHERE p.status='PUBLISHED' AND EXISTS(SELECT 1 FROM catalog_sku s WHERE s.product_id=p.id AND s.enabled=TRUE) ORDER BY p.created_at DESC,p.id LIMIT "+(translations.enabled()?15000:45000),
-                rs -> { String path="/shop/products/"+rs.getString("id");String lastmod=rs.getString("d");output.append(url(path,lastmod));if(translations.enabled())for(String lang:List.of("en","ja"))if(translations.hasTitle(rs.getString("id"),lang))output.append(url(languageUrl(path,lang),lastmod)); });
-        return output.append("</urlset>\n").toString();
+        var entries = sitemapUrls();
+        if (entries.size() <= SITEMAP_LIMIT) return urlset(entries);
+        var out = new StringBuilder(XML_HEADER).append("<sitemapindex xmlns=\"").append(SITEMAP_NS).append("\">\n");
+        for (int page = 1; page <= (entries.size() - 1) / SITEMAP_LIMIT + 1; page++) {
+            out.append("<sitemap><loc>").append(esc(base + "/api/seo/sitemap-" + page + ".xml")).append("</loc></sitemap>\n");
+        }
+        return out.append("</sitemapindex>\n").toString();
+    }
+
+    public String sitemap(int page) {
+        if (page < 1) throw new ResponseStatusException(org.springframework.http.HttpStatus.NOT_FOUND);
+        var entries = sitemapUrls();
+        long start = (long) (page - 1) * SITEMAP_LIMIT;
+        if (start >= entries.size()) throw new ResponseStatusException(org.springframework.http.HttpStatus.NOT_FOUND);
+        return urlset(entries.subList((int) start, (int) Math.min(start + SITEMAP_LIMIT, entries.size())));
+    }
+
+    private List<SitemapUrl> sitemapUrls() {
+        boolean localized = translations.enabled();
+        var entries = new ArrayList<SitemapUrl>();
+        for (String path : List.of("/shop", "/shop/products", "/shop/preorders", "/shop/guides"))
+            entries.add(new SitemapUrl(path, null, sitemapAlternates(path, localized, null, null)));
+        GuideCatalog.ALL.forEach(g -> {
+            String path = "/shop/guides/" + g.slug();
+            entries.add(new SitemapUrl(path, g.updated(), sitemapAlternates(path, localized, null, null)));
+        });
+        entries.addAll(db.query("SELECT slug,DATE_FORMAT(published_at,'%Y-%m-%d') d FROM site_page WHERE published_revision>0 ORDER BY slug", (rs, row) -> {
+            String path = "/shop/pages/" + rs.getString("slug");
+            return new SitemapUrl(path, rs.getString("d"), sitemapAlternates(path, localized, null, null));
+        }));
+        // One product query, including both titles; no JDBC calls while mapping or rendering rows.
+        String titles = localized ? "en.title en_title,ja.title ja_title" : "NULL en_title,NULL ja_title";
+        String joins = localized ? " LEFT JOIN product_translation en ON en.product_id=p.id AND en.locale='en' LEFT JOIN product_translation ja ON ja.product_id=p.id AND ja.locale='ja'" : "";
+        var products = db.query("SELECT p.id,DATE_FORMAT(p.updated_at,'%Y-%m-%d') d," + titles + " FROM catalog_product p" + joins
+                + " WHERE p.status='PUBLISHED' AND EXISTS(SELECT 1 FROM catalog_sku s WHERE s.product_id=p.id AND s.enabled=TRUE) ORDER BY p.id",
+                (rs, row) -> new SitemapProduct(rs.getString("id"), rs.getString("d"), rs.getString("en_title"), rs.getString("ja_title")));
+        for (var product : products) {
+            String path = "/shop/products/" + product.id();
+            var links = sitemapAlternates(path, localized, product.englishTitle(), product.japaneseTitle());
+            entries.add(new SitemapUrl(path, product.lastmod(), links));
+            for (String lang : List.of("en", "ja")) if (links.containsKey(lang))
+                entries.add(new SitemapUrl(languageUrl(path, lang), product.lastmod(), links));
+        }
+        return entries;
+    }
+
+    private Map<String,String> sitemapAlternates(String path, boolean localized, String englishTitle, String japaneseTitle) {
+        var links = new LinkedHashMap<String,String>();
+        if (!localized) return links;
+        links.put("zh-Hant", base + path);
+        if (englishTitle != null) links.put("en", base + languageUrl(path, "en"));
+        if (japaneseTitle != null) links.put("ja", base + languageUrl(path, "ja"));
+        links.put("x-default", base + path);
+        return links;
+    }
+
+    private String urlset(List<SitemapUrl> entries) {
+        var out = new StringBuilder(XML_HEADER).append("<urlset xmlns=\"").append(SITEMAP_NS).append('"');
+        if (translations.enabled()) out.append(" xmlns:xhtml=\"http://www.w3.org/1999/xhtml\"");
+        out.append(">\n");
+        for (var entry : entries) {
+            out.append("<url><loc>").append(esc(base + entry.path())).append("</loc>");
+            if (entry.lastmod() != null) out.append("<lastmod>").append(esc(entry.lastmod())).append("</lastmod>");
+            entry.alternates().forEach((lang, href) -> out.append("<xhtml:link rel=\"alternate\" hreflang=\"").append(lang)
+                    .append("\" href=\"").append(esc(href)).append("\"/>"));
+            out.append("</url>\n");
+        }
+        return out.append("</urlset>\n").toString();
     }
     public String robots() {
         return """
@@ -276,21 +340,13 @@ public class SeoService {
                 Disallow: /admin
                 Disallow: /api/
                 Allow: /api/seo/sitemap.xml
+                Allow: /api/seo/sitemap-
 
                 Sitemap: %s/api/seo/sitemap.xml
                 """.formatted(base);
     }
 
     // ---- 工具 ----
-    private String url(String path, String lastmod) {
-        if(translations.enabled()) {
-            String clean=path.split("\\?",2)[0];var m=PRODUCT.matcher(clean);var links=alternates(clean,true,m.matches()?m.group(1):null);
-            var out=new StringBuilder("<url><loc>").append(esc(base+path)).append("</loc>");
-            if(lastmod!=null)out.append("<lastmod>").append(lastmod).append("</lastmod>");
-            links.forEach((lang,url)->out.append("<xhtml:link rel=\"alternate\" hreflang=\"").append(lang).append("\" href=\"").append(esc(url)).append("\"/>"));
-            return out.append("</url>\n").toString();
-        }
-        return "<url><loc>" + esc(base + path) + "</loc>" + (lastmod == null ? "" : "<lastmod>" + lastmod + "</lastmod>") + "</url>\n"; }
     private static Map<String, Object> crumb(int pos, String name, String item) { return Map.of("@type", "ListItem", "position", pos, "name", name, "item", item); }
     private static String meta(String attr, String key, String content) { return "<meta " + attr + "=\"" + key + "\" content=\"" + esc(content) + "\" data-seo>\n"; }
     private String guideLinks() {

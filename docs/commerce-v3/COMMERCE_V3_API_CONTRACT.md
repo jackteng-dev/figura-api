@@ -660,6 +660,7 @@
   - `SeoService` 接受 `?lang=en|ja`（Web 路由使用 `lang` 查詢參數）；head 輸出 `<html lang>` 對應值、本地化 title／description，以及 `<link rel="alternate" hreflang="zh-Hant|en|ja|x-default">`（x-default 指向繁中）。
   - 只有「該語系 title 有譯文」的商品頁在該語系可被索引；退回繁中的頁面 canonical 指向繁中網址、`noindex,follow`，避免重複內容。
   - `sitemap.xml` 對每個可索引網址輸出 `xhtml:link` alternates（僅列出可索引的語系版本）。
+  - `/seo/sitemap.xml` 在總 URL 數 ≤45,000 時維持單一 urlset；超過時回 sitemapindex，列出 `/api/seo/sitemap-{n}.xml`（n 從 1 起）。每頁最多 45,000 個 `<url>`，包含靜態／已發布政策／商品與已翻譯語系 URL，以實際輸出 URL 數切頁；商品依 id 穩定排序。無論 i18n 開關均保留全部可索引商品，不以商品數截斷。分頁不存在回 404。
 
 ### 10.4 匯率
 
@@ -667,8 +668,9 @@
 - `GET /catalog/exchange-rates`（公開、亦有 `/mobile` 別名）：`{base:"TWD", rates:[{currency, twdPerUnit, effectiveAt, rateId}], notice, rounding:{USD:2, JPY:0}}`；未設定的幣別不出現在 rates（前端隱藏該幣別選項）。開關 `shop.fx.enabled` 預設 false，關閉時 `rates:[]`。
 - **換算規則**（Web／App 共用、需有單元測試）：`amount = twdAmount / twdPerUnit`，依幣別小數位 HALF_UP；USD 2 位、JPY 0 位；顯示加「約」與幣別符號（例：約 US$12.34、約 ¥1,234）。不得把參考價用於任何寫入請求。
 - 管理：
-  - `GET /admin/exchange-rates`：目前生效值＋歷史（分頁，新到舊）。
-  - `POST /admin/exchange-rates`（`{requestId, currency, twdPerUnit, effectiveAt?, note, confirmLargeChange}`）：新增一筆歷史並成為生效值（`effectiveAt` 省略為現在；不可早於目前生效值、不可晚於現在＋30 天）。與目前生效值相差 > 20% 時需 `confirmLargeChange=true`，否則 409 `LARGE_CHANGE_CONFIRM_REQUIRED`。冪等：全域 requestId＋actor＋內容指紋。
+  - 公開與管理端的 current 都取各幣別 `effective_at <= DB 現在` 的最大 effective_at；同時間取較後建立的 sequence_no，再以 id 決定順序。尚無已生效值時不回該幣別。未來列到時自動成為 current，不需 scheduler。
+  - `GET /admin/exchange-rates`：目前生效值＋歷史（分頁，新到舊）。history 每列附 `scheduled` boolean，`effective_at > DB 現在` 為 true；POST／重播回傳的 history 亦依讀取當時判定，不是不可變稽核欄位。
+  - `POST /admin/exchange-rates`（`{requestId, currency, twdPerUnit, effectiveAt?, note, confirmLargeChange}`）：新增不可變歷史，於 effectiveAt 才生效（省略為 DB 現在；不可早於該幣別**最新一筆既有 effective_at**，包含尚未生效者，否則 409；不可晚於 DB 現在＋30 天，否則 400）。與新列之前的最新 effective_at 匯率（同時間取 sequence_no／id 較後者，包含 scheduled）相差 > 20% 時需 `confirmLargeChange=true`，否則 409 `LARGE_CHANGE_CONFIRM_REQUIRED`；稽核前值也取此列。冪等：全域 requestId＋actor＋內容指紋。
   - 歷史不可修改或刪除；更正以新增一筆處理。每幣別以 singleton guard 列鎖序列化，稽核（actor、前值、新值、note）與新列同交易。
 - 權限：`fx.read`（一般員工有）、`fx.write`（管理員）。
 

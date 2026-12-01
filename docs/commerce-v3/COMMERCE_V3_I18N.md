@@ -27,7 +27,9 @@
 - `/seo/head|body|meta` 接受 lang；也解析 X-Seo-Uri／path 裡的 `?lang=`，顯式 lang 優先。只有旗標開啟才啟用。
 - 商品 title／description、正文與結構化資料使用相同本地化投影。head 附 `<html lang="...">`，meta 附 htmlLang、alternates 供 Web 導覽時套到 documentElement；Web SSI／SPA 須確保最外層 html 的 lang 同步。
 - en／ja 商品僅在 **title 有譯文**時可索引，canonical 為 `?lang=en|ja`。其餘繁中退回頁 canonical 為繁中且 noindex,follow；政策正文額外標示「本頁僅提供繁體中文版本，以中文為準」。沒有翻譯的靜態頁只列繁中替代網址。
-- hreflang 只列可索引的 zh-Hant／en／ja 與指向繁中的 x-default。sitemap 宣告 xmlns:xhtml 並在每個 URL 輸出相同 alternates；本地化時最多列 15000 件商品 × 最多三語，避免超過單檔 sitemap URL 上限。關閉時保留原上限及輸出。
+- hreflang 只列可索引的 zh-Hant／en／ja 與指向繁中的 x-default。sitemap 在開啟 i18n 時宣告 xmlns:xhtml，每個 URL 輸出相同 alternates；一次 JOIN 讀取商品與 en／ja title，在記憶體建立網址及替代語系，JDBC row callback 內不再查 DB。
+- `/seo/sitemap.xml` 總 URL 數 ≤45,000 時維持單一 urlset，超過回 sitemapindex，連至 `/api/seo/sitemap-{n}.xml`（1 起算）。每頁最多 45,000 個 `<url>`，依實際輸出 URL 切頁，包含靜態頁／已發布政策頁／商品繁中及已翻 title 的 en／ja。固定頁在前、政策依 slug、商品依 id，商品不同語系可跨頁；不存在頁回 404。無論 i18n 是否開啟都不截斷商品數。清單在請求時讀取，商品發布／翻譯變更可能移動分頁邊界。
+- nginx／CDN 須同時代理主檔及 `/api/seo/sitemap-*.xml` 至 API，不落入 SPA fallback；robots 維持提交主檔並允許分頁路徑。SecurityConfig 明確允許分頁 GET，JWT filter 已允許 `/api/seo/` GET。部署細節見 [SERVER_HANDOFF](COMMERCE_V3_SERVER_HANDOFF.md)。
 - SEO 仍 public cache 五分鐘；代理快取 key 必須包含 path／lang 查詢與 SSI 原 URI。公開 API 不以隱含瀏覽器語言切換。
 
 ## 參考匯率
@@ -40,20 +42,21 @@ GET `/catalog/exchange-rates`／`/mobile/catalog/exchange-rates`：
 
 TWD 固定 1，不需寫入；未設定幣別不回。前端依各 rate 的 effectiveAt 填入 notice 的 `{生效時間}`，隱藏缺匯率的選項。`amount=twdAmount/twdPerUnit`，HALF_UP，USD 2 位／JPY 0 位；顯示「約 US$12.34」「約 ¥1,234」。Java reference helper 只是可測的共用規則參考，沒有結帳／寫入流程使用它。
 
-GET `/admin/exchange-rates?page=1&pageSize=20` 回 `{current,history:{items,page,pageSize,total}}`。歷史新到舊；每列記錄原值、新值、原因、actor、建立／生效時間；沒有修改／刪除 API。
+GET `/admin/exchange-rates?page=1&pageSize=20` 回 `{current,history:{items,page,pageSize,total}}`。歷史新到舊；每列記錄原值、新值、原因、actor、建立／生效時間與 `scheduled` boolean（生效時間晚於 DB 現在為 true）。POST／重播的 history 也含當時的 scheduled；它是動態投影，不改寫歷史。沒有修改／刪除 API。
 
 POST `/admin/exchange-rates {requestId,currency,twdPerUnit,effectiveAt?,note,confirmLargeChange}`：
 
 - USD／JPY；BigDecimal／DECIMAL(18,8)，正數且整數最多十位。依 §10.4 最多**六位有效小數**（尾零不算），另原輸入 scale 不可超過 8，不靜默四捨五入。
 - 原因必填；effectiveAt 省略＝DB 現在，正規化台北時間、精度最多 microsecond，不接受 DB 年份範圍以外的時間。
-- 每幣別永久 guard FOR UPDATE 序列化。依契約「新增並成為生效值」，current 是**最後新增的該幣別值**（guard 內遞增 sequence_no，同 effectiveAt 亦穩定）；effectiveAt 是換算標示，不另做排程。可給未來最多 30 天時間；後續不可早於 current 的 effectiveAt。誤設未來時間時，更正也需同日或較後時間，不能編輯歷史倒退。
-- 相對 current 絕對變化 **>20%** 需 confirmLargeChange=true，否則 409 LARGE_CHANGE_CONFIRM_REQUIRED；精確 20% 不需確認。
+- 公開與管理端 current 均選 **effective_at ≤ DB 現在的最大值**；同時間依 guard 內遞增 sequence_no（建立順序）、id 較後者優先。若只有未來列，該幣別暫不回 current；時間到後下一次讀取自動生效，不需 scheduler。服務每次操作取同一個 DB 現在作 current／scheduled／寫入界限判定，不混用 JVM 時鐘。
+- 每幣別永久 guard FOR UPDATE 序列化。新 effectiveAt 不可早於**最新既有 effective_at**（包含 scheduled），否則 409；不可晚於 DB 現在＋30 天，否則 400。已有未來列時省略 effectiveAt 也會因時間倒退而被拒絕；更正須同時或較後，不能修改歷史。
+- 相對新列之前的**最新 effective_at 匯率**（同時間按 sequence_no／id，包含 scheduled）絕對變化 **>20%** 需 confirmLargeChange=true，否則 409 LARGE_CHANGE_CONFIRM_REQUIRED；精確 20% 不需確認。稽核 previousTwdPerUnit 使用同一前值。
 - 相同 UUID／actor／正規化內容回原 history，省略 effectiveAt 的重試不會重新計時；同 UUID 不同內容 409。不可變 exchange_rate 本身保存完整匯率稽核，不額外建立 audit 表。
 
 ## 開關、驗證與未完成
 
-`shop.i18n.enabled`／`SHOP_I18N_ENABLED` 與 `shop.fx.enabled`／`SHOP_FX_ENABLED` 預設 false。前者關閉忽略 locale，既有公開回應不新增 contentLocale／translatedFields，SEO head／meta／sitemap 維持原輸出；後者關閉公開 rates=[]。管理員仍可維護內容／匯率，不受公開開關影響。不改 application.yml，預設值在 Java 注入點。
+`shop.i18n.enabled`／`SHOP_I18N_ENABLED` 與 `shop.fx.enabled`／`SHOP_FX_ENABLED` 預設 false。前者關閉忽略 locale，既有公開回應不新增 contentLocale／translatedFields，SEO head／meta 維持原輸出，sitemap 不含本地化標記但仍支援完整分頁；後者關閉公開 rates=[]。管理員仍可維護內容／匯率，不受公開開關影響。不改 application.yml，預設值在 Java 注入點。
 
-離線測試：I18nRulesTest、I18nContractTest、SeoI18nTest。隔離 opt-in：I18nCommerceIntegrationTest、I18nDisabledIntegrationTest；SHOP_MYSQL_INTEGRATION=true，沿用 FinanceIntegrationSupport／ShopIntegrationSupport。MockMvc 查詢直接傳原文，不預先編碼。
+離線測試：I18nRulesTest、I18nContractTest、I18nExchangeRateTest、SeoI18nTest（含 45,000 邊界、三語跨頁、全部未翻譯商品、無逐商品查詢）。隔離 opt-in：I18nCommerceIntegrationTest、I18nDisabledIntegrationTest；SHOP_MYSQL_INTEGRATION=true，沿用 FinanceIntegrationSupport／ShopIntegrationSupport。匯率時間切換案例於可回滾 transaction 內設定 MySQL session timestamp，驗證未來值不提早成為 current、到點自動生效、scheduled 變化、相同時間取後建值與不可早於最新 scheduled；finally 還原 session 時鐘。MockMvc 查詢直接傳原文，不預先編碼。
 
 本輪只離線編譯／單元與相關回歸；實際結果見 [HANDOFF](../HANDOFF.md)。DB／Redis 整合、V44 實際試套、人工翻譯品質、Web／App、真實匯率來源、瀏覽器 SEO／快取仍待作者驗收；沒有連接真匯率服務、外幣交易或部署。

@@ -34,6 +34,7 @@ public class SeoController {
     /** SPA 用：與 SSI 相同的 title／description／canonical／robots／JSON-LD，讓用戶端導覽時更新 head。 */
     @GetMapping("/meta") public Result<SeoService.Page> meta(@RequestParam String path,@RequestParam(required=false) String lang) { var p = seo.resolve(path,lang); return Result.success(new SeoService.Page(p.title(), p.description(), p.canonical(), p.index(), p.ogType(), p.image(), p.jsonLd(), "", p.found(),p.htmlLang(),p.alternates())); }
     @GetMapping(value = "/sitemap.xml") public ResponseEntity<String> sitemap() { return ResponseEntity.ok().contentType(MediaType.APPLICATION_XML).cacheControl(cache()).body(seo.sitemap()); }
+    @GetMapping(value = "/sitemap-{page:[0-9]+}.xml") public ResponseEntity<String> sitemapPage(@PathVariable int page) { return ResponseEntity.ok().contentType(MediaType.APPLICATION_XML).cacheControl(cache()).body(seo.sitemap(page)); }
     @GetMapping(value = "/robots.txt") public ResponseEntity<String> robots() { return ResponseEntity.ok().contentType(MediaType.TEXT_PLAIN).cacheControl(cache()).body(seo.robots()); }
     @GetMapping("/guides") public Result<List<GuideCatalog.Guide>> guides() { return Result.success(GuideCatalog.ALL); }
     @GetMapping("/guides/{slug}") public Result<GuideCatalog.Guide> guide(@PathVariable String slug) {

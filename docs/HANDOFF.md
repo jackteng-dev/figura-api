@@ -1,5 +1,16 @@
 # Figura（原 ELPSY Shop） 後端交接
 
+## 2026-12-01：Phase 10 review 修正（`feat/v3-i18n`／HEAD `cf148a7`，未 commit／push）
+
+- 接續中斷工作的既有 diff，讀取 `codex-api-p10-review-answer.md` 並核對實作；沒有重置工作樹。fetch 因 `.git/FETCH_HEAD` 唯讀失敗，改用 GitHub 讀 main／HANDOFF，遠端 main `f74480db00bc0cda73f7e21ebc07d698f86b4bba`／tree `ca380b43eb39e16fc997d01d9582fa8f86637da6` 與本地 origin/main 相同；依作者指定保留目前分支，不改 refs。
+- **Sitemap**：一次商品查詢 LEFT JOIN en／ja title，row mapping 與 URL／alternates 組裝不再查 DB。依實際輸出 URL 數（含固定頁、已發布政策與各語系商品）分頁，每頁最多 45,000 個 `<url>`；不超限維持單一 urlset，超限主檔回 sitemapindex，指向 `/api/seo/sitemap-{n}.xml`（1 起算）。固定頁在前、政策依 slug、商品依 id，兩種旗標均保留所有可索引商品；頁碼不存在回 404。
+- **公開與代理**：新增 SeoController 分頁 GET 及 SecurityConfig 放行；JwtAuthenticationFilter 原本已允許 `/api/seo/` GET，無須修改。robots 允許分頁路徑；I18N／SERVER_HANDOFF／契約補充 nginx／CDN 不可讓子檔落入 SPA fallback，以及實際檔名快取 key。
+- **匯率（取代下方原 P10 的立即生效決策）**：公開與管理 current 以同一次 DB 時鐘取 `effective_at <= now` 的最大值，同時間依 sequence_no／id；未來歷史回 `scheduled=true`，到點下次讀取自動生效。尚無已生效值則該幣別不回 current。新 effectiveAt 不可早於最新既有 effective_at（含 scheduled）、不可晚於 DB 現在＋30 天；>20% 與 previousTwdPerUnit 均比較新列前的最新匯率（含 scheduled）。更新 API CONTRACT §10.4 與 I18N 說明，無 scheduler 或 schema 變更。
+- **重要檔案**：`SeoService`、`SeoController`、`SecurityConfig`、`ExchangeRateService`；`SeoI18nTest`、新 `SeoSecurityChainTest`／`I18nExchangeRateTest`、`I18nCommerceIntegrationTest`；`docs/commerce-v3/COMMERCE_V3_API_CONTRACT.md`／`COMMERCE_V3_I18N.md`／`COMMERCE_V3_SERVER_HANDOFF.md` 及本文件。
+- **測試／build**：Java 21.0.13.9。原指定 `mvn -q -o test -Dtest='Seo*,I18n*'` 因預設離線 cache 缺 Spring parent 失敗；改用既有 `-Dmaven.repo.local=work/p4-maven-repository` 後 test 通過，最終同範圍 `mvn -q -o -Dmaven.repo.local=work/p4-maven-repository package -Dtest='Seo*,I18n*'` 通過（含 production repackage、未 skipTests、無下載）。**23 項通過、0 failures／errors、17 項整合略過**：SeoI18n 6、SeoSecurityChain 2、I18nExchangeRate 4、I18nRules 8、I18nContract 3；略過 I18nCommerceIntegration 14／I18nDisabledIntegration 1／SeoIntegration 2。`git diff --check` 通過。
+- **未執行／下一步**：作者於隔離 DB／Redis 執行上述整合測試；新案例以可回滾 transaction 的 MySQL session clock 驗證未來值、到點生效、scheduled、同時間 tie、只有未來值時 current 缺席、拒絕早於最新時間及 >20% 比較基準，finally 還原 session clock。未連 DB／Redis、未試套 migration、未驗收 nginx／瀏覽器／部署。資料變更後分頁邊界可能移動，沒有跨請求快照。
+- **保存狀態**：本輪對 HEAD 未修改 `src/main/resources/` 或 `scripts/demo-identity-schema.sql`，V44 完全保留。分支既有 V44 仍未合併且需受控切換；本輪依作者要求不 commit／push／開 PR／merge，工作樹保留修改與新測試檔。
+
 ## 2026-12-01：Commerce V3 Phase 10（`feat/v3-i18n`，未 commit／push）
 
 - 依作者要求在已 checkout、基於 `feat/v3-3d` 的分支實作；HEAD `4dcf604`。保留作者既有未提交的 API CONTRACT §10，沒有改寫它。讀 AGENTS／完整 §1–§10 與遠端 HANDOFF；fetch 因 `.git/FETCH_HEAD` 無寫入權限失敗，改用 GitHub 核對遠端 main `f74480db00bc0cda73f7e21ebc07d698f86b4bba`／tree `ca380b43eb39e16fc997d01d9582fa8f86637da6`，與本地 origin/main 一致；未改 refs。

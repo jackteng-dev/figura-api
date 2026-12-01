@@ -18,6 +18,7 @@ import static org.mockito.Mockito.*;
 @EnabledIfEnvironmentVariable(named="SHOP_MYSQL_INTEGRATION",matches="true")
 @SpringBootTest(properties={"shop.i18n.enabled=true","shop.fx.enabled=true"})
 class I18nCommerceIntegrationTest extends FinanceIntegrationSupport {
+    @org.springframework.beans.factory.annotation.Autowired org.springframework.transaction.PlatformTransactionManager transactionManager;
     @SpyBean CatalogTranslationService translations;
     @SpyBean ExchangeRateService rates;
     @SpyBean FulfillmentMapper authorization;
@@ -95,6 +96,8 @@ class I18nCommerceIntegrationTest extends FinanceIntegrationSupport {
         var head=text(ok(null,"GET","/seo/head?path="+route+"&lang=en",null,200));assertTrue(head.contains("<html lang=\"en\">"));assertTrue(head.contains(title));assertTrue(head.contains("hreflang=\"en\""));assertTrue(head.contains("hreflang=\"x-default\""));assertTrue(head.contains(route+"?lang=en\""));assertFalse(head.contains("noindex"));
         String ja=text(ok(null,"GET","/seo/head?path="+route+"&lang=ja",null,200));assertTrue(ja.contains("noindex,follow"));assertTrue(ja.contains("href=\"https://figura.jackteng.dev"+route+"\""));
         String xml=text(ok(null,"GET","/seo/sitemap.xml",null,200));assertTrue(xml.contains("xmlns:xhtml="));assertTrue(xml.contains(route+"?lang=en</loc>"));assertFalse(xml.contains(route+"?lang=ja</loc>"));
+        assertTrue(text(ok(null,"GET","/seo/sitemap-1.xml",null,200)).contains(route+"?lang=en</loc>"));
+        ok(null,"GET","/seo/sitemap-0.xml",null,404);ok(null,"GET","/seo/sitemap-2147483647.xml",null,404);
         var factory=javax.xml.parsers.DocumentBuilderFactory.newInstance();factory.setNamespaceAware(true);assertTrue(factory.newDocumentBuilder().parse(new java.io.ByteArrayInputStream(xml.getBytes(java.nio.charset.StandardCharsets.UTF_8))).getElementsByTagNameNS("http://www.w3.org/1999/xhtml","link").getLength()>0);
     }
     @Test void roleTwoIsReadOnlyAndLiveGrantRevocationAlsoBlocksReplay()throws Exception {
@@ -118,7 +121,10 @@ class I18nCommerceIntegrationTest extends FinanceIntegrationSupport {
         var a=admin();var initial=rate("USD","100");var first=data(ok(a,"POST","/admin/exchange-rates",initial,200)).path("rate");
         assertTrue(data(ok(a,"POST","/admin/exchange-rates",initial,200)).path("replayed").asBoolean());var mismatch=new HashMap<>(initial);mismatch.put("note","different");ok(a,"POST","/admin/exchange-rates",mismatch,409);
         var large=rate("USD","120.000001");large.put("confirmLargeChange",false);assertTrue(text(ok(a,"POST","/admin/exchange-rates",large,409)).contains("LARGE_CHANGE_CONFIRM_REQUIRED"));large.put("confirmLargeChange",true);ok(a,"POST","/admin/exchange-rates",large,200);
-        assertEquals(first,data(ok(a,"POST","/admin/exchange-rates",initial,200)).path("rate"));
+        var replay=data(ok(a,"POST","/admin/exchange-rates",initial,200)).path("rate");
+        // scheduled is evaluated at read time; the stored audit fields stay immutable.
+        var originalFields=(com.fasterxml.jackson.databind.node.ObjectNode)first.deepCopy();originalFields.remove("scheduled");
+        var replayFields=(com.fasterxml.jackson.databind.node.ObjectNode)replay.deepCopy();replayFields.remove("scheduled");assertEquals(originalFields,replayFields);
         var current=data(ok(a,"GET","/admin/exchange-rates?page=1&pageSize=1",null,200));assertEquals(1,current.path("history").path("items").size());assertTrue(current.path("history").path("total").asLong()>=2);
         assertEquals(new BigDecimal("100.00000000"),jdbc.queryForObject("SELECT twd_per_unit FROM exchange_rate WHERE id=?",BigDecimal.class,first.path("id").asText()));
         ok(a,"PUT","/admin/exchange-rates",initial,403);ok(a,"DELETE","/admin/exchange-rates",initial,403);
@@ -145,5 +151,55 @@ class I18nCommerceIntegrationTest extends FinanceIntegrationSupport {
         var a=admin();var body=rate("USD","30");doThrow(new IllegalStateException("synthetic audit failure")).when(rates).append(anyString(),anyString(),any(),any(),anyString(),anyInt(),anyString(),anyString(),any(),anyLong());
         ok(a,"POST","/admin/exchange-rates",body,500);assertEquals(0,count("SELECT COUNT(*) FROM exchange_rate WHERE request_id=?",body.get("requestId")));reset(rates);
         ok(a,"POST","/admin/exchange-rates",body,200);doReturn(List.of()).when(authorization).lockPermission(Integer.parseInt(a.id()),"fx.write");ok(a,"POST","/admin/exchange-rates",body,403);
+    }
+
+    private void databaseTime(LocalDateTime time) {
+        // MySQL's session clock also drives the service's CURRENT_TIMESTAMP(6), on this transaction's connection.
+        jdbc.execute("SET timestamp="+time.toEpochSecond(ZoneOffset.ofHours(8)));
+    }
+    private String currentId(String endpoint)throws Exception {
+        var result=data(ok(null,"GET",endpoint,null,200));
+        for(var rate:result.path("rates"))if(rate.path("currency").asText().equals("JPY"))return rate.path("rateId").asText();
+        return null;
+    }
+    @Test void futureRatesWaitForDatabaseClockThenActivateAutomaticallyWithStableTies()throws Exception {
+        var a=admin();
+        new org.springframework.transaction.support.TransactionTemplate(transactionManager).executeWithoutResult(status->{
+            status.setRollbackOnly();
+            try {
+                // Move beyond any other test's scheduled row, without editing or deleting their history.
+                var now=jdbc.queryForObject("SELECT CURRENT_TIMESTAMP(6)",LocalDateTime.class).withNano(0);
+                var latest=jdbc.queryForObject("SELECT MAX(effective_at) FROM exchange_rate WHERE currency='JPY'",LocalDateTime.class);
+                if(latest!=null&&!latest.isBefore(now))now=latest.withNano(0).plusSeconds(2);
+                databaseTime(now);
+                var initial=rate("JPY","100");initial.put("effectiveAt",now.atOffset(ZoneOffset.ofHours(8)).toString());
+                var initialId=data(ok(a,"POST","/admin/exchange-rates",initial,200)).path("rate").path("id").asText();
+                var at=now.plusHours(1);var future=rate("JPY","110");future.put("effectiveAt",at.atOffset(ZoneOffset.ofHours(8)).toString());
+                var saved=data(ok(a,"POST","/admin/exchange-rates",future,200)).path("rate");String futureId=saved.path("id").asText();assertTrue(saved.path("scheduled").asBoolean());
+                assertEquals(initialId,currentId("/catalog/exchange-rates"));assertEquals(initialId,currentId("/mobile/catalog/exchange-rates"));
+                var admin=data(ok(a,"GET","/admin/exchange-rates?pageSize=50",null,200));
+                assertTrue(admin.path("current").findValuesAsText("rateId").contains(initialId));assertFalse(admin.path("current").findValuesAsText("rateId").contains(futureId));
+                assertTrue(admin.path("history").path("items").findValuesAsText("id").contains(futureId));
+                for(var row:admin.path("history").path("items"))if(row.path("id").asText().equals(futureId))assertTrue(row.path("scheduled").asBoolean());
+                var earlier=rate("JPY","111");earlier.put("effectiveAt",at.minusSeconds(1).atOffset(ZoneOffset.ofHours(8)).toString());ok(a,"POST","/admin/exchange-rates",earlier,409);
+                // 121 is >20% above current 100, but only 10% above preceding scheduled 110.
+                var later=rate("JPY","121");later.put("confirmLargeChange",false);later.put("effectiveAt",at.plusHours(1).atOffset(ZoneOffset.ofHours(8)).toString());
+                String laterId=data(ok(a,"POST","/admin/exchange-rates",later,200)).path("rate").path("id").asText();
+                databaseTime(at.minusSeconds(1));assertEquals(initialId,currentId("/catalog/exchange-rates"));
+                databaseTime(at);assertEquals(futureId,currentId("/catalog/exchange-rates"));
+                admin=data(ok(a,"GET","/admin/exchange-rates?pageSize=50",null,200));assertTrue(admin.path("current").findValuesAsText("rateId").contains(futureId));
+                for(var row:admin.path("history").path("items"))if(row.path("id").asText().equals(futureId))assertFalse(row.path("scheduled").asBoolean());
+                databaseTime(at.plusHours(1));assertEquals(laterId,currentId("/catalog/exchange-rates"));
+                var tie=rate("JPY","122");tie.put("effectiveAt",later.get("effectiveAt"));
+                String tieId=data(ok(a,"POST","/admin/exchange-rates",tie,200)).path("rate").path("id").asText();assertEquals(tieId,currentId("/catalog/exchange-rates"));
+                var earliest=jdbc.queryForObject("SELECT MIN(effective_at) FROM exchange_rate WHERE currency='JPY'",LocalDateTime.class);
+                databaseTime(earliest.minusSeconds(1));
+                assertNull(currentId("/catalog/exchange-rates"));
+                assertNull(currentId("/mobile/catalog/exchange-rates"));
+                admin=data(ok(a,"GET","/admin/exchange-rates?pageSize=50",null,200));
+                assertFalse(admin.path("current").findValuesAsText("currency").contains("JPY"));
+            } catch(Exception e) {throw new RuntimeException(e);}
+            finally {jdbc.execute("SET timestamp=0");}
+        });
     }
 }

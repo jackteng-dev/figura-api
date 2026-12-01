@@ -21,7 +21,7 @@ public class ExchangeRateService {
     public ExchangeRateService(JdbcTemplate db,FinanceSupport support,@Value("${shop.fx.enabled:false}") boolean enabled) {this.db=db;this.support=support;this.enabled=enabled;}
     public record Rate(String currency,BigDecimal twdPerUnit,OffsetDateTime effectiveAt,String rateId) {}
     public record PublicRates(String base,List<Rate> rates,String notice,Map<String,Integer> rounding) {}
-    public record History(String id,String currency,BigDecimal twdPerUnit,OffsetDateTime effectiveAt,String note,int createdBy,OffsetDateTime createdAt,BigDecimal previousTwdPerUnit) {}
+    public record History(String id,String currency,BigDecimal twdPerUnit,OffsetDateTime effectiveAt,String note,int createdBy,OffsetDateTime createdAt,BigDecimal previousTwdPerUnit,boolean scheduled) {}
     public record AdminRates(List<Rate> current,Page<History> history) {}
     public record Applied(History rate,boolean replayed) {}
     static BigDecimal rate(BigDecimal value) {
@@ -43,14 +43,18 @@ public class ExchangeRateService {
         } catch(DateTimeException e) {throw fail(400,"生效時間超過支援範圍");}
     }
     private Rate publicRate(Map<String,Object> r) {return new Rate((String)r.get("currency"),(BigDecimal)r.get("twd_per_unit"),local(r.get("effective_at")).atOffset(TAIPEI),(String)r.get("id"));}
-    private History history(Map<String,Object> r) {return new History((String)r.get("id"),(String)r.get("currency"),(BigDecimal)r.get("twd_per_unit"),local(r.get("effective_at")).atOffset(TAIPEI),(String)r.get("note"),((Number)r.get("created_by")).intValue(),local(r.get("created_at")).atOffset(TAIPEI),(BigDecimal)r.get("previous_twd_per_unit"));}
-    private List<Rate> current() {
-        return db.queryForList("SELECT r.* FROM exchange_rate r WHERE NOT EXISTS(SELECT 1 FROM exchange_rate n WHERE n.currency=r.currency AND n.sequence_no>r.sequence_no) ORDER BY r.currency").stream().map(this::publicRate).toList();
+    private History history(Map<String,Object> r,LocalDateTime now) {return new History((String)r.get("id"),(String)r.get("currency"),(BigDecimal)r.get("twd_per_unit"),local(r.get("effective_at")).atOffset(TAIPEI),(String)r.get("note"),((Number)r.get("created_by")).intValue(),local(r.get("created_at")).atOffset(TAIPEI),(BigDecimal)r.get("previous_twd_per_unit"),local(r.get("effective_at")).isAfter(now));}
+    private LocalDateTime now() {return db.queryForObject("SELECT CURRENT_TIMESTAMP(6)",LocalDateTime.class);}
+    private List<Rate> current(LocalDateTime now) {
+        // Two permanent currency guards; each lookup uses the existing (currency,effective_at) index.
+        // sequence_no records serialized creation order, including equal effective timestamps.
+        return db.queryForList("SELECT r.* FROM exchange_rate_guard g JOIN exchange_rate r ON r.id=(SELECT n.id FROM exchange_rate n WHERE n.currency=g.currency AND n.effective_at<=? ORDER BY n.effective_at DESC,n.sequence_no DESC,n.id DESC LIMIT 1) ORDER BY r.currency",now).stream().map(this::publicRate).toList();
     }
-    @Transactional(readOnly=true) public PublicRates publicRates() {return new PublicRates("TWD",enabled?current():List.of(),NOTICE,ROUNDING);}
+    @Transactional(readOnly=true) public PublicRates publicRates() {return new PublicRates("TWD",enabled?current(now()):List.of(),NOTICE,ROUNDING);}
     @Transactional(readOnly=true) public AdminRates admin(int page,int size) {
         if(page<1||page>100000||size<1||size>50)throw fail(400,"分頁範圍不正確");
-        return new AdminRates(current(),new Page<>(db.queryForList("SELECT * FROM exchange_rate ORDER BY created_at DESC,currency,sequence_no DESC,id DESC LIMIT ? OFFSET ?",size,(page-1)*size).stream().map(this::history).toList(),page,size,db.queryForObject("SELECT COUNT(*) FROM exchange_rate",Long.class)));
+        LocalDateTime now=now();
+        return new AdminRates(current(now),new Page<>(db.queryForList("SELECT * FROM exchange_rate ORDER BY created_at DESC,currency,sequence_no DESC,id DESC LIMIT ? OFFSET ?",size,(page-1)*size).stream().map(r->history(r,now)).toList(),page,size,db.queryForObject("SELECT COUNT(*) FROM exchange_rate",Long.class)));
     }
     @Transactional(isolation=Isolation.READ_COMMITTED) public Applied save(RateWrite in,CustomUserDetails actor) {
         support.authorize(actor,"fx.write");if(!ROUNDING.containsKey(in.currency()))throw fail(400,"不支援的參考幣別");
@@ -58,22 +62,23 @@ public class ExchangeRateService {
         LocalDateTime supplied=effective(in.effectiveAt());
         // Both currencies' permanent guard rows exist from V44. Cross-currency UUID races use UNIQUE.
         db.queryForObject("SELECT currency FROM exchange_rate_guard WHERE currency=? FOR UPDATE",String.class,in.currency());
+        LocalDateTime now=now();
         String fp=support.hash(in.currency(),value.toPlainString(),supplied,note,in.confirmLargeChange());
         var prior=db.queryForList("SELECT * FROM exchange_rate WHERE request_id=?",in.requestId());
         if(!prior.isEmpty()) {
             var r=prior.get(0);if(((Number)r.get("created_by")).intValue()!=actor.getId()||!fp.equals(r.get("fingerprint")))throw fail(409,"操作編號已用於不同內容");
-            return new Applied(history(r),true);
+            return new Applied(history(r,now),true);
         }
-        var previous=db.queryForList("SELECT * FROM exchange_rate WHERE currency=? ORDER BY sequence_no DESC LIMIT 1",in.currency());
+        var previous=db.queryForList("SELECT * FROM exchange_rate WHERE currency=? ORDER BY effective_at DESC,sequence_no DESC,id DESC LIMIT 1",in.currency());
         var before=previous.isEmpty()?null:previous.get(0);BigDecimal old=before==null?null:(BigDecimal)before.get("twd_per_unit");
-        LocalDateTime now=db.queryForObject("SELECT CURRENT_TIMESTAMP(6)",LocalDateTime.class),effective=supplied==null?now:supplied;
+        LocalDateTime effective=supplied==null?now:supplied;
         if(effective.isAfter(now.plusDays(30)))throw fail(400,"生效時間不可超過現在三十天");
-        if(before!=null&&effective.isBefore(local(before.get("effective_at"))))throw fail(409,"生效時間不可早於目前生效值");
+        if(before!=null&&effective.isBefore(local(before.get("effective_at"))))throw fail(409,"生效時間不可早於最新一筆匯率的生效時間");
         if(large(old,value)&&!in.confirmLargeChange())throw fail(409,"LARGE_CHANGE_CONFIRM_REQUIRED");
         String id=UUID.randomUUID().toString();long sequence=before==null?1:((Number)before.get("sequence_no")).longValue()+1;
         try {append(id,in.currency(),value,effective,note,actor.getId(),in.requestId(),fp,old,sequence);}
         catch(DuplicateKeyException e) {throw fail(409,"操作編號已用於不同內容");}
-        return new Applied(history(db.queryForMap("SELECT * FROM exchange_rate WHERE id=?",id)),false);
+        return new Applied(history(db.queryForMap("SELECT * FROM exchange_rate WHERE id=?",id),now),false);
     }
     /** The immutable rate row is also its audit: actor, previous/new values, reason and command fingerprint. */
     public void append(String id,String currency,BigDecimal value,LocalDateTime effective,String note,int actor,String request,String fp,BigDecimal previous,long sequence) {
