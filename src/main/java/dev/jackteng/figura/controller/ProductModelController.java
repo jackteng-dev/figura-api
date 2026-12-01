@@ -34,6 +34,8 @@ public class ProductModelController {
     @PostMapping("/admin/products/{productId}/models/{id}/activate") public Result<?> activate(@PathVariable String productId,@PathVariable String id,@Valid @RequestBody Command input,@AuthenticationPrincipal CustomUserDetails actor){return Result.success(models.command(productId,id,"ACTIVATE",input,actor));}
     @PostMapping("/admin/products/{productId}/models/{id}/retire") public Result<?> retire(@PathVariable String productId,@PathVariable String id,@Valid @RequestBody Command input,@AuthenticationPrincipal CustomUserDetails actor){return Result.success(models.command(productId,id,"RETIRE",input,actor));}
     @DeleteMapping("/admin/products/{productId}/models/{id}") public Result<?> delete(@PathVariable String productId,@PathVariable String id,@Valid @RequestBody Command input,@AuthenticationPrincipal CustomUserDetails actor){return Result.success(models.command(productId,id,"DELETE",input,actor));}
+    /** Public, credential-free GLB read: any origin may fetch it (native model_viewer_plus serves from a loopback origin). No cookies are accepted or exposed. */
+    @CrossOrigin(origins="*",methods=RequestMethod.GET,allowCredentials="false",allowedHeaders={"Range","If-None-Match","If-Range"},exposedHeaders={"Content-Range","Accept-Ranges","ETag","Content-Length"},maxAge=86400)
     @GetMapping({"/catalog/products/{productId}/model/{id}","/mobile/catalog/products/{productId}/model/{id}"})
     public void content(@PathVariable String productId,@PathVariable String id,HttpServletRequest request,HttpServletResponse response)throws java.io.IOException{
         var asset=models.published(productId,id);String etag='"'+asset.sha256()+'"';

@@ -615,6 +615,7 @@
 - 普通員工唯讀（`models.read`）；上傳、修改、刪除需 `models.write`；確認權利與啟用／退役需 `models.activate`。
 
 ### 9.4 公開 API
+- GLB 下載端點（僅此端點）回 `Access-Control-Allow-Origin: *`、不允許憑證，允許 `Range`／`If-None-Match`／`If-Range` 並暴露 `Content-Range`／`ETag`；供 App 原生 viewer（loopback 來源）讀取公開模型。其他 API 不開放跨來源。
 
 - 既有公開商品投影新增 `model`（只在開關開啟、商品已上架且有 ACTIVE 模型時）：`{id, url, sizeBytes, aiGenerated, sourceType, attribution, licenseName, licenseUrl, arEnabled, notices:[...] }`，不回 object key、確認者或內部備註。
 - `GET`／`HEAD /catalog/products/{productId}/model/{id}`：回 `model/gltf-binary`，`X-Content-Type-Options: nosniff`，`Content-Disposition: inline`。只在該模型目前為 ACTIVE 且商品已上架時回 200，否則 404。因 key 不可變，回 `Cache-Control: public, max-age=86400`（退役後新請求 404，已快取的最長 1 天）。支援單一 `Range`／`If-Range`、206／416 與 `If-None-Match` 304。ETag 直接使用已儲存 SHA-256，不逐次下載或重算雜湊；GET 以 S3 GetObject Range 串流，固定 8 KiB buffer，HEAD／304／416 不開物件串流。每個應用程式全域最多四個模型下載（含 mobile 別名），忙碌回 503「服務忙碌，請稍後再試」與 `Retry-After: 1`，成功或失敗都釋放名額。

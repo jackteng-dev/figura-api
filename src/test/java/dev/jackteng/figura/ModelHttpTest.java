@@ -59,6 +59,13 @@ class ModelHttpTest {
     @Test void fullContentAndMobileAliasHaveRequiredHeadersAndNoSessionLookup()throws Exception{
         for(String p:List.of(path,path.replace("/api/","/api/mobile/")))mvc.perform(get(p).servletPath(p)).andExpect(status().isOk()).andExpect(content().bytes(bytes)).andExpect(content().contentType("model/gltf-binary")).andExpect(header().string("X-Content-Type-Options","nosniff")).andExpect(header().string("Content-Disposition","inline")).andExpect(header().string("Cache-Control","public, max-age=86400")).andExpect(header().string("Accept-Ranges","bytes")).andExpect(header().string("ETag",etag));verifyNoInteractions(sessions,customers);
     }
+    @Test void publicModelAllowsCredentialFreeCrossOriginReadButAdminRoutesDoNot()throws Exception{
+        String origin="http://127.0.0.1:54321";
+        mvc.perform(get(path).servletPath(path).header("Origin",origin).header("Range","bytes=0-3")).andExpect(status().isPartialContent()).andExpect(header().string("Access-Control-Allow-Origin","*")).andExpect(header().doesNotExist("Access-Control-Allow-Credentials"));
+        mvc.perform(options(path).servletPath(path).header("Origin",origin).header("Access-Control-Request-Method","GET").header("Access-Control-Request-Headers","range")).andExpect(status().isOk()).andExpect(header().string("Access-Control-Allow-Origin","*"));
+        String admin="/api/admin/products/p/models";
+        mvc.perform(options(admin).servletPath(admin).header("Origin",origin).header("Access-Control-Request-Method","POST")).andExpect(header().doesNotExist("Access-Control-Allow-Origin"));
+    }
     @Test void rangesSuffixInvalidAndIfRangeAreHandled()throws Exception{
         mvc.perform(get(path).servletPath(path).header("Range","bytes=0-3")).andExpect(status().isPartialContent()).andExpect(header().string("Content-Range","bytes 0-3/"+bytes.length)).andExpect(content().bytes(Arrays.copyOf(bytes,4)));
         mvc.perform(get(path).servletPath(path).header("Range","bytes=-4")).andExpect(status().isPartialContent()).andExpect(content().bytes(Arrays.copyOfRange(bytes,bytes.length-4,bytes.length)));
