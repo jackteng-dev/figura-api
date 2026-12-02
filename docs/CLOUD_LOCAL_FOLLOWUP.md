@@ -1,5 +1,45 @@
 # 雲端完成與本地待補
 
+## 2026-12-01：Commerce V3 P10 人工譯文／參考匯率待驗收
+
+- [ ] **V44 有 schema／權限變更，先不要 merge**：作者受控切換（暫停 CD → 備份 → 隔離副本試套／回退 → verify CI／受控 merge／發布／套用 → 恢復 CD）。本輪 V1–V43 未改；未 commit／push／連 DB／部署。
+- [ ] 全新隔離 MySQL／Redis，`SHOP_MYSQL_INTEGRATION=true` 跑 I18nCommerceIntegrationTest（13）與 I18nDisabledIntegrationTest（1），實測 V44 CHECK／FK、角色唯讀、UUID／版本／並發／audit rollback、退回與 locale 搜尋、SEO、FX 20%與有效時間／不可變歷史。本輪只離線編譯與15新單元＋29相關回歸通過，DB整合均略過。
+- [ ] 人工翻譯與母語審核 en／ja 的商品 title／description／specNote、品牌／作品／分類 name；核對授權名稱與規格事實，不使用機器翻譯。未翻欄位與政策頁固定繁中聲明；不影響訂單／付款／發票／通知快照。
+- [ ] Web／App UI 字串與後台譯文編輯／匯率管理、逐欄退回提示、未設定幣別隱藏、HALF_UP（USD2／JPY0）、「約」與 notice 的有效時間替換；所有結帳寫入維持 TWD。
+- [ ] 瀏覽器檢視 html lang（最外層）、SEO title／description／hreflang／x-default、未翻 title 的 canonical／noindex、sitemap xhtml 與 SSI／CDN query cache key。人工譯文修改後五分鐘 SEO cache 的實際行為尚未驗收。
+- [ ] **真實匯率來源尚未連接**，目前僅員工人工填入參考值。確認來源、更新頻率與人工覆核流程後另做 adapter；沒有 API key 或付費服務。本版 current 為最後新增紀錄，future effectiveAt 不代表排程，操作前先看 [I18N 流程](commerce-v3/COMMERCE_V3_I18N.md)。
+- [ ] 受控切換與隔離驗證完成才安排私有 `SHOP_I18N_ENABLED`／`SHOP_FX_ENABLED`，預設 false；回退先關閉、保留新表與稽核。正式資料寫入安排在部署之間並更新指紋基準。
+
+## 2026-12-01：Commerce V3 P8 3D 模型待驗收
+
+- [ ] **V43 有 schema／權限變更，先不要 merge**：作者伺服器受控切換（暫停 CD、備份、隔離副本試套／回退演練、verify CI、受控 merge／發布／套用、恢復 CD）。V1–V42 不改，不能一般 CD 自動套用。
+- [ ] 全新隔離 MySQL／Redis，`SHOP_MYSQL_INTEGRATION=true` 執行 `ModelCommerceIntegrationTest` 13＋`ModelDisabledIntegrationTest` 1，確認 generated UNIQUE、鎖序／並發、版本／UUID、audit rollback、cleanup 與授權。本輪只編譯，不連 DB／Redis；物件用記憶體 mock。
+- [ ] 授權完整的真實 GLB：Blender 準備／內嵌 PNG/JPEG／無 Draco 或 meshopt／公尺比例，驗證私有 SeaweedFS PUT／GET／DELETE、失敗重試與十分鐘孤兒清理；不要用正式 bucket 做可拋棄測試。
+- [ ] Web 整合商品管理與 viewer、固定 notices、無 WebGL／載入失敗回圖片；真瀏覽器 Range／ETag／proxy cache／退役 404 與既有一天快取行為。前後台 UI 本輪未實作、未驗收。
+- [ ] Android Scene Viewer／iOS Quick Look 的實際格式與裝置支援、原生啟動、真實尺寸／光照／材質／載入效能；不自動產生 USDZ，不宣稱 GLB 一定可用 Quick Look。App 預定保留圖片並加網站提示，UI 尚未實作／驗收，無 3D 套件。禁止把伺服器合成 GLB 測試當作 AR 驗收。
+- [ ] 開啟前人工核對來源、授權、署名、AI 標示與真實比例；伺服器只做格式／尺寸／欄位／確認紀錄檢查，不驗證法律權利或幾何真實性。操作見 [3D workflow](commerce-v3/COMMERCE_V3_3D_WORKFLOW.md)。兩個 models flags 預設 false，沿用私有 image S3 設定；回退前停止寫入／worker，保留 audit／queue。
+
+## 2026-12-01：Commerce V3 P7 本機 AI 待驗收
+
+- [ ] **V42 schema／權限受控切換，先不要 merge**：暫停 CD、備份、隔離副本試套與舊版回退演練；verify CI 通過後由作者受控 merge／發布／套正式／恢復 CD。V1–V41 不改。本輪沒有連 DB／Redis 或套 migration。
+- [ ] 在全新隔離 MySQL／Redis 跑 `AiCommerceIntegrationTest`／`AiDisabledIntegrationTest`（環境 `SHOP_MYSQL_INTEGRATION=true`，內建 fake Ollama；圖片物件 mock、無需真模型）。本輪僅編譯，需驗證 SQL、並發、FK／JSON、交易與 rate limit；不得用正式資料庫。
+- [ ] 作者自己安裝 Ollama，程序設 `OLLAMA_NO_CLOUD=1`，下載免費多語 embed／chat 本機權重（候選、資源估算、env 見 [AI 部署](commerce-v3/COMMERCE_V3_AI_DEPLOYMENT.md)）。核對最終模型 license／tag，實測 GPU／CPU、冷載入、5s embed／25s chat 與記憶體；這些都未驗證。
+- [ ] 真模型中文品質：合成查詢量測語意搜尋召回與 0.35 門檻、政策 RAG 0.45／引用／拒答、惡意問題與片段指令、不得捏造政策承諾或商品事實；fake 通過不代表模型安全或正確。驗收前 support／模型功能維持關閉。
+- [ ] 驗證 index SHA 競態、換模型 tag 重建、政策新發布／舊片清除、目前主圖簽章重建；真實公仔圖片排名與不同視角／背景、20,000 cache 記憶體／延遲／負載仍待量測。索引更新需在部署之間安排，納入 DB 指紋基準。
+- [ ] P7 Web／App 已實作（API #28／Web #34／App #18），尚未瀏覽器／裝置驗收：所有模型文字只以純文字呈現，草稿人工確認、政策 disclaimer／拒答連結、keyword fallback、429／503；公開 mobile POST 也需要 CSRF。營運 UI 保留 data 為準、未知結果以原 UUID 重試；不得自動改商品。
+- [ ] 作者反向代理／模型服務關閉 request-body、模型 I/O 與 SQL 綁定值 debug 日誌；驗證公開圖片只記憶體、問題不落 DB／日誌；Ollama 只私網可達。API 沒有任何雲端 AI 呼叫或付款服務。
+
+## 2026-12-01：Commerce V3 P6 待隔離／正式啟用
+
+- [ ] V41 schema／權限受控切換：暫停 CD、備份、隔離副本試套、舊版回退演練；verify CI 通過後作者受控 merge／發布／套正式，再恢復 CD。V1–V40 不改。本輪不 commit、不連 DB／Redis，不能視為 migration 驗收。
+- [ ] 在全新隔離 MySQL／Redis 執行 `NotificationOidcCommerceIntegrationTest` 與 `NotificationOidcDisabledIntegrationTest`；測試內建 JDK HttpServer／自產 RSA issuer，只綁 127.0.0.1 隨機埠，不需要真 provider。新增單元通過不能替代整合驗收。
+- [ ] 產生並離線保管 `SHOP_PUSH_DEVICE_KEY`（高熵至少 32 字元）；先演練遺失／輪替與裝置重新註冊；不得打印 token、endpoint 或私鑰。
+- [ ] OIDC：作者申請 Google／LINE／Apple client，確認當時供應商政策／免費或付費條件，設定 issuer、client id／secret 或 Apple 私鑰、exact web／App callback 白名單。依 `commerce-v3/COMMERCE_V3_FREE_SERVICES.md` 逐一隔離驗證；目前只測本機 issuer，Apple response_mode／平台簽章與真實 callback 未驗收。
+- [ ] Web Push：設定私有 VAPID key pair，另實作真實 WebPushProvider 加密／sender 與有界 timeout／lease／fencing／reconcile；隔離瀏覽器測訂閱、撤回、410 與未知回應。當前 enabled config 只供訂閱 UI，派送仍是 MOCK。
+- [ ] FCM：作者建立 project／私有服務帳號掛載，另實作 HTTP v1 adapter，核對免費配額與可能費用；隔離 App 真機驗證 token 輪替／UNREGISTERED。現階段沒有 FCM 網路呼叫。
+- [ ] Web／App 串接 callback JSON、UNLINKED 提示（同 Email 不合併）、密碼 reauth／unlink、read-all cutoff／版本衝突／裝置遮罩；Strict Cookie 保留。代理排除 callback query／請求 body 的機密日誌，保留 no-store／no-referrer。
+- [ ] P11 再核定 PROMOTION 明確同意／退訂政策；此前預設所有管道關閉。初次部署 push worker／web／OIDC 均維持 false，真服務驗收後再逐項啟用。
+
 更新：2026-10-07（Asia/Taipei）。最終在使用者本機部署，雲端只作開發／隔離演練；不要求現在下載到個人電腦。
 
 ## 2026-11-18 購物體驗 Phase 2–5 需實際環境驗收（目前全部為模擬／測試）
@@ -116,3 +156,14 @@ A 版啟動／正式 build／員工與顧客 Cookie 身分、本人資料隔離�
 ## 顧客 App 更新（2026-10-07）
 
 Shop_app 已獨立建立並實作第一版購物／現貨與預購訂單流程，重用原後端与 V18 schema；mobile JSON Bearer realm/session與網站Cookie/CSRF分離。Android debug／unsigned release compile、Flutter測試與隔離後端流程見各倉庫HANDOFF；還沒有真機、iOS build、正式簽名與商店上架。下一步以裝置驗收為主，原整筆預購MVP完成範圍不增加。
+
+
+## P11 顧客帳號安全後續
+- 以真實 authenticator App（Google Authenticator、1Password 等）驗證顧客 MFA 設定、登入與備用碼；Web 與 App 各一次。
+- 正式環境設定反向代理真實 IP（RemoteIpValve／forward-headers-strategy，只信任自家代理）後，才可評估開啟 `shop.security.login-ip-limit.enabled`，並確認裝置紀錄的遮罩 IP 正確。
+- 啟用 `shop.security.login-alerts.enabled` 前，確認 Email 寄送（目前為 mock）與通知文案。
+
+## P11 個資與風險後續
+- 確認法定保留年限（`shop.privacy.retention-years`）與隱私權政策、會員條款文字；正式開啟 `shop.privacy.enabled` 前規劃既有會員的行銷同意取得。
+- 啟用 OSV-Scanner 或 GitHub Dependabot alerts（免費）比對 Maven／npm／pub 漏洞資料庫。
+- Web 開發工具 vue-tsc 主版本升級（解決 minimatch moderate advisory）。

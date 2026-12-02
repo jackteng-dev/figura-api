@@ -25,6 +25,16 @@ final class NoticeText {
 
     /** @return {title, message} */
     static String[] of(String kind, JsonNode p) {
+        if(kind.startsWith("SECURITY_")){
+            String title=switch(kind){
+                case "SECURITY_LOGIN_NEW_DEVICE" -> "新裝置登入提醒";
+                case "SECURITY_MFA_ENABLED" -> "雙因素驗證已啟用";
+                case "SECURITY_MFA_DISABLED" -> "雙因素驗證已停用";
+                case "SECURITY_MFA_BACKUP_REGENERATED" -> "雙因素備援碼已更新";
+                default -> "帳號安全通知";
+            };
+            return new String[]{title,p.path("time").asText("")+"｜"+p.path("clientSummary").asText("")+"｜"+p.path("ipMasked").asText("")};
+        }
         String title = TITLES.getOrDefault(kind, "訂單通知");
         String name = p.path("title").asText("");
         String message = switch (kind) {

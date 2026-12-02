@@ -21,10 +21,16 @@ import java.util.*;
 /** Dedicated preorder money domain. Reuses only the stateless MOCK signing/validation gateway. */
 @Service
 public class PreorderMoneyService {
+ @org.springframework.beans.factory.annotation.Autowired private StockLedger stockLedger;
+ @org.springframework.beans.factory.annotation.Autowired private InvoiceService invoices;
+ @org.springframework.beans.factory.annotation.Autowired private LoyaltyService loyalty;
+ @org.springframework.beans.factory.annotation.Autowired private PromotionService promotions;
  private final JdbcTemplate db; private final PreorderOrderService orders; private final MockPaymentGateway gateway;
  private final PreorderFulfillmentService fulfillment; private final NotificationCapture notifications; private final FulfillmentMapper staff; private final boolean refundsEnabled;
  public PreorderMoneyService(JdbcTemplate db,PreorderOrderService orders,MockPaymentGateway gateway,NotificationCapture notifications,FulfillmentMapper staff,PreorderFulfillmentService fulfillment,@Value("${shop.refunds.mock-enabled:false}") boolean refundsEnabled){this.fulfillment=fulfillment;this.db=db;this.orders=orders;this.gateway=gateway;this.notifications=notifications;this.staff=staff;this.refundsEnabled=refundsEnabled;}
  private record P(String id,String order,String customer,String request,int expected,String transaction,long amount,String status,OffsetDateTime created,OffsetDateTime settled,String stage) {}
+ private RiskService risk;
+ @org.springframework.beans.factory.annotation.Autowired(required=false) void risk(@org.springframework.context.annotation.Lazy RiskService risk){this.risk=risk;}
  private ResponseStatusException fail(int code,String message){return new ResponseStatusException(HttpStatus.valueOf(code),message);}
  private void uuid(String id){try{if(!UUID.fromString(id).toString().equals(id))throw new IllegalArgumentException();}catch(Exception e){throw fail(400,"預購付款／訂單編號不正確");}}
  private OffsetDateTime time(ResultSet r,String key)throws SQLException{var t=r.getObject(key,LocalDateTime.class);return t==null?null:t.atOffset(ZoneOffset.ofHours(8));}
@@ -38,12 +44,13 @@ public class PreorderMoneyService {
  private Payment view(P p){return new Payment(p.id(),p.order(),p.status(),p.amount(),"TWD","MOCK",p.created(),p.settled(),refunded(p.id()),p.stage());}
  /** 這筆訂單下一次付款屬於哪一段：待付款＝全額或訂金；已付訂金且待付尾款＝尾款；其他不可付款。 */
  private String stage(View o){if(o.status().equals("PENDING"))return o.paymentMode().equals("DEPOSIT")?"DEPOSIT":"FULL";if(o.status().equals("PAID")&&o.paymentMode().equals("DEPOSIT")&&o.balanceStatus().equals("DUE"))return "BALANCE";return null;}
- private boolean canStart(View o,List<P> all){String stage=stage(o);if(!gateway.enabled()||stage==null||o.paymentReviewRequired())return false;if(stage.equals("BALANCE")?false:!o.expiresAt().toLocalDateTime().isAfter(now()))return false;var same=all.stream().filter(p->stage.equals("BALANCE")==p.stage().equals("BALANCE")).toList();return same.size()<20&&same.stream().allMatch(p->p.status().equals("FAILED")||(p.status().equals("REVIEW_REQUIRED")&&refunded(p.id())!=null));}
+ private boolean canStart(View o,List<P> all){String stage=stage(o);if(risk!=null&&risk.held("PREORDER",o.id()))return false;if(!gateway.enabled()||stage==null||o.paymentReviewRequired())return false;if(stage.equals("BALANCE")?false:!o.expiresAt().toLocalDateTime().isAfter(now()))return false;var same=all.stream().filter(p->stage.equals("BALANCE")==p.stage().equals("BALANCE")).toList();return same.size()<20&&same.stream().allMatch(p->p.status().equals("FAILED")||(p.status().equals("REVIEW_REQUIRED")&&refunded(p.id())!=null));}
  private Options options(View o){var all=all(o.id());return new Options(gateway.enabled(),canStart(o,all),all.stream().map(this::view).toList());}
  @Transactional(readOnly=true) public Options options(String customer,String id){return options(orders.detail(customer,id));}
  @Transactional(isolation=Isolation.READ_COMMITTED) public Started start(String customer,String id,Start in){
   gateway.requireEnabled();var o=orders.lockForMoney(customer,id,true).order();var prior=db.query("SELECT * FROM preorder_mock_payment WHERE customer_id=? AND request_id=?",payments,customer,in.requestId());
   if(!prior.isEmpty()){var p=prior.get(0);if(!p.order().equals(id)||p.expected()!=in.expectedOrderVersion())throw fail(409,"付款操作編號已用於不同內容");return new Started(view(p),true);}
+  if(risk!=null)risk.requireClear("PREORDER",id);
   if(o.version()!=in.expectedOrderVersion())throw fail(409,"預購訂單版本已變更，請先重讀");if(!canStart(o,all(id)))throw fail(409,"目前不可建立新預購付款，請核對既有付款與保留期限");
   String pid=UUID.randomUUID().toString();db.update("INSERT INTO preorder_mock_payment(id,order_id,customer_id,request_id,expected_order_version,transaction_id,amount_twd,stage) VALUES(?,?,?,?,?,?,?,?)",pid,id,customer,in.requestId(),in.expectedOrderVersion(),"mock_"+pid,o.payNowTwd(),stage(o));return new Started(view(payment(pid,false)),false);
  }
@@ -71,7 +78,7 @@ public class PreorderMoneyService {
    if(p.status().equals("FAILED")||!o.status().equals("PAID")||!o.balanceStatus().equals("DUE")||o.paymentReviewRequired()){
     state(p.id(),"REVIEW_REQUIRED");db.update("UPDATE preorder_order SET version=version+1 WHERE id=?",o.id());disposition="REVIEW_REQUIRED";kind="PREORDER_PAYMENT_REVIEW_REQUIRED";
    }else{
-    db.update("UPDATE preorder_order SET balance_status='PAID',balance_paid_at=CURRENT_TIMESTAMP(6),version=version+1 WHERE id=?",o.id());state(p.id(),"SUCCEEDED");disposition="APPLIED";kind="PREORDER_PAYMENT_SUCCEEDED";
+    db.update("UPDATE preorder_order SET balance_status='PAID',balance_paid_at=CURRENT_TIMESTAMP(6),version=version+1 WHERE id=?",o.id());loyalty.onPayment(p.customer(),"PREORDER",o.id(),"BALANCE",p.amount());state(p.id(),"SUCCEEDED");invoices.onPaid("PREORDER",o.id());stockLedger.preorderCost(o.id());disposition="APPLIED";kind="PREORDER_PAYMENT_SUCCEEDED";
    }
   }
   else {
@@ -80,7 +87,7 @@ public class PreorderMoneyService {
     state(p.id(),"REVIEW_REQUIRED");db.update("UPDATE preorder_order SET version=version+1 WHERE id=?",o.id());disposition="REVIEW_REQUIRED";kind="PREORDER_PAYMENT_REVIEW_REQUIRED";
    }else{
     if(db.update("UPDATE preorder_batch SET held_quantity=held_quantity-?,paid_quantity=paid_quantity+?,version=version+1,updated_at=CURRENT_TIMESTAMP(6) WHERE id=? AND held_quantity>=?",o.quantity(),o.quantity(),o.batchId(),o.quantity())!=1)throw new IllegalStateException("Preorder payment quota mismatch");
-    db.update("UPDATE preorder_order SET status='PAID',paid_at=CURRENT_TIMESTAMP(6),version=version+1 WHERE id=?",o.id());state(p.id(),"SUCCEEDED");disposition="APPLIED";kind="PREORDER_PAYMENT_SUCCEEDED";quota(p,orders.detail(p.customer(),o.id()),locked.batch(),"PAY",in.eventId(),null);
+    db.update("UPDATE preorder_order SET status='PAID',paid_at=CURRENT_TIMESTAMP(6),version=version+1 WHERE id=?",o.id());promotions.onPaid("PREORDER",o.id());loyalty.onPayment(p.customer(),"PREORDER",o.id(),p.stage(),p.amount());state(p.id(),"SUCCEEDED");invoices.onPaid("PREORDER",o.id());if(p.stage().equals("FULL"))stockLedger.preorderCost(o.id());disposition="APPLIED";kind="PREORDER_PAYMENT_SUCCEEDED";quota(p,orders.detail(p.customer(),o.id()),locked.batch(),"PAY",in.eventId(),null);
     // 批次已通知過尾款（到貨後才付訂金）：直接進入待付尾款並設期限，與 balance-call 一致
     var batch=locked.batch();if(o.paymentMode().equals("DEPOSIT")&&batch.get("balance_called_at")!=null){db.update("UPDATE preorder_order SET balance_status='DUE',balance_due_at=DATE_ADD(CURRENT_TIMESTAMP(6),INTERVAL ? DAY),version=version+1 WHERE id=? AND balance_status='NOT_DUE'",number(batch,"balance_days"),o.id());due=true;}
    }
@@ -116,6 +123,8 @@ public class PreorderMoneyService {
    // 尾款另一筆稽核：衍生編號、版本接續；訂單版本同步再＋1
    int v=o.version()+1;for(var x:extra){db.update("UPDATE preorder_order SET version=version+1 WHERE id=?",id);db.update("INSERT INTO preorder_refund_event(request_id,order_id,payment_id,actor_id,actor_username,action,note,amount_twd,before_version,after_version) VALUES(?,?,?,?,?,?,?,?,?,?)",UUID.nameUUIDFromBytes((in.requestId()+"|"+x.id()).getBytes(java.nio.charset.StandardCharsets.UTF_8)).toString(),id,x.id(),actor.getId(),username,action,note,x.amount(),v,v+1);v++;}
   }catch(DuplicateKeyException e){throw fail(409,"退款操作編號或付款已處理");}
+  // 退款事件（含尾款）都寫入後才回沖促銷與會員點數，消費額重算才會扣到這次退款
+  if(reviewPayment==null)promotions.onRefunded("PREORDER",id);
   notifications.enqueuePreorder(customer,orders.detail(customer,id),reviewPayment==null?"PREORDER_REFUNDED":"PREORDER_REVIEW_REFUNDED",p.id());return new Applied(db.queryForObject("SELECT * FROM preorder_refund_event WHERE request_id=?",audits,in.requestId()),detail(id),false);
  }
 }

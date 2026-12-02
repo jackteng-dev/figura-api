@@ -18,8 +18,16 @@ public final class EngagementPayloads {
     public record AlertSet(@NotNull @Size(max = 4) List<@NotNull String> kinds) {}
     public record ProductAlert(String productId, String title, List<String> kinds, String availability) {}
 
-    public record Preferences(boolean emailEnabled, boolean orderUpdates, boolean productAlerts, boolean emailVerified, boolean emailDeliveryActive, int version) {}
-    public record PreferencesWrite(@NotNull Boolean emailEnabled, @NotNull Boolean orderUpdates, @NotNull Boolean productAlerts, @NotNull @Min(0) Integer expectedVersion) {}
+    public record ChannelPreference(@NotNull @Pattern(regexp="ORDER|PREORDER|PRODUCT_ALERT|PROMOTION|LOYALTY|SECURITY") String category,
+                                    @NotNull @Pattern(regexp="INBOX|EMAIL|PUSH") String channel,@NotNull Boolean enabled) implements ReviewPayloads.Strict {}
+    public record Preferences(boolean emailEnabled, boolean orderUpdates, boolean productAlerts, boolean emailVerified, boolean emailDeliveryActive, int version,
+                              List<ChannelPreference> channels) {
+        public Preferences(boolean e,boolean o,boolean p,boolean v,boolean a,int version){this(e,o,p,v,a,version,List.of());}
+    }
+    public record PreferencesWrite(Boolean emailEnabled, Boolean orderUpdates, Boolean productAlerts, @NotNull @Min(0) Integer expectedVersion,
+                                   @Size(max=15) List<@NotNull @jakarta.validation.Valid ChannelPreference> channels) implements ReviewPayloads.Strict {
+        public PreferencesWrite(Boolean e,Boolean o,Boolean p,Integer v){this(e,o,p,v,null);}
+    }
 
     /** 站內通知：只含安全欄位（無收件資料、員工備註）。 */
     public record Notice(String id, String kind, String category, String title, String message, String orderId, String preorderOrderId, String productId,

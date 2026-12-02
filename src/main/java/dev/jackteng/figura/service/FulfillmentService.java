@@ -26,7 +26,7 @@ public class FulfillmentService {
  @Transactional(readOnly=true) public Page<Summary> list(int page,int pageSize,String status,String fulfillmentStatus){
   if(page<1||page>100000||pageSize<1||pageSize>20)throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"分頁範圍不正確");
   status=filter(status,Set.of("PENDING_PAYMENT","PAID","REFUNDED","CANCELLED","EXPIRED"));fulfillmentStatus=filter(fulfillmentStatus,Set.of("UNFULFILLED","SHIPPED","DELIVERED"));
-  var items=fulfillment.list(status,fulfillmentStatus,pageSize,(page-1)*pageSize).stream().map(o->new Summary(o.getId(),o.getStatus(),o.getVersion(),o.getSubtotalTwd()+o.getShippingTwd(),o.getFulfillmentStatus(),o.getCreatedAt(),o.getPaidAt())).toList();return new Page<>(items,page,pageSize,fulfillment.count(status,fulfillmentStatus));
+  var items=fulfillment.list(status,fulfillmentStatus,pageSize,(page-1)*pageSize).stream().map(o->new Summary(o.getId(),o.getStatus(),o.getVersion(),o.getSubtotalTwd()+o.getShippingTwd()-o.getDiscountTwd(),o.getFulfillmentStatus(),o.getCreatedAt(),o.getPaidAt())).toList();return new Page<>(items,page,pageSize,fulfillment.count(status,fulfillmentStatus));
  }
  @Transactional(readOnly=true) public Detail detail(String id){return view(require(id));}
  @Transactional(readOnly=true) public List<Audit> history(String id){require(id);return fulfillment.history(id).stream().map(Audit::from).toList();}

@@ -45,6 +45,10 @@ public class JwtUtil {
         if (age >= 0) cookie.maxAge(age);
         response.addHeader(HttpHeaders.SET_COOKIE, cookie.build().toString());
     }
+    /** Short-lived browser-binding cookie for a third-party login flow (Lax so it survives the provider's top-level redirect). */
+    public void setFlowCookie(HttpServletResponse response, String name, String value, int age, String path) {
+        response.addHeader(HttpHeaders.SET_COOKIE, ResponseCookie.from(name, value).httpOnly(true).secure(cookieSecure).sameSite("Lax").path(path).maxAge(age).build().toString());
+    }
     public void clearJwtCookie(HttpServletResponse response, String name) { setJwtCookie(response, name, "", 0); }
     public static String extractCookieToken(HttpServletRequest request, String name) {
         if (request.getCookies() != null) for (Cookie cookie : request.getCookies()) if (name.equals(cookie.getName())) return cookie.getValue();

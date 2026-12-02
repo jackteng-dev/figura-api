@@ -20,7 +20,10 @@ public class CatalogService {
     private final InventoryMapper inventory;
     private final dev.jackteng.figura.mapper.ImageMapper images;
     private final org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate sql;
-    public CatalogService(CatalogMapper mapper,InventoryMapper inventory,dev.jackteng.figura.mapper.ImageMapper images,dev.jackteng.figura.mapper.FulfillmentMapper authorization,CatalogMasterService masters,org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate sql){this.masters=masters;this.mapper=mapper;this.inventory=inventory;this.images=images;this.authorization=authorization;this.sql=sql;}
+    private final ReviewService reviews;
+    private final ProductModelService models;
+    private final CatalogTranslationService translations;
+    public CatalogService(CatalogMapper mapper,InventoryMapper inventory,dev.jackteng.figura.mapper.ImageMapper images,dev.jackteng.figura.mapper.FulfillmentMapper authorization,CatalogMasterService masters,org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate sql,ReviewService reviews,ProductModelService models,CatalogTranslationService translations){this.masters=masters;this.mapper=mapper;this.inventory=inventory;this.images=images;this.authorization=authorization;this.sql=sql;this.reviews=reviews;this.models=models;this.translations=translations;}
     private ResponseStatusException bad(String reason){return new ResponseStatusException(HttpStatus.BAD_REQUEST,reason);}
     private ResponseStatusException conflict(String reason){return new ResponseStatusException(HttpStatus.CONFLICT,reason);}
     private CatalogProduct require(CatalogProduct product){if(product==null)throw new ResponseStatusException(HttpStatus.NOT_FOUND,"找不到商品");return product;}
@@ -68,14 +71,41 @@ public class CatalogService {
     private AdminView view(CatalogProduct p){return new AdminView(p.getId(),p.getTitle(),masters.find("BRAND",p.getBrandId()).name(),masters.find("CATEGORY",p.getCategoryId()).name(),p.getDescription(),p.getStatus(),p.getVersion(),mapper.skus(p.getId()).stream().map(s->new Sku(s.getId(),s.getCode(),s.getLabel(),s.getPriceTwd(),s.isEnabled())).toList(),dev.jackteng.figura.dto.ImagePayloads.Image.from(images.cover(p.getId()),false),p.getBrandId(),p.getCategoryId(),p.getWorkId(),work(p),specsOf(p,false),p.getContentOrigin());}
     private static java.time.OffsetDateTime taipei(Object v){if(v==null)return null;var t=v instanceof java.sql.Timestamp ts?ts.toLocalDateTime():(java.time.LocalDateTime)v;return t.atOffset(java.time.ZoneOffset.ofHours(8));}
     private static java.time.LocalDate day(Object v){return v==null?null:v instanceof java.sql.Date d?d.toLocalDate():(java.time.LocalDate)v;}
-    private PublicView publicView(CatalogProduct p){
-        var skus=mapper.skus(p.getId()).stream().filter(CatalogSku::isEnabled).map(s->new PublicSku(s.getId(),s.getLabel(),s.getPriceTwd(),s.getQuantity()>0)).toList();
-        var b=mapper.openBatch(p.getId());
+    private PublicView publicView(CatalogProduct p){return publicView(p,false);}
+    private PublicView publicView(CatalogProduct p,boolean detail){return publicView(p,detail,null);}
+    /**
+     * P12: data for one list page loaded with one query per kind (products, SKUs, open batches, covers),
+     * plus a memo for master names that repeat across products. Detail pages keep the single-row queries.
+     */
+    private final class Prefetch {
+        final Map<String,List<CatalogSku>> skus=new HashMap<>();final Map<String,Map<String,Object>> batches=new HashMap<>();
+        final Map<String,dev.jackteng.figura.pojo.ProductImage> covers=new HashMap<>();final Map<String,dev.jackteng.figura.dto.MasterPayloads.Master> masterCache=new HashMap<>();
+        Prefetch(Collection<String> ids){
+            if(ids.isEmpty())return;
+            for(var s:mapper.skusFor(ids))skus.computeIfAbsent(s.getProductId(),k->new ArrayList<>()).add(s);
+            for(var b:mapper.openBatches(ids))batches.put((String)b.get("productId"),b);
+            for(var c:images.covers(ids))covers.put(c.getProductId(),c);
+        }
+        dev.jackteng.figura.dto.MasterPayloads.Master master(String kind,String id){return masterCache.computeIfAbsent(kind+":"+id,k->masters.find(kind,id));}
+    }
+    private List<CatalogProduct> productsInOrder(List<String> ids){
+        if(ids.isEmpty())return List.of();var byId=new HashMap<String,CatalogProduct>();for(var p:mapper.findAll(ids))byId.put(p.getId(),p);
+        return ids.stream().map(byId::get).filter(Objects::nonNull).toList();
+    }
+    private PublicView publicView(CatalogProduct p,boolean detail,String locale){return publicView(p,detail,locale,null);}
+    private PublicView publicView(CatalogProduct p,boolean detail,String locale,Prefetch pf){
+        var skus=(pf!=null?pf.skus.getOrDefault(p.getId(),List.of()):mapper.skus(p.getId())).stream().filter(CatalogSku::isEnabled).map(s->new PublicSku(s.getId(),s.getLabel(),s.getPriceTwd(),s.getQuantity()>0)).toList();
+        var b=pf!=null?pf.batches.get(p.getId()):mapper.openBatch(p.getId());
         PreorderSummary preorder=b==null?null:new PreorderSummary((String)b.get("batchId"),taipei(b.get("openedAt")),taipei(b.get("deadlineAt")),day(b.get("arrivalFrom")),day(b.get("arrivalTo")),((Number)b.get("priceTwd")).intValue(),((Number)b.get("remaining")).intValue()>0);
         String availability=skus.stream().anyMatch(PublicSku::available)?"IN_STOCK":preorder!=null&&preorder.orderingEnabled()?"PREORDER":"SOLD_OUT";
         Integer min=skus.stream().map(PublicSku::priceTwd).min(Integer::compare).orElse(null);
-        return new PublicView(p.getId(),p.getTitle(),masters.find("BRAND",p.getBrandId()).name(),masters.find("CATEGORY",p.getCategoryId()).name(),p.getDescription(),skus,dev.jackteng.figura.dto.ImagePayloads.Image.from(images.cover(p.getId()),true),work(p),
-                specsOf(p,true),p.getContentOrigin(),availability,min,preorder,p.getUpdatedAt()==null?null:p.getUpdatedAt().atOffset(java.time.ZoneOffset.ofHours(8)));
+        var original=new LinkedHashMap<String,String>();original.put("title",p.getTitle());original.put("description",p.getDescription());original.put("specNote",p.getSpecNote());
+        original.put("brand",(pf!=null?pf.master("BRAND",p.getBrandId()):masters.find("BRAND",p.getBrandId())).name());original.put("category",(pf!=null?pf.master("CATEGORY",p.getCategoryId()):masters.find("CATEGORY",p.getCategoryId())).name());
+        original.put("work",p.getWorkId()==null?null:(pf!=null?pf.master("WORK",p.getWorkId()):masters.find("WORK",p.getWorkId())).name());
+        var localized=translations.product(p.getId(),p.getBrandId(),p.getCategoryId(),p.getWorkId(),original,locale);var f=localized.fields();var s=specsOf(p,true);
+        s=new Specs(s.characterName(),s.manufacturer(),s.scale(),s.heightMm(),s.dimensions(),s.materials(),s.productType(),s.edition(),s.limited(),s.accessories(),s.releaseDate(),s.releaseMonth(),f.get("specNote"),s.contentOrigin(),s.conceptMaterials());
+        return new PublicView(p.getId(),f.get("title"),f.get("brand"),f.get("category"),f.get("description"),skus,dev.jackteng.figura.dto.ImagePayloads.Image.from(pf!=null?pf.covers.get(p.getId()):images.cover(p.getId()),true),f.get("work"),
+                s,p.getContentOrigin(),availability,min,preorder,p.getUpdatedAt()==null?null:p.getUpdatedAt().atOffset(java.time.ZoneOffset.ofHours(8)),detail?reviews.summary(p.getId()):null,models.publicModel(p.getId()),translations.enabled()?localized.contentLocale():null,translations.enabled()?localized.translatedFields():null);
     }
     private String work(CatalogProduct p){return p.getWorkId()==null?null:masters.find("WORK",p.getWorkId()).name();}
     @Transactional(readOnly=true) public Page<AdminView> adminList(int page,int pageSize){pagination(page,pageSize);return new Page<>(mapper.list(false,pageSize,(page-1)*pageSize).stream().map(this::view).toList(),page,pageSize,mapper.count(false));}
@@ -97,14 +127,25 @@ public class CatalogService {
     private List<String> ids(List<String> v,String label){var out=clean(v);for(String x:out)if(!UUID_RE.matcher(x).matches())throw bad(label+"不正確");if(out.size()>20)throw bad(label+"過多");return out;}
     /** 依條件組 WHERE；回傳 SQL 片段並填入參數。 */
     private String where(Search s,org.springframework.jdbc.core.namedparam.MapSqlParameterSource args,boolean includeAvailability){
+        return where(s,args,includeAvailability,80);
+    }
+    private String where(Search s,org.springframework.jdbc.core.namedparam.MapSqlParameterSource args,boolean includeAvailability,int maxQuery){
+        return where(s,args,includeAvailability,maxQuery,null);
+    }
+    private String where(Search s,org.springframework.jdbc.core.namedparam.MapSqlParameterSource args,boolean includeAvailability,int maxQuery,String locale){
         var w=new StringBuilder(PUBLIC_FROM);
         String q=s.q()==null?"":s.q().trim();
-        if(q.length()>80)throw bad("搜尋文字過長");
+        if(q.codePointCount(0,q.length())>maxQuery)throw bad("搜尋文字過長");
         if(!q.isEmpty()){
+            boolean translated=!translations.publicLocale(locale).equals("zh-Hant");if(translated)w.append(" AND (");
             // ngram 斷詞最短 2 字；1 字或含特殊符號時改用 LIKE（商品數量有限，仍可接受）
             String term=q.replaceAll("[+\\-<>()~*\"@]"," ").trim();
-            if(term.codePointCount(0,term.length())>=2){w.append(" AND MATCH(p.search_text) AGAINST(:q IN BOOLEAN MODE)");args.addValue("q",Arrays.stream(term.split("\\s+")).filter(x->!x.isEmpty()).map(x->"+\""+x+"\"").reduce((a,b)->a+" "+b).orElse(term));}
-            else {w.append(" AND p.search_text LIKE :like");args.addValue("like","%"+q.replace("\\","\\\\").replace("%","\\%").replace("_","\\_")+"%");}
+            if(term.codePointCount(0,term.length())>=2){w.append(translated?"MATCH(p.search_text) AGAINST(:q IN BOOLEAN MODE)":" AND MATCH(p.search_text) AGAINST(:q IN BOOLEAN MODE)");args.addValue("q",Arrays.stream(term.split("\\s+")).filter(x->!x.isEmpty()).map(x->"+\""+x+"\"").reduce((a,b)->a+" "+b).orElse(term));}
+            else {w.append(translated?"p.search_text LIKE :like":" AND p.search_text LIKE :like");args.addValue("like","%"+q.replace("\\","\\\\").replace("%","\\%").replace("_","\\_")+"%");}
+            if(translated){
+                w.append(" OR EXISTS(SELECT 1 FROM product_translation t WHERE t.product_id=p.id AND t.locale=:locale AND t.title LIKE :translatedLike))");
+                args.addValue("locale",translations.publicLocale(locale)).addValue("translatedLike","%"+q.replace("\\","\\\\").replace("%","\\%").replace("_","\\_")+"%");
+            }
         }
         var brands=ids(s.brandIds(),"品牌");if(!brands.isEmpty()){w.append(" AND p.brand_id IN (:brands)");args.addValue("brands",brands);}
         var works=ids(s.workIds(),"作品");if(!works.isEmpty()){w.append(" AND p.work_id IN (:works)");args.addValue("works",works);}
@@ -136,36 +177,57 @@ public class CatalogService {
         };
     }
     @Transactional(readOnly=true) public Page<PublicView> search(Search s,int page,int pageSize){
+        return search(s,page,pageSize,80);
+    }
+    @Transactional(readOnly=true) public Page<PublicView> search(Search s,int page,int pageSize,String locale){return search(s,page,pageSize,80,locale);}
+    @Transactional(readOnly=true) public List<PublicView> aiKeywordSearch(String q,int limit){
+        return search(new Search(q,null,null,null,null,null,null,null,null,null,null,null,null,null),1,limit,200).items();
+    }
+    private Page<PublicView> search(Search s,int page,int pageSize,int maxQuery){
+        return search(s,page,pageSize,maxQuery,null);
+    }
+    private Page<PublicView> search(Search s,int page,int pageSize,int maxQuery,String locale){
         if(page<1||page>1000||pageSize<1||pageSize>50)throw bad("分頁範圍不正確");
         var args=new org.springframework.jdbc.core.namedparam.MapSqlParameterSource();
-        String where=where(s,args,true);boolean hasQuery=s.q()!=null&&!s.q().isBlank();
+        String where=where(s,args,true,maxQuery,locale);boolean hasQuery=s.q()!=null&&!s.q().isBlank();
         if(hasQuery)args.addValue("qn",s.q().trim());
         long total=sql.queryForObject("SELECT COUNT(*)"+where,args,Long.class);
         args.addValue("limit",pageSize).addValue("offset",(page-1)*pageSize);
         var ids=sql.queryForList("SELECT p.id"+where+order(s.sort(),hasQuery)+" LIMIT :limit OFFSET :offset",args,String.class);
-        return new Page<>(ids.stream().map(id->publicView(require(mapper.find(id)))).toList(),page,pageSize,total);
+        var products=productsInOrder(ids);if(products.size()!=ids.size())throw new ResponseStatusException(HttpStatus.NOT_FOUND,"找不到商品");
+        var pf=new Prefetch(ids);
+        return new Page<>(products.stream().map(p->publicView(p,false,locale,pf)).toList(),page,pageSize,total);
     }
     private List<FacetValue> group(String expr,String labelExpr,String where,org.springframework.jdbc.core.namedparam.MapSqlParameterSource args){
         return sql.query("SELECT "+expr+" v,"+labelExpr+" l,COUNT(*) c"+where+" AND "+expr+" IS NOT NULL GROUP BY v,l ORDER BY c DESC,l",args,(r,n)->new FacetValue(r.getString("v"),r.getString("l"),r.getLong("c")));
     }
     /** 篩選選項與筆數：套用目前全部條件；只有「可售狀態」本身的筆數不套用可售狀態（多選時各選項仍顯示可選數）。只算上架商品。 */
     @Transactional(readOnly=true) public Facets facets(Search s){
-        var args=new org.springframework.jdbc.core.namedparam.MapSqlParameterSource();String anyAvail=where(s,args,false),where=where(s,args,true);
+        return facets(s,null);
+    }
+    private List<FacetValue> localizedFacets(List<FacetValue> values,String locale){return values.stream().map(v->{
+        if(!translations.enabled())return v;var localized=translations.master(v.value(),v.label(),locale);
+        return new FacetValue(v.value(),localized.fields().get("name"),v.count(),localized.contentLocale(),localized.translatedFields());
+    }).toList();}
+    @Transactional(readOnly=true) public Facets facets(Search s,String locale){
+        var args=new org.springframework.jdbc.core.namedparam.MapSqlParameterSource();String anyAvail=where(s,args,false,80,locale),where=where(s,args,true,80,locale);
         var materials=new TreeMap<String,Long>();
         for(var row:sql.queryForList("SELECT p.materials m"+where+" AND p.content_origin='REAL' AND p.materials IS NOT NULL",args))for(String m:String.valueOf(row.get("m")).split(","))materials.merge(m,1L,Long::sum);
         var price=sql.queryForMap("SELECT MIN("+MIN_PRICE+") lo,MAX("+MIN_PRICE+") hi,COUNT(*) c"+where,args);
-        return new Facets(group("p.brand_id","(SELECT name FROM catalog_brand x WHERE x.id=p.brand_id)",where,args),
-                group("p.work_id","(SELECT name FROM catalog_work x WHERE x.id=p.work_id)",where,args),
-                group("p.category_id","(SELECT name FROM catalog_category x WHERE x.id=p.category_id)",where,args),
+        return new Facets(localizedFacets(group("p.brand_id","(SELECT name FROM catalog_brand x WHERE x.id=p.brand_id)",where,args),locale),
+                localizedFacets(group("p.work_id","(SELECT name FROM catalog_work x WHERE x.id=p.work_id)",where,args),locale),
+                localizedFacets(group("p.category_id","(SELECT name FROM catalog_category x WHERE x.id=p.category_id)",where,args),locale),
                 group("p.manufacturer","p.manufacturer",where,args),group(AVAIL,AVAIL,anyAvail,args),
                 group("p.scale","p.scale",where,args),materials.entrySet().stream().map(e->new FacetValue(e.getKey(),e.getKey(),e.getValue())).toList(),
                 group("p.product_type","p.product_type",where,args),group("p.edition","p.edition",where,args),
                 price.get("lo")==null?null:((Number)price.get("lo")).intValue(),price.get("hi")==null?null:((Number)price.get("hi")).intValue(),((Number)price.get("c")).longValue());
     }
-    @Transactional(readOnly=true) public PublicView publicDetail(String id){return publicView(require(mapper.publicFind(id)));}
+    @Transactional(readOnly=true) public PublicView publicDetail(String id){return publicView(require(mapper.publicFind(id)),true);}
+    @Transactional(readOnly=true) public PublicView publicDetail(String id,String locale){return publicView(require(mapper.publicFind(id)),true,locale);}
     /** 收藏／提醒用：只回目前公開的商品（下架或無可用款式者略過）。 */
     @Transactional(readOnly=true) public Map<String,PublicView> publicViews(List<String> ids){
-        var out=new LinkedHashMap<String,PublicView>();for(String id:ids){var p=mapper.publicFind(id);if(p!=null)out.put(id,publicView(p));}return out;}
+        var out=new LinkedHashMap<String,PublicView>();var pf=new Prefetch(ids);
+        for(String id:ids){var p=mapper.publicFind(id);if(p!=null)out.put(id,publicView(p,false,null,pf));}return out;}
     private void authorize(dev.jackteng.figura.pojo.CustomUserDetails actor,String code){
         if(actor==null||authorization.lockActor(actor.getId())==null||authorization.lockPermission(actor.getId(),code).isEmpty())throw new ResponseStatusException(HttpStatus.FORBIDDEN,"員工或授權已失效");
     }

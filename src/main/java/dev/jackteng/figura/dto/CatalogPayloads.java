@@ -60,7 +60,16 @@ public final class CatalogPayloads {
      * AI_CONCEPT 商品的 specs.materials 一律為空，設定材質只在 conceptMaterials。
      */
     public record PublicView(String id,String title,String brand,String category,String description,List<PublicSku> skus,ImagePayloads.Image image,String work,
-                             Specs specs,String contentOrigin,String availability,Integer minPriceTwd,PreorderSummary preorder,java.time.OffsetDateTime updatedAt) {}
+                              Specs specs,String contentOrigin,String availability,Integer minPriceTwd,PreorderSummary preorder,java.time.OffsetDateTime updatedAt,
+                                dev.jackteng.figura.service.ReviewService.RatingSummary ratingSummary,ModelPayloads.PublicModel model,
+                                @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL) String contentLocale,
+                                @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL) List<String> translatedFields) {
+        public PublicView(String id,String title,String brand,String category,String description,List<PublicSku> skus,ImagePayloads.Image image,String work,
+                Specs specs,String contentOrigin,String availability,Integer minPriceTwd,PreorderSummary preorder,java.time.OffsetDateTime updatedAt,
+                dev.jackteng.figura.service.ReviewService.RatingSummary ratingSummary,ModelPayloads.PublicModel model) {
+            this(id,title,brand,category,description,skus,image,work,specs,contentOrigin,availability,minPriceTwd,preorder,updatedAt,ratingSummary,model,null,null);
+        }
+    }
     public record Page<T>(List<T> items,int page,int pageSize,long total) {}
     /** 商品搜尋條件（全部可省略）。多值欄位以 OR 比對，不同欄位以 AND。 */
     public record Search(String q,List<String> brandIds,List<String> workIds,List<String> categoryIds,List<String> manufacturers,
@@ -70,7 +79,11 @@ public final class CatalogPayloads {
     }
     public static final List<String> AVAILABILITY=List.of("IN_STOCK","PREORDER","SOLD_OUT");
     public static final List<String> SORTS=List.of("NEWEST","PRICE_ASC","PRICE_DESC","RELEASE_ASC","RELEASE_DESC","RELEVANCE","STOCK_FIRST");
-    public record FacetValue(String value,String label,long count) {}
+    public record FacetValue(String value,String label,long count,
+            @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL) String contentLocale,
+            @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL) List<String> translatedFields) {
+        public FacetValue(String value,String label,long count){this(value,label,count,null,null);}
+    }
     public record Facets(List<FacetValue> brands,List<FacetValue> works,List<FacetValue> categories,List<FacetValue> manufacturers,
                          List<FacetValue> availability,List<FacetValue> scales,List<FacetValue> materials,List<FacetValue> productTypes,
                          List<FacetValue> editions,Integer priceMin,Integer priceMax,long total) {}

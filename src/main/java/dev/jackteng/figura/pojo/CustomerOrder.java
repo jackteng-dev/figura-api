@@ -5,6 +5,6 @@ import java.time.LocalDateTime;
 public class CustomerOrder {
  private String id,customerId,requestId,addressId,recipientName,phone,postalCode,city,district,street,status,fulfillmentStatus,shipmentTrackingId;
  private int cartVersion,addressVersion,shippingTwd,version;
- private long subtotalTwd;
+ private long subtotalTwd,discountTwd;
  private LocalDateTime createdAt,expiresAt,closedAt,paidAt,shippedAt,deliveredAt;
 }

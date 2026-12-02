@@ -21,7 +21,9 @@ public class PreorderOrderService {
  private static final ZoneOffset TAIPEI=ZoneOffset.ofHours(8);
  private final JdbcTemplate db; private final ObjectMapper json; private final ShoppingMapper shopping;
  private final CatalogMapper catalog; private final CatalogMasterService masters; private final NotificationCapture notifications; private final ShipmentReader shipments;
- public PreorderOrderService(JdbcTemplate db,ObjectMapper json,ShoppingMapper shopping,CatalogMapper catalog,CatalogMasterService masters,NotificationCapture notifications,ShipmentReader shipments){this.db=db;this.json=json;this.shopping=shopping;this.catalog=catalog;this.masters=masters;this.notifications=notifications;this.shipments=shipments;}
+ private final PromotionService promotions;
+ @org.springframework.beans.factory.annotation.Value("${shop.checkout.legacy-direct.enabled:true}") private boolean legacyDirect=true;
+ public PreorderOrderService(JdbcTemplate db,ObjectMapper json,ShoppingMapper shopping,CatalogMapper catalog,CatalogMasterService masters,NotificationCapture notifications,ShipmentReader shipments,PromotionService promotions){this.promotions=promotions;this.db=db;this.json=json;this.shopping=shopping;this.catalog=catalog;this.masters=masters;this.notifications=notifications;this.shipments=shipments;}
  private ResponseStatusException fail(int code,String message){return new ResponseStatusException(HttpStatus.valueOf(code),message);}
  private void uuid(String id){try{if(!UUID.fromString(id).toString().equals(id))throw new IllegalArgumentException();}catch(Exception e){throw fail(400,"預購訂單 ID 不正確");}}
  private String encode(Object value){try{return json.writeValueAsString(value);}catch(Exception e){throw new IllegalStateException(e);}}
@@ -31,10 +33,10 @@ public class PreorderOrderService {
  private Shipping shipping(String value){try{return json.readValue(value,Shipping.class);}catch(Exception e){throw new IllegalStateException(e);}}
  private boolean review(String id){return db.queryForObject("SELECT COUNT(*) FROM preorder_mock_payment p LEFT JOIN preorder_refund_event f ON f.payment_id=p.id WHERE p.order_id=? AND p.status='REVIEW_REQUIRED' AND f.request_id IS NULL",Integer.class,id)>0;}
  private dev.jackteng.figura.dto.PreorderMoneyPayloads.RefundProgress refund(String id){var found=db.query("SELECT SUM(amount_twd) amount_twd,MAX(created_at) created_at FROM preorder_refund_event WHERE order_id=? AND action='ORDER_REFUND' HAVING COUNT(*)>0",(r,n)->new dev.jackteng.figura.dto.PreorderMoneyPayloads.RefundProgress("MOCK",r.getLong(1),time(r,"created_at")),id);return found.isEmpty()?null:found.get(0);}
- private final RowMapper<View> rows=(r,n)->new View(r.getString("id"),r.getString("batch_id"),r.getString("batch_name"),r.getString("product_title"),r.getString("sku_label"),r.getInt("unit_price_twd"),r.getInt("quantity"),r.getLong("subtotal_twd"),r.getInt("shipping_twd"),r.getLong("subtotal_twd")+r.getInt("shipping_twd"),shipping(r.getString("shipping")),time(r,"deadline_at"),r.getObject("arrival_from",LocalDate.class),r.getObject("arrival_to",LocalDate.class),r.getString("status"),r.getInt("version"),time(r,"created_at"),time(r,"expires_at"),time(r,"closed_at"),time(r,"paid_at"),r.getString("arrival_status"),r.getString("fulfillment_status"),review(r.getString("id")),refund(r.getString("id")),new dev.jackteng.figura.dto.PreorderFulfillmentPayloads.Progress(r.getInt("allocated_quantity"),time(r,"allocated_at"),"MOCK",r.getString("tracking_number"),time(r,"shipped_at"),time(r,"delivered_at")),
+ private final RowMapper<View> rows=(r,n)->new View(r.getString("id"),r.getString("batch_id"),r.getString("batch_name"),r.getString("product_title"),r.getString("sku_label"),r.getInt("unit_price_twd"),r.getInt("quantity"),r.getLong("subtotal_twd"),r.getInt("shipping_twd"),r.getLong("subtotal_twd")+r.getInt("shipping_twd")-r.getLong("discount_twd"),shipping(r.getString("shipping")),time(r,"deadline_at"),r.getObject("arrival_from",LocalDate.class),r.getObject("arrival_to",LocalDate.class),r.getString("status"),r.getInt("version"),time(r,"created_at"),time(r,"expires_at"),time(r,"closed_at"),time(r,"paid_at"),r.getString("arrival_status"),r.getString("fulfillment_status"),review(r.getString("id")),refund(r.getString("id")),new dev.jackteng.figura.dto.PreorderFulfillmentPayloads.Progress(r.getInt("allocated_quantity"),time(r,"allocated_at"),"MOCK",r.getString("tracking_number"),time(r,"shipped_at"),time(r,"delivered_at")),
   r.getString("payment_mode"),r.getLong("deposit_twd"),r.getLong("balance_twd"),r.getString("balance_status"),time(r,"balance_due_at"),time(r,"balance_paid_at"),
-  payNow(r.getString("status"),r.getString("payment_mode"),r.getString("balance_status"),r.getLong("subtotal_twd")+r.getInt("shipping_twd"),r.getLong("deposit_twd"),r.getLong("balance_twd")),
-  notices(r.getString("batch_id"),time(r,"created_at")),shipmentOf(r.getString("id")));
+  payNow(r.getString("status"),r.getString("payment_mode"),r.getString("balance_status"),r.getLong("subtotal_twd")+r.getInt("shipping_twd")-r.getLong("discount_twd"),r.getLong("deposit_twd"),r.getLong("balance_twd")),
+  notices(r.getString("batch_id"),time(r,"created_at")),shipmentOf(r.getString("id")),r.getLong("discount_twd"));
  /** 下一筆應付金額：待付款＝全額或訂金；已付訂金且待付尾款＝尾款；其餘 0。 */
  static long payNow(String status,String mode,String balance,long total,long deposit,long rest){if(status.equals("PENDING"))return mode.equals("DEPOSIT")?deposit:total;if(status.equals("PAID")&&mode.equals("DEPOSIT")&&balance.equals("DUE"))return rest;return 0;}
  /** 顧客可見的到貨時程異動：只列下單後的延期／調整，僅含對外說明與前後日期。 */
@@ -60,10 +62,25 @@ public class PreorderOrderService {
   notifications.enqueuePreorder(customer,order,"PREORDER_"+(action.equals("PLACE")?"PLACED":action.equals("CANCEL")?"CANCELLED":"EXPIRED"),event);
  }
  /** Placement: customer -> master guard -> product -> batch. Never acquires physical inventory. */
- @Transactional(isolation=Isolation.READ_COMMITTED) public Applied place(String customer,Place in){return place(customer,in,0);}
+ private RiskService risk;
+ @org.springframework.beans.factory.annotation.Autowired(required=false) void risk(@org.springframework.context.annotation.Lazy RiskService risk){this.risk=risk;}
+ /** P11 risk rejection: customer -> batch -> order like customer cancel, recorded as a SYSTEM cancellation. Caller holds the customer lock. */
+ @Transactional(propagation=org.springframework.transaction.annotation.Propagation.MANDATORY)
+ public void cancelBySystem(String customer,String id,String requestId){
+  uuid(id);var reference=find(customer,id,false);var b=batch(reference.batchId(),true);var order=find(customer,id,true);
+  if(!order.status().equals("PENDING"))return;
+  close(customer,order,b,order.expiresAt().toLocalDateTime().isAfter(now())?"CANCEL":"EXPIRE",requestId,hash(List.of("RISK_REJECT",id)),"SYSTEM");
+ }
+ @Transactional(isolation=Isolation.READ_COMMITTED) public Applied place(String customer,Place in){return place(customer,in,0,0,true);}
  /** 統一結帳：運費記在這張預購單（出貨單的承運訂單）；訂金訂單的運費加在尾款。 */
- @Transactional(isolation=Isolation.READ_COMMITTED) public Applied place(String customer,Place in,int shippingTwd){
+ @Transactional(isolation=Isolation.READ_COMMITTED) public Applied place(String customer,Place in,int shippingTwd){return place(customer,in,shippingTwd,0);}
+ /** Commerce V3：統一結帳的優惠折抵。全額訂單折總額；訂金訂單只折尾款（訂金不變），尾款至少 1 元。 */
+ @Transactional(isolation=Isolation.READ_COMMITTED) public Applied place(String customer,Place in,int shippingTwd,long discountTwd){
+  return place(customer,in,shippingTwd,discountTwd,false);}
+ private Applied place(String customer,Place in,int shippingTwd,long discountTwd,boolean legacy){
   owner(customer,true);String fingerprint=hash(List.of("PLACE",in.batchId(),in.quantity(),in.addressId(),in.addressVersion(),in.expectedSubtotalTwd()));var old=replay(customer,in.requestId(),fingerprint);if(old!=null)return old;
+  // 舊版直接預購（原價、免運、不套優惠）：新客戶端改走統一結帳的 direct；關閉後只允許重送既有操作
+  if(legacy&&!legacyDirect)throw fail(410,"此下單方式已停用，請重新整理後由結帳頁下單");
   masters.lock();var reference=batch(in.batchId(),false);var product=catalog.lock((String)reference.get("product_id"));var b=batch(in.batchId(),true);
   if(!"OPEN".equals(b.get("status")))throw fail(409,"批次尚未開放或已截單");
   if(product==null||!"PUBLISHED".equals(product.getStatus()))throw fail(409,"預購商品已下架");masters.publishable(product);
@@ -75,15 +92,19 @@ public class PreorderOrderService {
   var address=shopping.address(in.addressId());if(address==null||!customer.equals(address.getCustomerId())||address.isDeleted())throw fail(404,"找不到本人地址");if(address.getVersion()!=in.addressVersion())throw fail(409,"地址已變更，請重新核對");
   var shipping=new Shipping(address.getRecipientName(),address.getPhone(),address.getPostalCode(),address.getCity(),address.getDistrict(),address.getStreet());
   var expires=at.plusMinutes(30).isBefore(deadline)?at.plusMinutes(30):deadline;String id=UUID.randomUUID().toString();
+  var riskHits=risk==null?List.<RiskService.Hit>of():risk.evaluate(new RiskService.Candidate(customer,"PREORDER",List.of(new RiskService.Want(product.getId(),quantity)),subtotal+shippingTwd-discountTwd,new RiskService.Address(address.getPostalCode(),address.getCity(),address.getDistrict(),address.getStreet())));
   // 付款條件快照：批次開放後條件已固定；訂金訂單 PAID 只代表訂金
-  String mode=(String)b.get("payment_mode");long deposit=mode.equals("DEPOSIT")?(long)number(b,"deposit_twd")*quantity:0,rest=mode.equals("DEPOSIT")?subtotal+shippingTwd-deposit:0;
-  db.update("INSERT INTO preorder_order(id,customer_id,batch_id,batch_name,product_title,sku_label,unit_price_twd,quantity,subtotal_twd,shipping_twd,shipping,deadline_at,arrival_from,arrival_to,created_at,expires_at,payment_mode,deposit_twd,balance_twd,balance_status) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",id,customer,in.batchId(),b.get("name"),b.get("product_title"),b.get("sku_label"),price,quantity,subtotal,shippingTwd,encode(shipping),deadline,date(b,"arrival_from"),date(b,"arrival_to"),at,expires,mode,deposit,rest,mode.equals("DEPOSIT")?"NOT_DUE":"NONE");
+  String mode=(String)b.get("payment_mode");long deposit=mode.equals("DEPOSIT")?(long)number(b,"deposit_twd")*quantity:0,rest=mode.equals("DEPOSIT")?subtotal+shippingTwd-discountTwd-deposit:0;
+  if(discountTwd<0||(discountTwd>0&&(mode.equals("DEPOSIT")?rest<1:subtotal+shippingTwd-discountTwd<1)))throw fail(409,"優惠金額不正確，請重新核對");
+  db.update("INSERT INTO preorder_order(id,customer_id,batch_id,batch_name,product_title,sku_label,unit_price_twd,quantity,subtotal_twd,shipping_twd,shipping,deadline_at,arrival_from,arrival_to,created_at,expires_at,payment_mode,deposit_twd,balance_twd,balance_status,discount_twd) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",id,customer,in.batchId(),b.get("name"),b.get("product_title"),b.get("sku_label"),price,quantity,subtotal,shippingTwd,encode(shipping),deadline,date(b,"arrival_from"),date(b,"arrival_to"),at,expires,mode,deposit,rest,mode.equals("DEPOSIT")?"NOT_DUE":"NONE",discountTwd);
   if(db.update("UPDATE preorder_batch SET held_quantity=held_quantity+?,version=version+1,updated_at=CURRENT_TIMESTAMP(6) WHERE id=? AND held_quantity+paid_quantity+?<=capacity",quantity,in.batchId(),quantity)!=1)throw fail(409,"批次配額已變更，請重新核對");
+  if(risk!=null)risk.hold(customer,"PREORDER",id,riskHits);
   var order=find(customer,id,false);append(customer,order,b,"PLACE",in.requestId(),fingerprint,"CUSTOMER",quantity);return new Applied(order,false);
  }
  private View close(String customer,View order,Map<String,Object> b,String action,String request,String fingerprint,String actor){
   if(db.update("UPDATE preorder_batch SET held_quantity=held_quantity-?,version=version+1,updated_at=CURRENT_TIMESTAMP(6) WHERE id=? AND held_quantity>=?",order.quantity(),order.batchId(),order.quantity())!=1)throw new IllegalStateException("Preorder quota ledger mismatch");
-  db.update("UPDATE preorder_order SET status=?,closed_at=CURRENT_TIMESTAMP(6),version=version+1 WHERE id=?",action.equals("CANCEL")?"CANCELLED":"EXPIRED",order.id());var after=find(customer,order.id(),false);append(customer,after,b,action,request,fingerprint,actor,-order.quantity());return after;
+  db.update("UPDATE preorder_order SET status=?,closed_at=CURRENT_TIMESTAMP(6),version=version+1 WHERE id=?",action.equals("CANCEL")?"CANCELLED":"EXPIRED",order.id());
+  promotions.onClosed("PREORDER",order.id());var after=find(customer,order.id(),false);append(customer,after,b,action,request,fingerprint,actor,-order.quantity());return after;
  }
  /** Release: customer -> batch -> order. Works after closure, unpublication or disabled owner. */
  @Transactional(isolation=Isolation.READ_COMMITTED) public Applied cancel(String customer,String id,Cancel in){

@@ -1,5 +1,255 @@
 # Figura（原 ELPSY Shop） 後端交接
 
+## 2026-12-02：AI 固定不思考、正式機模型與伺服器交付文件（`feat/v3-integration`）
+
+- **變更**：`OllamaAiProvider` 的 chat 請求一律帶 `think:false`（作者決定不做開關）。依 API 實際提示詞比較：qwen3 8b 關閉思考準確度相當、快 5–10 倍；4b 關閉後明顯變差。`OllamaAiProviderTest` 斷言送出布林 false。
+- **正式機模型（作者指定）**：chat＝qwen3 8b（Q4）、embedding＝bge-m3（Q8）；不使用 qwen3 4b 與 bge-reranker（API 無 rerank）。本機以官方 qwen3:8b Q4_K_M＋bge-m3 F16 瀏覽器測試最後 4 輪全過。
+- **文件**：`COMMERCE_V3_DEPLOYMENT.md`（整合 PR #35／#40／#24、本次行為變更、發布時以 `git diff` 核對內容而非 SHA、§8 AI 啟用含索引寫入與 CD 基準協調）、`SERVER_CLAUDE_PROMPT.md`（第 4、6、8、12 步）、`COMMERCE_V3_AI_DEPLOYMENT.md`、`COMMERCE_V3_SERVER_HANDOFF.md`。
+- **測試**：完整 `mvn -o test`（含圖片／Redis 整合）742 項 0 失敗 0 錯誤 2 略過。Codex 唯讀審查 0 P1、3 P2、2 P3，全部修正。
+- **未完成**：伺服器上 GGUF 的實際服務方式（需是 Ollama 相容 API）與硬體延遲需由伺服器端確認。
+
+## 2026-12-02：本機真模型 AI 驗收（`feat/v3-integration`）
+
+- **模型**：作者電腦既有 qwen3:14b／qwen2.5:7b（F 槽），另下載 qwen3-embedding:0.6b；以獨立 Ollama（127.0.0.1:11435、`OLLAMA_NO_CLOUD=1`）執行，未動作者原本的 Ollama。
+- **修正（真 bug）**：`@EnableScheduling` 只掛在帶條件的 Job 上，旗標全關時 AI 索引、點數、清理等排程完全不跑（jstack 無 scheduling 執行緒）。新增無條件 `config/SchedulingConfig`。demo／`orders.expiry-enabled=true` 的環境原本就有排程，行為不變。
+- **修正**：營運問答選工具時提供台北今天日期；原本「最近 30 天」被換算成 2023 年。新增 `AiCommerceIntegrationTest.opsToolSelectionReceivesTodayInTaipeiForRelativeDates`。
+- **瀏覽器驗收**：Web `scripts/e2e/v3_ai_e2e.mjs`。qwen3:14b：索引、智慧搜尋 3/3、政策問答 3/3、以圖搜圖、草稿皆通過；營運問答 3 輪中 2 輪通過，1 輪因模型呼叫超過 25 秒回 503；草稿 21 秒～逾時。qwen2.5:7b 快（1–2 秒）但混簡體、草稿誤列缺漏、營運問答無法對應。詳見 `COMMERCE_V3_AI_DEPLOYMENT.md`「本機真模型驗收」。
+- **測試**：完整 `mvn -o test`（含圖片／Redis 整合）742 項 0 失敗 0 錯誤 2 略過。Codex 唯讀審查 0 P1、3 P2、1 P3（皆為 e2e 腳本強化與註解），已修正。
+- **未完成**：正式主機硬體上的模型選擇與延遲（候選 qwen3:8b／4b，或為 qwen3 關閉思考模式需另做 API 設定）；未受控切換前不能啟用。
+
+## 2026-12-02：V3 整合驗收（`feat/v3-integration`，基於 `feat/v3-release`）
+
+- **整合分支**：三個 repo 各建 `feat/v3-integration`（含全部 V3 階段），作為一次受控切換用的整合 PR；未合併、未部署。
+- **新增：直接購買／直接預購走統一結帳**：`POST /api/customer/checkout` 與 `GET /checkout/quote` 接受 `direct`（現貨 productId＋skuId 或預購 batchId），與購物車結帳同一套運費、優惠、點數、購物金計算，不讀不清購物車；冪等 fingerprint 含品項。原本直接購買「原價、免運、不套優惠」，可用來規避運費。
+- **新開關** `shop.checkout.legacy-direct.enabled`（預設 true）：舊端點 `/customer/orders/direct`、`/customer/preorders` 關閉後只允許重送既有 requestId，新下單回 410。見 DEPLOYMENT §5、SERVER_HANDOFF。
+- **修正**：`StaffAccessIntegrationTest` 長期 2 項錯誤是測試問題（共用測試庫的角色超過第一頁），改為逐頁查找。
+- **測試**：完整 `mvn -o test`（含圖片／SeaweedFS 整合）**741 項：0 失敗、0 錯誤、2 略過**（V3 期間第一次全綠）。新增 direct 整合測試 3 項與 legacy 關閉測試 1 項。
+- **瀏覽器驗收**：Claude 的 Playwright（Web repo `scripts/e2e/v3_browser_e2e.mjs`）84/84；GPT（Codex）獨立撰寫的 Playwright 105/106，唯一失敗是商品頁文案與新規則矛盾，已修正。兩者皆 0 個 JS 例外、0 個 5xx。
+- **審查**：Codex 唯讀審查整合變更 0 P1、4 P2、1 P3，全部修正。
+- **受保護路徑**：與各階段相同（V35–V46 migration）；本輪沒有新增 migration 或 resources 變更。
+- **未完成**：真機／模擬器（本機無 Android SDK）、Ollama 模型（已安裝但沒有模型，下載需作者同意）、3D 真 GLB 互動、外部服務。
+
+## 2026-12-02：Phase 15 部署交付文件（`feat/v3-release`，基於 `feat/v3-sandbox`）
+
+- **完成**：`COMMERCE_V3_DEPLOYMENT.md`（合併策略、受控切換、上線順序、開關順序、回退）、`SERVER_CLAUDE_PROMPT.md`（伺服器端 Claude 提示詞，含安全邊界與確認關卡）、`COMMERCE_V3_ARCHITECTURE.md`、`COMMERCE_V3_FINAL_REPORT.md`；更新 TEST_REPORT 與 PROGRESS。
+- **狀態**：Commerce V3 P1–P15 全部以 draft PR 存在，**未合併、未部署**。下一步由作者審閱並依 DEPLOYMENT.md 受控切換。
+
+## 2026-12-02：Phase 14 Seeder v3（`feat/v3-sandbox`，基於 `feat/v3-perf`）
+
+- **完成**：`SandboxSeederV3` 在 v2 核對完成後新增示範優惠碼、示範點數、示範參考匯率；摘要 `v3` 欄位另列基準，v2 數字不變。開關關閉的項目略過並說明。
+- **測試**：`SandboxSeederV3IntegrationTest`（首次建立、重跑不重複、人工結束不復活）連跑兩次通過；`Sandbox*` 既有 30 項（含 v2 Seeder 95／64／8 驗收、需 SeaweedFS）通過。
+- **未完成**：沙盒伺服器實際 reset 驗收（需作者在伺服器執行）。
+
+## 2026-12-02：Phase 12 效能、監控與測試（`feat/v3-perf`，基於 `feat/v3-security`）
+
+- **完成**：公開商品列表批次載入（消除 N+1）、Actuator＋Prometheus 於 loopback 管理埠、負載測試與測試資料腳本、效能與測試報告。
+- **實測**：列表 p50 148→15ms、p95 258→35ms，整體 484→1,161 req/s，0 錯誤（本機、隔離 DB，數字見 COMMERCE_V3_PERFORMANCE.md）。
+- **測試**：完整 `mvn -o package` 736 項，僅既有 2 項 StaffAccess 錯誤＋1 項單獨重跑通過的不穩定測試（InventoryIntegrationTest）。
+- **注意**：pom.xml 新增相依；無 migration、未改 `src/main/resources`。
+
+## 2026-12-02：Phase 11 Part B 個資、行銷同意、風險規則（`feat/v3-security`）
+
+- **完成**：個資匯出（密碼再驗證、24h 一次、7 天到期、排除機密欄位）、刪除申請（7 天冷靜期、員工核准、blocker 檢查、匿名化與法定保留、保留到期匿名化工作）、行銷同意與歷史（PROMOTION Email／推播閘門）、限購與風險規則（BLOCK／REVIEW、付款暫停、核准／駁回取消）、secret 掃描與依賴報告腳本、SECURITY_REVIEW Part B。
+- **實作者**：Claude（Codex 額度用完）。中途發現已停止的 Codex runner 仍在背景重試並把 Part B 檔案移到 `work/p11-resume-part-b`（未刪除），已終止 runner 並還原，Part A commit 內容確認未受影響。
+- **重要檔案**：V46、`PrivacyService`、`RiskService`、`PrivacyRiskController`、`OrderService`／`PreorderOrderService`（評估與 hold）、`PaymentService`／`PreorderMoneyService`（付款暫停）、`NotificationEmailer`／`PushDispatcher`（同意閘門）、`scripts/security/*`。
+- **測試**：`PrivacyRiskIntegrationTest`（5）、`PrivacyRiskDisabledIntegrationTest`（1）於隔離 DB／Redis 通過；完整 package 結果見 PR。
+- **未完成**：Web／App 介面；OSV-Scanner／Dependabot 需作者啟用；隱私權政策文字與保留年限需作者確認。
+
+## 2026-12-02：Phase 11 Part A 顧客帳號安全（`feat/v3-security`，基於 `feat/v3-i18n`）
+
+- **完成**：顧客選用 TOTP MFA（setup／enable／disable／備用碼；密碼與 OIDC 登入都走 challenge）、依識別值的登入失敗鎖定（預設開啟）、登入裝置與 session 列表／撤銷、安全事件與新裝置登入 SECURITY 通知。V45 只新增表並放寬通知 CHECK。
+- **實作**：Codex 實作大部分後兩個帳號額度用完，由 Claude 接手補齊：通知偏好 DTO 加入 SECURITY、5 個既有整合測試的 cleanup 補刪新安全表、舊版通知開關測試排除 SECURITY（舊開關刻意不影響安全通知），以及 SECURITY_REVIEW／DATABASE／SERVER_HANDOFF 文件。
+- **重要檔案**：`CustomerMfaService`、`CustomerMfaCrypto`、`CustomerLoginLockoutService`、`CustomerAccountSecurityService`、`CustomerSecurityMetadata`、`CustomerSecurityController`、`CustomerSessionService`（passwordLogin／issue／loginMfa）、`OidcService`（MFA_REQUIRED）、`NotificationCenterService`（SECURITY）、V45。
+- **測試**：隔離 MySQL／Redis 執行 Customer*／Notification*／Oidc*／SecurityChain*／DemoCustomer*／MobileIdentity*／Shopping* 全部通過；完整 `mvn -o package` 結果見 PR。
+- **未完成**：Part B（§11.5–11.7，V46）；Web／App 介面；authenticator App 與真機端對端驗證；代理後真實 IP 設定。
+
+## 2026-12-01：Phase 10 review 修正（`feat/v3-i18n`／HEAD `cf148a7`，未 commit／push）
+
+- 接續中斷工作的既有 diff，讀取 `codex-api-p10-review-answer.md` 並核對實作；沒有重置工作樹。fetch 因 `.git/FETCH_HEAD` 唯讀失敗，改用 GitHub 讀 main／HANDOFF，遠端 main `f74480db00bc0cda73f7e21ebc07d698f86b4bba`／tree `ca380b43eb39e16fc997d01d9582fa8f86637da6` 與本地 origin/main 相同；依作者指定保留目前分支，不改 refs。
+- **Sitemap**：一次商品查詢 LEFT JOIN en／ja title，row mapping 與 URL／alternates 組裝不再查 DB。依實際輸出 URL 數（含固定頁、已發布政策與各語系商品）分頁，每頁最多 45,000 個 `<url>`；不超限維持單一 urlset，超限主檔回 sitemapindex，指向 `/api/seo/sitemap-{n}.xml`（1 起算）。固定頁在前、政策依 slug、商品依 id，兩種旗標均保留所有可索引商品；頁碼不存在回 404。
+- **公開與代理**：新增 SeoController 分頁 GET 及 SecurityConfig 放行；JwtAuthenticationFilter 原本已允許 `/api/seo/` GET，無須修改。robots 允許分頁路徑；I18N／SERVER_HANDOFF／契約補充 nginx／CDN 不可讓子檔落入 SPA fallback，以及實際檔名快取 key。
+- **匯率（取代下方原 P10 的立即生效決策）**：公開與管理 current 以同一次 DB 時鐘取 `effective_at <= now` 的最大值，同時間依 sequence_no／id；未來歷史回 `scheduled=true`，到點下次讀取自動生效。尚無已生效值則該幣別不回 current。新 effectiveAt 不可早於最新既有 effective_at（含 scheduled）、不可晚於 DB 現在＋30 天；>20% 與 previousTwdPerUnit 均比較新列前的最新匯率（含 scheduled）。更新 API CONTRACT §10.4 與 I18N 說明，無 scheduler 或 schema 變更。
+- **重要檔案**：`SeoService`、`SeoController`、`SecurityConfig`、`ExchangeRateService`；`SeoI18nTest`、新 `SeoSecurityChainTest`／`I18nExchangeRateTest`、`I18nCommerceIntegrationTest`；`docs/commerce-v3/COMMERCE_V3_API_CONTRACT.md`／`COMMERCE_V3_I18N.md`／`COMMERCE_V3_SERVER_HANDOFF.md` 及本文件。
+- **測試／build**：Java 21.0.13.9。原指定 `mvn -q -o test -Dtest='Seo*,I18n*'` 因預設離線 cache 缺 Spring parent 失敗；改用既有 `-Dmaven.repo.local=work/p4-maven-repository` 後 test 通過，最終同範圍 `mvn -q -o -Dmaven.repo.local=work/p4-maven-repository package -Dtest='Seo*,I18n*'` 通過（含 production repackage、未 skipTests、無下載）。**23 項通過、0 failures／errors、17 項整合略過**：SeoI18n 6、SeoSecurityChain 2、I18nExchangeRate 4、I18nRules 8、I18nContract 3；略過 I18nCommerceIntegration 14／I18nDisabledIntegration 1／SeoIntegration 2。`git diff --check` 通過。
+- **未執行／下一步**：作者於隔離 DB／Redis 執行上述整合測試；新案例以可回滾 transaction 的 MySQL session clock 驗證未來值、到點生效、scheduled、同時間 tie、只有未來值時 current 缺席、拒絕早於最新時間及 >20% 比較基準，finally 還原 session clock。未連 DB／Redis、未試套 migration、未驗收 nginx／瀏覽器／部署。資料變更後分頁邊界可能移動，沒有跨請求快照。
+- **保存狀態**：本輪對 HEAD 未修改 `src/main/resources/` 或 `scripts/demo-identity-schema.sql`，V44 完全保留。分支既有 V44 仍未合併且需受控切換；本輪依作者要求不 commit／push／開 PR／merge，工作樹保留修改與新測試檔。
+
+## 2026-12-01：Commerce V3 Phase 10（`feat/v3-i18n`，未 commit／push）
+
+- 依作者要求在已 checkout、基於 `feat/v3-3d` 的分支實作；HEAD `4dcf604`。保留作者既有未提交的 API CONTRACT §10，沒有改寫它。讀 AGENTS／完整 §1–§10 與遠端 HANDOFF；fetch 因 `.git/FETCH_HEAD` 無寫入權限失敗，改用 GitHub 核對遠端 main `f74480db00bc0cda73f7e21ebc07d698f86b4bba`／tree `ca380b43eb39e16fc997d01d9582fa8f86637da6`，與本地 origin/main 一致；未改 refs。
+- **完成**：新增 V44 五表、約束／FK／索引與 426–431 權限；商品／主檔人工譯文 GET／PUT、UTF-16 上限、空白 NULL、全域 UUID／actor／目標／版本／內容指紋、原結果快照重播、409 與同交易 audit。鎖序 live actor/grant → master guard → product／master → translation。
+- 公開商品 list/search/detail/facets、calendar JSON／ICS、recommendation/home、最近瀏覽／本人商品詳情與 mobile 接 locale；逐欄退回，僅開啟時增 contentLocale／translatedFields。關鍵字同時比對繁中與請求語系 title；不影響 AI 索引／搜尋或交易快照。CatalogIntegrationTest 原公開欄位集合斷言沒有更改。
+- SEO 接 lang（含 X-Seo-Uri），商品本地化、htmlLang／head html lang、hreflang／x-default、未翻 title 的 noindex＋繁中 canonical、sitemap xhtml alternates。政策沒有譯文。兩公開旗標 `shop.i18n.enabled`／`shop.fx.enabled` 預設 false，關閉時原 Catalog／SEO 輸出保留。
+- 參考匯率公開 web／mobile、後台 current＋分頁歷史／POST：BigDecimal，最多六位有效小數且原 scale≤8，DB 時間／30天上限、相對變化>20%確認、currency guard、全域 requestId、不可變歷史兼 audit。依契約「新增並成為生效值」用 guard 內遞增 sequence 決定 current；effectiveAt 為標示（可未來30天），非排程。更正不得倒退時間。這項決策、notice 時間占位替換與 operator 步驟詳見 [I18N](commerce-v3/COMMERCE_V3_I18N.md)。
+- 權限 code 有 UNIQUE，因此主檔使用 i18n.read.masters／write.masters；role 1 六項全部、role 2 僅 426／428／430。翻譯不新增選單，FX `/admin/exchange-rates`。沒有新帳號、機器翻譯、真實匯率來源、新 Maven 依賴或外幣交易。
+- **重要檔案**：新增 `I18nPayloads`、`I18nController`、`CatalogTranslationService`、`ExchangeRateService`、`V44__i18n_and_exchange_rates.sql`；修改 `CatalogPayloads`／`CatalogService`／`CatalogController`、`CalendarService`／`RecommendationService`／`DiscoveryController`、`SeoService`／`SeoController`、`SecurityConfig`／`JwtAuthenticationFilter`。新增 `I18nRulesTest`／`I18nContractTest`／`SeoI18nTest`、`I18nCommerceIntegrationTest`／`I18nDisabledIntegrationTest`。文件新增 COMMERCE_V3_I18N，更新 DATABASE／PROGRESS（P8 三個 draft PR、P10）／SERVER_HANDOFF／本文件／CLOUD_LOCAL_FOLLOWUP。
+- **驗證**：JDK 21.0.13；原指定預設離線 cache 缺 Spring parent，改用既有忽略的 `work/p4-maven-repository`，沒有下載。離線 compile 通過；指定單元／相關回歸 production package 通過：**44 項通過，0 failure/error，另 14 項 DB opt-in 明確略過**。其中新增單元15（I18nRules 8、I18nContract 3、SeoI18n 4）；回歸 CalendarIcs 3、RecommendationRules 2、ReviewContract 3、ReviewDisabled 2、JwtAuthenticationFilter 7、AiPublicService 4、AiSecurityChain 4、ModelContract 4。不是全套回歸。
+- 指令（PowerShell 的 `-D...` 整組引號；子程序 SHOP_MYSQL_INTEGRATION=false）：`mvn -q -o -Dmaven.repo.local=work/p4-maven-repository package -Dtest=I18nRulesTest,I18nContractTest,SeoI18nTest,CalendarIcsTest,RecommendationRulesTest,ReviewContractTest,ReviewDisabledTest,JwtAuthenticationFilterTest,AiPublicServiceTest,AiSecurityChainTest,ModelContractTest,I18nCommerceIntegrationTest,I18nDisabledIntegrationTest`。原要求的離線 test 亦通過；package 含 production repackage，無 skipTests。
+- **未執行**：13 個 I18nCommerceIntegrationTest＋1 個 I18nDisabledIntegrationTest 僅編譯／opt-in 略過，留作者用全新隔離 MySQL／Redis 執行；包含譯文／FX 重播與並發、409、角色／live grant、audit rollback、退回／搜尋／facet／calendar／recommendation／SEO、歷史不變與 flags off。測試只建自己的商品／品牌／分類，保留稽核；不預先編碼 MockMvc query。沒有 Docker／DB／Redis／migration／Web／App／瀏覽器／正式部署驗收。
+- **受保護路徑**：本輪僅新增 V44，V1–V43 與 pom.xml 未改（與 HEAD 比較）；對 origin/main 的 stat 另含堆疊分支既有 V35–V43。**這個變更有 schema 變更，作者需在伺服器受控切換後才能 merge**。本輪依要求不 commit／push／開 PR／merge，工作目錄保留修改及新增檔，並非乾淨狀態。
+- **下一步／已知限制**：作者隔離試套 V44、執行整合測試；人工審核英／日譯文；Web／App 翻譯 UI 與 reference price 顯示；外層 html lang／SSI query cache 驗收；真實 FX source 尚未連接。先保持兩旗標 false，詳見 CLOUD_LOCAL_FOLLOWUP。
+
+## 2026-12-01：Phase 8 四項 P2 review 修正（`feat/v3-3d`／HEAD `2457f3c`，未 commit／push）
+
+- 公開模型改用 `ImageObjectStore.getRange` → S3 GetObject Range 串流，以固定 8 KiB buffer 複製；ETag 使用 DB 已保存 SHA-256，不再完整讀取或重新雜湊。保留 304／206／416，新增公開 HEAD 且不讀物件；Web／mobile 共用四個下載名額，忙碌回 503「服務忙碌，請稍後再試」與 Retry-After: 1，例外／斷線亦釋放名額並關閉串流。
+- 新增最高優先 `MultipartRequestLimitFilter`，在 Security／multipart 解析前要求 Content-Length，chunked／未知長度回 411；精確模型 POST request 上限 16 MiB，其餘一律 6 MiB，超過回 413。YAML 仍為 file 5 MB／request 6 MB；容器 ceiling 最低 15／16 MiB，保留較大有界設定，threshold 永遠 ≥ request（無法表示的設定直接啟動失敗，避免落地）。既有各服務檔案限制保留。
+- `GlbValidator` 在任何 sparse 索引掃描前預檢：全檔 sparse 元素累計 ≤2,000,000；所有 accessor 的 decoded bytes 單筆 ≤32 MiB、合計 ≤64 MiB，含未使用、共用 BIN、無 bufferView、morph／動畫／skin。Morph 屬性 count 必須等於基礎 POSITION，另核對 animation sampler／channel 與 inverseBindMatrices 參照、類型、數量。
+- 回歸涵蓋一 byte Range、HEAD／304／416 不讀 storage、第五個下載拒絕與失敗後恢復、S3 Range 與串流關閉、圖片搜尋 7 MiB 在 controller／限流前 413、模型 15 MiB 通過 filter、缺長度／chunked 拒絕、4000 accessor 重用百萬 sparse 索引、decoded 邊界、100M-count sparse morph target。記憶體物件 stub 改支援 Range；既有 multipart 測試補 Content-Length，以保留原本權限／CSRF／業務斷言。
+- 驗證：JDK 21，預設 Maven offline cache 缺 Spring parent，改用既有 `work/p4-maven-repository`，沒有下載依賴。`mvn -q -o -Dmaven.repo.local=work/p4-maven-repository test -Dtest='Glb*,Model*,ProductModelServiceTest,Ai*'` 通過：**95 項，61 成功、34 opt-in DB 整合略過，0 failure/error**；同參數 `package` 亦通過（未跳測試，非全套測試）。`SHOP_MYSQL_INTEGRATION=false`，未啟動／連線 DB、Redis、S3。首輪新增測試 URI／servletPath 不一致，已修正後完整重跑通過。
+- `git diff --check` 通過；V1–V43 migrations 與 `application.yml` 均和本輪 HEAD 零差異。本輪沒有受保護路徑修改；與 origin/main 的既有 P1–P8 stack 仍含 V35–V43，後續 merge 仍需受控切換。`git fetch` 因 `.git/FETCH_HEAD` 唯讀失敗；GitHub 工具確認 main 仍為 `f74480db00bc0cda73f7e21ebc07d698f86b4bba`，與本地 origin/main 相同，已讀遠端 HANDOFF，保留指定 HEAD。
+- 下一步：作者執行隔離 DB 整合與真 SeaweedFS／瀏覽器下載驗收；本輪沒有 commit、push、PR 或部署，成果留工作目錄。
+
+本輪變更檔案（26 個；以下 Java 相對於 `src/main/java/dev/jackteng/figura`，測試相對於 `src/test/java/dev/jackteng/figura`）：
+
+- 程式（8）：`config/ImageStorageConfig.java`、`config/MultipartMemoryConfig.java`、`config/MultipartRequestLimitFilter.java`（新增）、`controller/ProductModelController.java`、`service/ImageObjectStore.java`、`service/ProductModelService.java`、`service/GlbValidator.java`、`utils/JwtAuthenticationFilter.java`。
+- 測試（15）：`ModelHttpTest.java`、`ModelMultipartLimitTest.java`（新增）、`config/ModelObjectStoreTest.java`（新增）、`service/GlbValidatorTest.java`、`service/ModelContractTest.java`、`service/ProductModelServiceTest.java`、`ModelCommerceIntegrationTest.java`、`ModelDisabledIntegrationTest.java`、`AiSecurityChainTest.java`、`AiCommerceIntegrationTest.java`、`AiDisabledIntegrationTest.java`、`ImageIntegrationTest.java`、`ImportCommerceIntegrationTest.java`、`ImportDisabledIntegrationTest.java`、`ReviewCommerceIntegrationTest.java`。
+- 文件（3）：`docs/HANDOFF.md`、`docs/commerce-v3/COMMERCE_V3_API_CONTRACT.md` §9、`docs/commerce-v3/COMMERCE_V3_3D_WORKFLOW.md`。
+
+## 2026-12-01：Commerce V3 Phase 8 3D 模型（V43，未 commit／未部署）
+
+- 在 `feat/v3-3d`／HEAD `ac14704` 保留中斷工作的 §9 與核心草稿，完成模型管理、GLB 驗證、公開投影與下載、測試及交接。`git fetch origin main` 因 `.git/FETCH_HEAD` 無寫入權限被拒；改用已連線 GitHub 讀遠端 HANDOFF 與 main `f74480db00bc0cda73f7e21ebc07d698f86b4bba`，和本地 origin/main 一致（tree `ca380b43eb39e16fc997d01d9582fa8f86637da6`）。保留 P1–P7 stack，未更新 refs、未 commit／push／PR／merge。
+- **V43 有 schema／權限變更，先不要 merge**：新增三表、generated column＋UNIQUE 限每商品一個 ACTIVE、420–425 六個精確 path／verb 權限；admin role 1 全部、staff role 2 僅 read、無新選單。V1–V42 的 42 個 migration 已逐一和 HEAD blob hash 比對，零變更。`git diff --stat origin/main` 含前階段堆疊的受保護 resources；本輪只新增 V43，未套用。後續須作者伺服器受控切換與 verify CI。
+- `ProductModelService`：live actor/grant → master guard → product → id 排序 models；全域 requestId＋actor／target／檔案 SHA／正規化 meta／原版本核對；十個未刪版本、DRAFT PATCH、權利確認與時間、AR 需 realScale、啟用時原 ACTIVE 同交易退役、版本與 audit 同交易、DELETED 墓碑。寫入需基礎 models.write／activate 與各 verb grant；普通員工唯讀，重播仍即時查授權。
+- `GlbValidator`：純 Java、無新依賴；有界讀取預設 15 MiB，GLB2 header／chunk／嚴格 UTF-8 JSON 與重複 key、所有外部／data URI 拒絕、PNG／JPEG 表頭共享 ImageDecoder 尺寸限制、官方擴充白名單、bufferView／accessor（含 sparse／矩陣 padding）範圍與複雜度計數。Multipart 最低 file／request 15／16 MiB、threshold ≥ request，保留其他設定，圖片自身 5 MiB 限制不變。
+- S3 沿用既有 ImageObjectStore／私有 bucket，隨機不可變 `models/{uuid}.glb`。獨立 REQUIRES_NEW cleanup reservation 在 PUT 前提交，主交易鎖 queue，綁定成功才 unqueue；回滾／PUT 未知結果保留孤兒。worker 隨 models.write-enabled、十分鐘寬限、SKIP LOCKED、每輪最多 25 筆、有效引用不刪、失敗五分鐘後重試。不是 SQL/S3 分散式原子交易。
+- Catalog PublicView 與 `/mobile/catalog/products`／詳情同 nullable model，僅公開 flag＋PUBLISHED＋ACTIVE；不回 key／actor／內部 note，固定一般／AI notices。GLB 下載含 mobile 別名，MIME／inline／nosniff／Range／If-Range／ETag／304／416、成功一天 public cache；退役／下架／關閉新請求 404，既有快取可能留一天。公開只允精確 GET，寫入仍 Cookie＋CSRF。模型 flags 預設 false，max-bytes 預設 15728640；真正儲存另需既有 shop.images.enabled 與私有 S3 設定。
+- 驗證：JDK 21，預設 offline cache 缺 parent，依指示改用既有 `work/p4-maven-repository`，未下載依賴。離線 compile 通過；最終 **60 項通過，0 failure/error**：GlbValidatorTest 13、ModelContractTest 4、ProductModelServiceTest 6、ModelHttpTest 5（新增共 28）；回歸 ImageDecoderTest 4、JwtAuthenticationFilterTest 7、AiAlgorithmsTest 8、AiContractTest 3、AiPublicServiceTest 4、AiSecurityChainTest 3、ReviewContractTest 3。另 14 個 opt-in 整合案例在執行前明確以 SHOP_MYSQL_INTEGRATION=false 略過，沒有啟動 DB／Redis 整合 context。含真 Spring MVC／Security 鏈、multipart JSON form／file part、staff 寫入／缺 CSRF；GLB 僅程式生成。曾在合併重複 UTF-8 測試時 testCompile 遇到重複變數，已修正並重跑通過。
+- 最終命令：先 `mvn -q -o -Dmaven.repo.local=work/p4-maven-repository compile`，再 `mvn -q -o -Dmaven.repo.local=work/p4-maven-repository test -Dtest=GlbValidatorTest,ModelContractTest,ProductModelServiceTest,ModelHttpTest,ImageDecoderTest,JwtAuthenticationFilterTest,AiAlgorithmsTest,AiContractTest,AiPublicServiceTest,AiSecurityChainTest,ReviewContractTest,ModelCommerceIntegrationTest,ModelDisabledIntegrationTest -Dsurefire.failIfNoSpecifiedTests=false`；PowerShell 各 `-D...` 整組引號，子程序 JAVA_HOME 指向 JDK 21、SHOP_MYSQL_INTEGRATION=false。正式 pom.xml 未改。較早的共享 target 重跑曾出現 JUnit discovery／class 缺失；隔離 `work/p8-verification.pom.xml`／`work/p8-final-target` 的八類 45 項驗證已通過，之後上述原 POM／target 的完整指定測試亦通過。原始日誌／reports 僅在忽略目錄。
+- `ModelCommerceIntegrationTest` **13**＋`ModelDisabledIntegrationTest` **1** 已編譯，**未執行**。環境需 SHOP_MYSQL_INTEGRATION=true 與明確隔離 MySQL／Redis；S3 用記憶體 mock。涵蓋 UUID／內容 409／原版本、權利／授權與比例、十版本、單一 ACTIVE／generated UNIQUE／並發、公開與 mobile／下載、audit 回滾、PUT ACK 遺失／孤兒、墓碑重播／清理重試／有效引用、staff 唯讀／live grant、gates off。worker 測試只挑自己 keys，保留業務歷史。
+- 文件：新增 Blender／GLB 製作與權利清單，更新 V43 資料庫／旗標／進度／本地待辦。P7 row 按作者指定標為 API #28／Web #34／App #18 實作完成，真模型／瀏覽器／裝置未驗證；下方 P7 為初次實作歷史。
+- 未完成／下一步：全新隔離環境套 V43、上述 14 整合案例與完整 mvn package；真 GLB／SeaweedFS／WebGL／proxy cache／Android Scene Viewer／iOS Quick Look／真實比例與效能。Web／App P8 UI 未做，API 不產生 USDZ 或追蹤 AR。這些已列 CLOUD_LOCAL_FOLLOWUP；本輪不跑 Docker、不接 DB／Redis、不做部署。本地保留預期未提交成果，不宣稱乾淨。
+
+本輪完整變更檔案（28 個，含中斷草稿；非 P1–P7 stack 清單）：
+
+- 文件（7）：`docs/HANDOFF.md`、`docs/CLOUD_LOCAL_FOLLOWUP.md`、`docs/commerce-v3/COMMERCE_V3_API_CONTRACT.md`、`COMMERCE_V3_DATABASE.md`、`COMMERCE_V3_PROGRESS.md`、`COMMERCE_V3_SERVER_HANDOFF.md`、`COMMERCE_V3_3D_WORKFLOW.md`（後五個均在 docs/commerce-v3）。
+- 主程式（13，以下均在 src/main/java/dev/jackteng/figura）：`config/MultipartMemoryConfig.java`、`controller/CatalogController.java`、`controller/ProductModelController.java`、`dto/CatalogPayloads.java`、`dto/ModelPayloads.java`、`service/CatalogService.java`、`service/ImageDecoder.java`、`service/GlbValidator.java`、`service/ProductModelService.java`、`service/ProductModelStore.java`、`service/ModelCleanupService.java`、`utils/JwtAuthenticationFilter.java`、`utils/SecurityConfig.java`。
+- Migration（1）：`src/main/resources/db/demo-migration/V43__product_3d_models.sql`。
+- 測試（7，以下均在 src/test/java/dev/jackteng/figura）：`GlbFixtures.java`、`ModelHttpTest.java`、`ModelCommerceIntegrationTest.java`、`ModelDisabledIntegrationTest.java`、`service/GlbValidatorTest.java`、`service/ModelContractTest.java`、`service/ProductModelServiceTest.java`。
+
+## 2026-12-01：Commerce V3 Phase 7 本機 AI（V42，未 commit／未部署）
+
+- 延續 `feat/v3-ai`，HEAD `272d519`（P6 API PR #27 head）；開始時保留已修改的 API 合約 §8 與六個未追蹤 AI 基礎類別，沒有重置／覆寫已有工作。`git fetch origin main` 因 `.git/FETCH_HEAD` 唯讀被拒，改以連線 GitHub 讀遠端 HANDOFF、main commit `f74480db00bc0cda73f7e21ebc07d698f86b4bba`、tree `ca380b43eb39e16fc997d01d9582fa8f86637da6`，與本地 origin/main／tree 一致；保留 stack，沒有更新 refs。
+- 完成 API：Ollama JSON adapter（2s connect／5s embed／25s chat，完整 body deadline、1 MiB cap、不追蹤 redirect）、三次失敗開路 60 秒；float32 LE 向量、最多 20,000 件 cache、原 Catalog 公開投影／完整 200 字 keyword fallback。`AiIndexJob` 預設 off，商品與政策各每輪最多 64、embed 每批 16，HTTP 在交易外、SHA／已發布政策版本條件寫入與模型 tag 重建，舊政策衍生片段清理；圖片簽章用 dHash 64-bit／64-bin normalized RGB histogram，無新依賴。
+- 公開 RAG 只取目前已發布 POLICY（不含 HELP／草稿），最多四片、無命中不呼叫 chat；固定 schema／usedChunkIds 子集合與長度檢查，chat 中更新政策亦拒答。回答／拒答附政策與客服連結。圖片 PNG／JPEG、5 MB／尺寸沿用 ImageDecoder；明確記憶體 stream，不落磁碟；只回目前公開且主圖 id 相同的商品。
+- 員工草稿保存驗證後 JSON／輸入 SHA，不改任何商品；UUID＋actor＋內容冪等、並發唯一鍵輸家讀原紀錄。營運問題只允六報表／sales／low-stock，日期／門檻白名單，live actor／grant 與對應 GET URL 權限核對；模型摘要最多 50 列，完整數字在 data，audit 不含問題原文／報表資料。UUID 重播固定工具與參數、重查目前資料，內容不同 409。
+- Redis `shop:ai:rl:*` 原子計數 60 秒 TTL：semantic 30／IP，image/support 各 10／IP，support 另算已驗證 customer。公開 `/catalog`／`/support/ai/ask` 含 `/mobile` 別名；所有公開 POST 含 mobile 均留在一般 CSRF 鏈，沒有新增豁免。status 只回開關／模型／loopback 布林／斷路器／目前覆蓋數，不探測模型、不回 URL／key。
+- **V42 有 schema／權限變更，先不要 merge**：五張新表與 416–419 權限，role 1 全部、role 2 只 status／draft-read，menu `/admin/ai`。只新增 `src/main/resources/db/demo-migration/V42__local_ai.sql`；V1–V41 共 41 個 migration 逐一比對 HEAD blob hash，零差異。一般 CD 不會套用，作者需伺服器受控切換；之後索引寫入亦須在部署之間安排，納入 DB 指紋基準。
+- 驗證：JDK 21.0.13，預設離線 Maven cache 缺 Spring parent，使用既有 `work/p4-maven-repository`，沒有下載依賴。離線 compile 通過。指定九類單元／回歸測試的最終結果見下；沒有執行 `mvn package`（避免全套整合／DB）。`git diff --check` 通過。途中 testCompile 抓到兩個 `var` 多重宣告，已修正；新增真 PNG bytes 測試抓到 ImageIO convenience read 導致 stream 重複關閉，已改用 reader 明確管理生命週期並重測。
+- 新整合 `AiCommerceIntegrationTest` **18 項**＋`AiDisabledIntegrationTest` **1 項**已編譯、**未執行**：fake Ollama JDK HttpServer／127.0.0.1 隨機埠、雜湊向量、scripted JSON／非法輸出／逾時，捕獲 prompt 僅留測試記憶體。包含已發布隔離／RAG 草稿排除／索引競態、草稿並發／actor／409／不改商品、圖片排序、工具權限／重播／50 列、429 與預設關閉。AfterEach 清本測試 AI Redis keys、政策／衍生索引 fixture；不刪業務稽核。圖片物件只用 mock，不需 SeaweedFS。
+- 文件：新增 AI 部署手冊（作者自己安裝 Ollama、local-only 模式、免費多語模型候選與非實測資源估算、env、索引啟停／隱私／未驗證）；更新 DATABASE／PROGRESS／SERVER_HANDOFF／CLOUD_LOCAL_FOLLOWUP。P6 stale row 已修正：API [#27](https://github.com/jackteng-dev/figura-api/pull/27)、Web [#33](https://github.com/jackteng-dev/figura-web/pull/33)、App [#17](https://github.com/jackteng-dev/figura-app/pull/17) 都已開且仍 open；不代表瀏覽器／真機／真 provider 已驗收。
+- 未完成／下一步：作者在全新隔離 MySQL／Redis 套 V42 並跑 19 個 opt-in 整合案例／production package；真模型中文品質、延遲／GPU／RAM／20,000 cache 負載、真圖片排名；P7 Web／App UI 另做並驗收。沒有安裝模型、啟動 Docker、連 DB／Redis、commit／push／PR／merge。本地有預期的未提交／未追蹤成果，不宣稱乾淨或已部署。
+
+P7 完整變更清單（35 個檔案；Java 名稱均含 `.java`）：
+
+- 新增 controller：`AiController`。
+- 新增 service：`AiAdminService`、`AiChunks`、`AiCircuitBreaker`、`AiImageSignature`、`AiIndexJob`、`AiIndexStore`、`AiModelOutput`、`AiProvider`、`AiPublicService`、`AiRateLimiter`、`AiSettings`、`AiTools`、`AiVectors`、`OllamaAiProvider`。
+- 修改 service／utils：`CatalogService`（共用搜尋引擎，AI fallback 接受完整 200 字）、`ImageDecoder`（記憶體 stream）、`JwtAuthenticationFilter`、`SecurityConfig`。
+- Migration：`V42__local_ai.sql`（新增；唯一新增受保護路徑）。
+- 新增 tests：`AiCommerceIntegrationTest`、`AiDisabledIntegrationTest`、`AiSecurityChainTest`；service 目錄 `AiAlgorithmsTest`、`AiContractTest`、`AiPublicServiceTest`、`LocalOllama`、`OllamaAiProviderTest`。
+- Docs：`docs/HANDOFF.md`、`docs/CLOUD_LOCAL_FOLLOWUP.md`、`docs/commerce-v3/COMMERCE_V3_API_CONTRACT.md`（保留中斷前新增 §8）、`COMMERCE_V3_AI_DEPLOYMENT.md`（新增）、`COMMERCE_V3_DATABASE.md`、`COMMERCE_V3_PROGRESS.md`、`COMMERCE_V3_SERVER_HANDOFF.md`。
+
+P7 指定單元命令（PowerShell 各 `-D...` 整組引號；不選任何 DB／Redis 整合測試）：
+
+```text
+mvn -q -o -Dmaven.repo.local=work/p4-maven-repository compile
+mvn -q -o -Dmaven.repo.local=work/p4-maven-repository test -Dtest=AiAlgorithmsTest,OllamaAiProviderTest,AiContractTest,AiPublicServiceTest,AiSecurityChainTest,ImageDecoderTest,JwtAuthenticationFilterTest,ReviewContractTest,NotificationOidcContractTest -Dsurefire.failIfNoSpecifiedTests=false
+```
+
+測試分組：`AiAlgorithmsTest` 8、`OllamaAiProviderTest` 6、`AiContractTest` 3、`AiPublicServiceTest` 4、`AiSecurityChainTest` 3（新項目共 24），既有 `ImageDecoderTest` 4、`JwtAuthenticationFilterTest` 7、`ReviewContractTest` 3、`NotificationOidcContractTest` 4，共 42 項。安全鏈測試以真實 filters／controller＋mock services 執行，完全沒有啟動資料庫或 Redis client 連線。
+
+**最終結果：離線 compile 成功；上述 42 項全部通過，0 failures／errors／skips。** 19 個 MySQL／Redis 整合案例仍未執行。最後亦補齊營運 selector 的 transport／timeout → 503（無效工具／參數才 UNMAPPED），以及圖片簽章 product → cover → FK 的短交易鎖序，避免與既有圖片異動反向等待；這些原始碼與整合案例已重新編譯，單元／安全回歸已重跑通過。
+
+## 2026-12-01：Commerce V3 Phase 6（V41，未 commit／未部署）
+
+- 分支 `feat/v3-notify`（疊在 P1／P2／P9／P3／P4／P5），依 API 契約 §7 實作。`git fetch origin main` 被 `.git/FETCH_HEAD` 寫入權限拒絕；改以已連線 GitHub 工具讀 main HANDOFF／commit，核對實際 main SHA `f74480db00bc0cda73f7e21ebc07d698f86b4bba` 與本地 origin/main／merge-base 一致，保留 stack。
+- 通知：延伸原 outbox／偏好，未讀計數、cutoff read-all 原結果重播、五類×三管道、舊欄位同步；ORDER／PREORDER INBOX 不可關，PROMOTION 預設全關。裝置 cap 10、所有 subscription 機密 AES-GCM envelope、末六碼遮罩、session revokeAll 停用裝置。
+- 推播：PushProvider／MockPushProvider、獨立耐久 mock receipt、PushDispatcher 短交易 SKIP LOCKED／最多五次退避／GONE 或 UNREGISTERED 停用；per-outbox/device 唯一。WebPushProvider／FcmPushProvider 只有 interface／設定契約，沒有真實送出。
+- OIDC：預設 false；完整設定才列 provider；Redis 600 秒一次性 state＋nonce＋PKCE，網站 verifier／App challenge 分離；java.net.http 有界 discovery／JWKS cache，手動 RSA／P-256 JWK＋java-jwt RS256／ES256、LINE HS256；驗簽與 claims。LINK／unlink 須 session 綁定密碼 reauth，身分＋audit 同交易；無 Email 自動建帳／合併。成功沿用 Cookie／Bearer session，state replay 拒絕，回滾撤回剛發 session。
+- 重要檔案：`NotificationCenterService`／`NotificationCenterController`／`PushDeviceCipher`／`PushDispatcher`／`PushJob`／`MockPushProvider`、`OidcSettings`／`OidcTokens`／`OidcService`／`OidcController`、原 CustomerSessionService／EngagementService／NotificationEmailer／安全鏈；V41 權限 414／415（role 1／2 均唯讀，選單 `/admin/push-deliveries`）。
+- 驗證：JDK 21，預設 Maven cache 缺 parent；使用既有 `work/p4-maven-repository` 離線 compile 成功。`OidcTokensTest` 15、`NotificationCenterTest` 8、`NotificationOidcContractTest` 4，加上既有 `JwtAuthenticationFilterTest` 7／`ReviewContractTest` 3，最終 **37 項全部通過（0 failure/error/skip）**；詳細命令與覆蓋見 COMMERCE_V3_PROGRESS。本輪 `mvn package` 未跑，18 項整合測試僅編譯，未連 DB／Redis。
+- 整合來源：`NotificationOidcCommerceIntegrationTest`／`NotificationOidcDisabledIntegrationTest`，以環境 opt-in 與 properties gates；內建 `LocalOidcIssuer`（JDK HttpServer、127.0.0.1、隨機 RSA／discovery／JWKS／token），無真實 provider。需隔離 DB／Redis 實跑後再判定交易／migration／安全鏈驗收。
+- **受保護路徑／schema 變更**：新增 `src/main/resources/db/demo-migration/V41__notification_center_and_oidc.sql`，V1–V40 未改。不可一般自動 CD 套 migration，需作者先受控切換才 merge。本輪依明確要求不啟動 Docker、不碰任何 DB／Redis、不 commit／push／PR；工作留於本地未提交。
+- 待辦：隔離整合與 V41 實套／回退、前端與 App 串接、真 Google／LINE／Apple 與 callback／平台規則驗收、真 Web Push／FCM adapters 另作。flags／私有 keys 見 `commerce-v3/COMMERCE_V3_SERVER_HANDOFF.md`；啟用步驟列 `CLOUD_LOCAL_FOLLOWUP.md` 與新 `COMMERCE_V3_FREE_SERVICES.md`。
+
+本輪檔案清單（35 個，以下 Java 名稱均含 `.java`）：
+
+- `src/main/java/dev/jackteng/figura/controller/`：NotificationCenterController、OidcController。
+- `src/main/java/dev/jackteng/figura/dto/`：EngagementPayloads、NotificationCenterPayloads、OidcPayloads。
+- `src/main/java/dev/jackteng/figura/service/`：CustomerSessionService、EngagementService、NotificationEmailer、NotificationCenterService、PushDeviceCipher、PushProvider、MockPushProvider、WebPushProvider、FcmPushProvider、PushDispatcher、PushJob、OidcSettings、OidcTokens、OidcService。
+- `src/main/java/dev/jackteng/figura/utils/`：JwtAuthenticationFilter、MobileAuthenticationFilter、SecurityConfig。
+- `src/main/resources/db/demo-migration/V41__notification_center_and_oidc.sql`（新增；40 個既有 migration 逐一 git blob hash 核對零差異）。
+- `src/test/java/dev/jackteng/figura/`：NotificationOidcCommerceIntegrationTest、NotificationOidcDisabledIntegrationTest。
+- `src/test/java/dev/jackteng/figura/service/`：LocalOidcIssuer、OidcTokensTest、NotificationCenterTest、NotificationOidcContractTest。
+- `docs/`：HANDOFF.md、CLOUD_LOCAL_FOLLOWUP.md；`docs/commerce-v3/`：COMMERCE_V3_DATABASE.md、COMMERCE_V3_PROGRESS.md、COMMERCE_V3_SERVER_HANDOFF.md、COMMERCE_V3_FREE_SERVICES.md。
+
+最終工作目錄有以上預期未提交修改／新增，staged 為空，分支仍為 feat/v3-notify；diff whitespace 檢查通過。沒有 commit／push 或修改 Git refs。與 origin/main 的 stat 包含前置 stack V35–V40；本輪新增受保護檔案僅 V41（untracked，`git diff --stat` 不會計入，已另核對 status）。
+
+## 2026-11-30：Commerce V3 Phase 5（V40，draft PR，需受控切換）
+
+- 整合驗證與審查修正見 `docs/commerce-v3/COMMERCE_V3_PROGRESS.md`「P5 證據」：隔離 DB／圖片儲存套用 V40，整合 14、單元 13 通過；Codex 審查 4 個 P2 已修正（瀏覽紀錄改 POST、App 圖片網址、ICS、已刪評價的檢舉）。以下為實作當時的紀錄。
+
+- 分支 `feat/v3-reviews`，疊在 P1／P2／P9／P3／P4；權威合約 `docs/commerce-v3/COMMERCE_V3_API_CONTRACT.md` §6。
+- 完成：公開 JSON／RFC 5545 ICS 與本人私人 ICS；月份資訊不假造日期；概念展示標記。本人評價資格、唯一評價／墓碑、審核／編輯重新審核、商家回覆、投票、檢舉三筆重新審核、評分摘要與示範標記。PNG／JPEG 解碼、去 metadata、私有物件與 V11 cleanup queue；本人／員工讀待審圖，公開只 APPROVED。
+- 推薦：同作品／品牌／分類／共購來源與去重，首頁熱銷／新品／即將發售；每日共購短交易預計算。Cookie／Bearer 本人瀏覽記錄、50 筆上限、清除／關閉個人化。角色推薦因無主檔不做。
+- 重要新增：`ReviewService`／`RecommendationService`／`CalendarService`、`ReviewController`／`DiscoveryController`、`ReviewPayloads`、`V40__calendar_reviews_recommendations.sql`。既有改動：`CatalogService`／`CatalogController`／`CatalogPayloads` 詳情摘要與登入瀏覽、兩個安全 allowlist、`ImageMapper.referenced`。未修改 Import*、Commerce*Export／Report 檔案；V1–V39 不動。
+- `shop.reviews.enabled`、`shop.recommendations.job-enabled` 都預設 false；圖片沿用既有 images 基礎設施。V39 權限最大 406，V40 用 407–413；role 1 全部、role 2 只有讀取。本人所有評價 command 共用 customer 內 UUID；員工 audit 全域 UUID；鎖序按 §6.2，版本衝突 409。
+- 驗證：JDK 21，預設 Maven 快取缺 parent，改用 `-Dmaven.repo.local=work/p4-maven-repository` 離線 compile 成功；新單元／合約 12 項與既有 JwtAuthenticationFilterTest／ImageDecoderTest 通過。MySQL 整合 13 項已編譯、依要求未執行；沒有 Docker、DB／bucket 連線或 migration 套用，未宣稱部署／瀏覽器／App 驗收。
+- 遠端：git fetch 因 `.git/FETCH_HEAD` 權限失敗；GitHub 連線已核對 main commit `f74480db00bc0cda73f7e21ebc07d698f86b4bba`、tree `ca380b43eb39e16fc997d01d9582fa8f86637da6` 與遠端 HANDOFF；本地 origin/main 同 SHA。保留堆疊分支，未更動 Git refs。
+- **部署限制／下一步**：V40 位於受保護 `src/main/resources`，有 schema 與權限資料變更，作者需伺服器受控切換後才能 merge。先於隔離空 DB／Redis／test bucket 執行 ReviewCommerceIntegrationTest、ReviewDisabledIntegrationTest，驗證交易／競爭／回退與 migration；再做 Web／App／瀏覽器整合。私人 ICS 月份 extension 在部分客戶端可能不顯示，此為不捏造日期的已知相容性限制。P11 再檢視個人化同意預設。
+- 依本輪要求不 commit／push／開 PR；工作樹保留本機修改與新增檔案，不是乾淨狀態。具體路徑／payload、schema／測試界線見 `COMMERCE_V3_DATABASE.md` V40 節，開關見 `COMMERCE_V3_SERVER_HANDOFF.md`。
+
+## 2026-11-30：Commerce V3 P4 匯入匯出與報表（`feat/v3-imports`，draft PR，需受控切換）
+
+- 整合驗證與審查修正見 `docs/commerce-v3/COMMERCE_V3_PROGRESS.md`「P4 證據」：隔離 DB 套用 V39，整合 12 項、單元 21 項通過；Codex 審查 1 P1／2 P2 已修正。以下為實作當時的紀錄。
+
+- 依 `docs/commerce-v3/COMMERCE_V3_API_CONTRACT.md` §5 實作 V39（新增四表、權限 383–406）、四類 CSV／XLSX 匯入、預覽／確認／取消／錯誤 CSV／範本、每列獨立交易 Worker、四類安全匯出與六種來源分欄報表／CSV／export_audit。
+- 重要檔案：`ImportFiles`、`ImportRowHandler(s)`、`ImportService`、`ImportWorker`／`ImportJob`、`CommerceExportService`、`CommerceReportService`、`ImportCommerceController`、`ImportPayloads`；`PurchasingService.item`／`PromotionService.addCodes` 加匯入 overload，保留普通 API 的指紋；`FinanceSupport.lockActor` 供 Worker 先鎖 actor，原服務即時核對 grant 及錯誤訊息。
+- 預覽讀取當下 currentValues／newValues；執行讀目前版本，可能覆寫預覽後人工修改。Worker 先短交易認領，業務寫入與 DONE 原子提交，沒有持有 import_job 鎖呼叫業務服務；每批最多 100 列、5 分鐘租期、決定性 UUID、取消不回滾已完成列。商品改價走完整 `CatalogService.update`、只改目標 SKU、保留 DRAFT 規則。
+- 開關 `shop.imports.enabled`、`shop.imports.worker-enabled` 皆預設 false；停用時匯入寫入 404「匯入功能尚未啟用」，唯讀匯出／報表可用。來源分模擬／測試／真實，ECPay 永遠為測試。新增 POI 5.4.1，不存原始檔，只存 SHA-256 與正規化列。
+- 驗證：JDK 21、離線 compile 與指定 `ImportFilesTest`（8）／`ImportRowHandlersTest`（5）／`ImportContractTest`（3）／`ImportServiceTest`（4），共 20 項通過。10 項 opt-in 整合案例已編譯，**未執行**；依作者本輪限制不跑 Docker、不連任何 DB、不 commit。
+- Maven 預設離線快取缺 Spring Boot parent；指定使用者快取後 JDK 關閉 JAR 時遇到 AccessDenied。把已有依賴複製到忽略的 `work/p4-maven-repository` 後，使用 `-Dmaven.repo.local=work/p4-maven-repository` 驗證；未下載依賴，未改使用者快取。
+- 最終建置：`mvn -q -o -Dmaven.repo.local=work/p4-maven-repository compile` 通過；`package -Dtest=ImportFilesTest,ImportRowHandlersTest,ImportContractTest,ImportServiceTest -Dsurefire.failIfNoSpecifiedTests=false` 通過（20 項，0 failure／error／skip）。這是指定單元測試的 package，不是全套回歸；10 項整合案例只編譯。`git diff --check` 通過，25 個檔案變更保留在未提交工作樹，staged 空白。
+- 遠端核對：Git fetch 因 `.git/FETCH_HEAD` 禁止寫入而失敗；已由 GitHub 工具核對 main=`f74480db00bc0cda73f7e21ebc07d698f86b4bba` 與遠端 HANDOFF，和本地 origin/main 一致。保留本次指定疊加分支，不改寫 Git。
+- **未完成／下一步**：在全新明確隔離 MySQL／Redis 套用 V39、執行 `ImportCommerceIntegrationTest`（9）／`ImportDisabledIntegrationTest`（1），驗證 DDL／SQL 與並發鎖；再走 PR／verify。權限撤銷測試用 spy 模擬 live grant 查無資料，不移除共用展示帳號授權。Web／App UI、真實服務與部署未驗收。
+- **部署限制**：V39 位於受保護路徑、有 schema 與權限資料變更；必須由作者先做伺服器端受控切換，不能直接 merge 自動 CD。V1–V38 不改。詳 `COMMERCE_V3_DATABASE.md` V39、`COMMERCE_V3_PROGRESS.md` P4、`COMMERCE_V3_SERVER_HANDOFF.md` 新開關。
+
+## 2026-11-30：Commerce V3 P3 供應商／採購／多倉（draft PR，需受控切換）
+
+- 分支 `feat/v3-inventory`，疊在 P1／P2／P9 上；Codex 實作、Claude 審查整合後 commit／push、開 draft PR，不 merge。
+- 實作：`StockCommerceController`、`StockPayloads`、`StockSupport`（P3 全域 UUID／原輸入／回應 audit）、`StockLedger`／`StockCost`、`StockInventoryService`、`PurchasingService`／`PurchasingRules`、`StockReportService`。供應商／品項、需求轉單、不同建立者審核、分批良瑕短收貨、採購退貨／付款紀錄／歷程、倉儲調撥／隔離／解除／報廢、盤點、庫齡／滯銷／週轉／毛利與安全 CSV。
+- `InventoryService`／`PaymentService`／`RefundService` 於原交易同步已啟用 SKU；INIT 在原 quantity 鎖下建立 MAIN 餘額，SELLABLE sum＝quantity、quantity≥reserved。reserve／release 語意不變。出貨倉預設 MAIN（可設 `SHOP_INVENTORY_DEFAULT_WAREHOUSE`），不足回 409，需先調撥；消耗該倉的儲位，退款／人工補量回無儲位餘額。已出貨 RESTOCK 經原 RefundService 回補，NO_RESTOCK 不動庫存。
+- 成本以精確有理數 total cost／basis qty 保存，讀時 HALF_UP；付款成本快照保留精確分數供退款。未知期初成本不編造，回 null／missing。`PreorderMoneyService` 僅在 FULL／BALANCE 付清時取連結的已審核 PO 加權單價快照，缺來源則 null 並標記；完全不啟用或修改預購現貨庫存。
+- V38 僅 additive，新空表＋guard／權限資料，沒有庫存回填或自動排程，V1–V37 未改；不混用 V28 私人暫存倉庫。**受保護 schema／權限變更（326–382），作者在伺服器安排受控切換後才可 merge。** 多倉初始化後，回退 binary 必須有 hooks，或先停止庫存相關寫入。
+- 總開關 `shop.stock.enabled`（`SHOP_STOCK_ENABLED`）預設 false：關閉時 P3 寫入一律 404、不初始化任何款式；已初始化款式的 hooks 照常。部署分兩步，見 DATABASE V38 節。
+- 驗證（本機隔離 MySQL／Redis）：單元 15 項、`StockCommerceIntegrationTest` 14 項、`StockDisabledIntegrationTest` 1 項通過；全套 `mvn package` 只剩既有 2 個 `StaffAccessIntegrationTest` 角色分頁環境錯誤。Codex 唯讀審查 2 個 P1、3 個 P2 已修正（細節見 PROGRESS）。
+- 下一步：P3 Web 後台與 App；伺服器受控切換由作者安排。
+
+## 2026-11-30：Commerce V3 P9 財務與出貨批次（本機未提交）
+
+- 分支 `feat/v3-finance`，保留原本未提交的 API_CONTRACT §3。本輪未 commit／push／開 PR，依作者本輪明確要求；未碰任何 DB、未跑 Docker。
+- `git fetch origin main` 被 `.git/FETCH_HEAD` 寫入限制拒絕；改用已連線 GitHub 讀遠端 HANDOFF 與 main commit，核對 `f74480db00bc0cda73f7e21ebc07d698f86b4bba` 與本機 origin/main 一致。保留疊在 P1／P2 上的分支，沒有重設或丟棄修改。
+- 重要檔案：`FinancePayloads`、`FinanceController`／`FulfillmentBatchController`、`ReconciliationService`、`InvoiceService`／`InvoiceProvider`／`MockInvoiceProvider`、`InvoiceRules`／`FinanceCsv`／`FinanceSupport`、`FulfillmentBatchService`、V37。付款及退款在原交易接入發票；顧客 allowlist 增加設定檔與本人發票，mobile 共用。
+- 員工寫入即時 actor／grant、全域 UUID fingerprint audit、版本衝突 409。batch SHIPPED 呼叫原 `ShipmentService.command`，任一失敗全回滾。Mock 發票與標籤明確「模擬」，沒有政府發票或真物流。
+- V37 是受保護 schema／權限資料變更（303–325），V1–V36 未修改；合併前作者需伺服器受控切換。finance 與 auto-issue 兩開關預設 false；批次與揀貨不依賴 finance。
+- 驗證：JDK 21，repo 內既有 `work/maven-repository` 離線 compile 成功；14 項純邏輯測試通過。11 項整合測試已編譯且略過，未冒稱 DB 成功；未跑完整 package。第一次使用預設 Maven cache 時缺 Spring Boot parent，改用現有快取後可離線建置。
+- 已知限制／下一步：審查者在隔離空 MySQL／Redis 套 V37 並跑整合測試（含 provider 故障及 batch 整批回滾），再驗 UI／列印。未做真金流／發票／物流、部署或回退演練。實作選擇與 checksum 官方來源見 `COMMERCE_V3_DATABASE.md` 的 V37 節；P9 尚未驗收。
+
+
+## 2026-11-30：Commerce V3 開工（P1 促銷優惠券、P2 會員等級點數購物金）
+
+- **計畫、進度、契約**：都在 `docs/commerce-v3/`。PLAN 是總計畫，PROGRESS 是證據與待辦，API_CONTRACT §1–§2，DATABASE，SERVER_HANDOFF。
+- **分支**：
+  - `feat/v3-promotions`：P1，draft PR #21，未 merge。
+  - `feat/v3-loyalty`：P2，疊在 P1 上。
+- **受保護路徑**：V35、V36 都在 `src/main/resources`，需要受控切換。兩者都會寫入權限資料（286–302）。
+- **兩個總開關**：`SHOP_PROMOTIONS_ENABLED`、`SHOP_LOYALTY_ENABLED`，預設都關閉。部署分兩步：先以關閉狀態上線，作為回退基準，確認後再開啟。
+- **測試**：
+  - P1：`PromotionEngineTest` 7 項、`PromotionIntegrationTest` 6 項、`PromotionDisabledIntegrationTest` 1 項。
+  - P2：`LoyaltyIntegrationTest` 4 項。
+  - P1 全套 391 項：本次造成的權限上限回歸已修正，剩 2 項既有測試環境問題（StaffAccess 角色分頁）。
+- **本機測試環境**：必須用 JDK 21（`work/test-env.sh` 已設定 JAVA_HOME）。系統預設的 JDK 25 會讓 Lombok 失效，造成大量「找不到 getter」的假錯誤。
+- **下一步**：P2 的 Codex 審查與 Web／App 介面，接著依 PLAN 進行 P9、P3、P4 等。
+
 ## 2026-11-27：公開沙盒初始化入口（spec 2.4，分支 `feat/sandbox-seeder`，PR #20；#19 已由作者合併，本 PR 未合併）
 
 - **完成**：

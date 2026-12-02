@@ -34,7 +34,7 @@ public class CustomerController {
     @PostMapping("/customer/email/verification")
     public Result<Void> resendVerification(@AuthenticationPrincipal CustomerPrincipal current){emails.resendVerification(current.id());return Result.success();}
     @PostMapping("/customer/auth/login")
-    public Result<CustomerPayloads.View> login(@RequestBody @Valid CustomerPayloads.Login input,HttpServletResponse response){return Result.success(sessions.login(input,response));}
+    public Result<Object> login(@RequestBody @Valid CustomerPayloads.Login input,HttpServletResponse response){return Result.success(sessions.login(input,response));}
     @PostMapping("/customer/auth/refresh")
     public Result<Void> refresh(HttpServletRequest request,HttpServletResponse response){sessions.refresh(JwtUtil.extractCookieToken(request,CustomerSessionService.REFRESH_COOKIE),response);return Result.success();}
     @PostMapping("/customer/auth/logout")

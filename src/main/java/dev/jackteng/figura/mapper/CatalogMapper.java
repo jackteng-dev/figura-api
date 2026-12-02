@@ -8,6 +8,14 @@ import java.util.List;
 public interface CatalogMapper {
     String PUBLIC_WHERE="status='PUBLISHED' AND EXISTS (SELECT 1 FROM catalog_sku s WHERE s.product_id=catalog_product.id AND s.enabled=TRUE)";
     @Select("SELECT * FROM catalog_product WHERE id=#{id}") CatalogProduct find(String id);
+    /** P12: batch loads for public list pages (one query per kind instead of one per product). */
+    @Select({"<script>","SELECT * FROM catalog_product WHERE id IN <foreach collection='ids' item='i' open='(' separator=',' close=')'>#{i}</foreach>","</script>"}) List<CatalogProduct> findAll(@Param("ids") java.util.Collection<String> ids);
+    @Select({"<script>","SELECT s.*,(i.quantity-i.reserved) AS quantity FROM catalog_sku s JOIN sku_inventory i ON i.sku_id=s.id WHERE s.product_id IN <foreach collection='ids' item='i' open='(' separator=',' close=')'>#{i}</foreach> ORDER BY s.product_id,s.code","</script>"}) List<CatalogSku> skusFor(@Param("ids") java.util.Collection<String> ids);
+    /** Same choice as {@link #openBatch} for many products: one row per product via ROW_NUMBER (MySQL 8). */
+    @Select({"<script>","SELECT productId,batchId,openedAt,deadlineAt,arrivalFrom,arrivalTo,priceTwd,remaining FROM (SELECT b.product_id AS productId,b.id AS batchId,b.opened_at AS openedAt,b.deadline_at AS deadlineAt,b.arrival_from AS arrivalFrom,b.arrival_to AS arrivalTo,b.price_twd AS priceTwd,(b.capacity-b.held_quantity-b.paid_quantity) AS remaining,",
+      "ROW_NUMBER() OVER (PARTITION BY b.product_id ORDER BY (b.capacity-b.held_quantity-b.paid_quantity&gt;0) DESC,b.deadline_at,b.id) AS rn",
+      "FROM preorder_batch b JOIN catalog_sku k ON k.id=b.sku_id AND k.product_id=b.product_id AND k.enabled=TRUE WHERE b.product_id IN <foreach collection='ids' item='i' open='(' separator=',' close=')'>#{i}</foreach> AND b.status='OPEN' AND b.deadline_at&gt;CURRENT_TIMESTAMP(6)) x WHERE rn=1","</script>"})
+    List<java.util.Map<String,Object>> openBatches(@Param("ids") java.util.Collection<String> ids);
     @Select("SELECT * FROM catalog_product WHERE id=#{id} FOR UPDATE") CatalogProduct lock(String id);
     @Select("SELECT * FROM catalog_product WHERE "+PUBLIC_WHERE+" AND id=#{id}") CatalogProduct publicFind(String id);
     @Select("<script>SELECT * FROM catalog_product <if test='publicOnly'>WHERE "+PUBLIC_WHERE+"</if> ORDER BY created_at DESC,id DESC LIMIT #{limit} OFFSET #{offset}</script>")

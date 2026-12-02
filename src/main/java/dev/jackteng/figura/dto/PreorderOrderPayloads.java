@@ -27,6 +27,8 @@ public final class PreorderOrderPayloads {
   String paymentMode,long depositTwd,long balanceTwd,String balanceStatus,OffsetDateTime balanceDueAt,OffsetDateTime balancePaidAt,
   long payNowTwd,java.util.List<PreorderPayloads.ScheduleNotice> schedule,
   // Phase 5：所屬出貨單（舊訂單沒有，為 null）
-  ShippingPayloads.Shipment shipment) {}
+  ShippingPayloads.Shipment shipment,
+  // Commerce V3：優惠折抵（只折尾款；totalTwd＝subtotal＋shipping−discount）
+  long discountTwd) {}
  public record Applied(View order,boolean replayed) {}
 }

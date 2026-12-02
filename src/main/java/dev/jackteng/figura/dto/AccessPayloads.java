@@ -23,7 +23,7 @@ public final class AccessPayloads {
    @JsonAnySetter public void unknown(String name,Object value){throw new IllegalArgumentException("不支援的欄位");}
  }
  public record RoleWrite(@NotBlank @Size(max=64) String name, @NotNull @Size(max=255) String description,
-   @NotNull Boolean enabled, @NotNull @Size(max=100) List<@NotNull @Positive Integer> permissionIds,
+   @NotNull Boolean enabled, @NotNull @Size(max=500) List<@NotNull @Positive Integer> permissionIds,
    @NotNull @Min(0) Integer expectedVersion,
    @NotBlank @Pattern(regexp="[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}") String requestId,
    @NotBlank @Size(max=500) String note) {
