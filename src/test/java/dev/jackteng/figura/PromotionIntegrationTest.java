@@ -291,6 +291,60 @@ class PromotionIntegrationTest extends ShopIntegrationSupport {
         assertEquals(200, call(guest(), "GET", "/catalog/promotions", null).getResponse().getStatus());
     }
 
+    /** 直接購買（不經購物車）與購物車結帳同一套運費／優惠計價，且不讀取、不清除購物車。 */
+    @Test void directBuyUsesTheSameShippingAndPromotionPricingWithoutTouchingTheCart() throws Exception {
+        var a = admin(); var f = fixture(a, 10, 1000); var other = fixture(a, 10, 200);
+        String code = code();
+        var body = promo("PERCENT_OFF", "CODE"); body.put("percent", 10); body.put("codes", List.of(code)); body.put("targets", only(f.product())); body.put("budgetTwd", 100000);
+        active(a, body);
+        var c = customer(); String address = newAddress(c);
+        addStock(c, other, 1); int cartVersion = cart(c).path("version").asInt();
+        String direct = "productId=" + f.product() + "&skuId=" + f.sku() + "&quantity=2";
+        var q = quote(c, "?" + direct + "&couponCodes=" + code);
+        assertEquals(0, q.path("cartVersion").asInt());
+        assertEquals(1, q.path("groups").size(), "只報價直接購買的品項，不含購物車");
+        assertEquals(2000, q.path("subtotalTwd").asLong()); assertEquals(200, q.path("discountTwd").asLong());
+        long shipping = q.path("shippingTwd").asLong();
+        assertEquals(2000 + shipping - 200, q.path("totalTwd").asLong());
+
+        var place = new HashMap<String, Object>(Map.of("requestId", uuid(), "addressId", address, "addressVersion", 1, "expectedTotalTwd", q.path("totalTwd").asLong(),
+                "couponCodes", List.of(code), "direct", Map.of("productId", f.product(), "skuId", f.sku(), "quantity", 2)));
+        var placed = data(ok(c, "POST", "/customer/checkout", place, 200));
+        assertEquals(q.path("totalTwd").asLong(), placed.path("totalTwd").asLong());
+        var order = stockOrderOf(c, placed);
+        assertEquals(200, order.path("discountTwd").asLong()); assertEquals(shipping, order.path("shippingTwd").asLong());
+        assertEquals(0, count("SELECT cart_version FROM customer_order WHERE id=?", order.path("id").asText()), "標記為直接訂單");
+        assertEquals(1, count("SELECT COUNT(*) FROM promotion_redemption WHERE checkout_group_id=?", placed.path("groupId").asText()));
+        var after = cart(c);
+        assertEquals(cartVersion, after.path("version").asInt(), "購物車版本不變"); assertEquals(1, after.path("items").size());
+        assertEquals(other.sku(), after.path("items").get(0).path("skuId").asText());
+        // 重送同一操作：回同一組；改數量則 409
+        assertTrue(data(ok(c, "POST", "/customer/checkout", place, 200)).path("replayed").asBoolean());
+        var changed = new HashMap<>(place); changed.put("direct", Map.of("productId", f.product(), "skuId", f.sku(), "quantity", 3));
+        assertEquals(409, call(c, "POST", "/customer/checkout", changed).getResponse().getStatus());
+    }
+
+    @Test void directPreorderUsesUnifiedPricingAndRejectsAmbiguousTargets() throws Exception {
+        var a = admin(); var g = fixture(a, 0, 900); var b = batch(a, g, 10, 900, true);
+        var c = customer(); String address = newAddress(c);
+        var q = quote(c, "?batchId=" + b.path("id").asText() + "&quantity=1");
+        assertEquals("PREORDER", q.path("groups").get(0).path("kind").asText());
+        long shipping = q.path("shippingTwd").asLong();
+        assertTrue(shipping > 0, "900 元未達免運，直接預購也收運費");
+        var place = new HashMap<String, Object>(Map.of("requestId", uuid(), "addressId", address, "addressVersion", 1, "expectedTotalTwd", q.path("totalTwd").asLong(),
+                "direct", Map.of("batchId", b.path("id").asText(), "quantity", 1)));
+        var placed = data(ok(c, "POST", "/customer/checkout", place, 200));
+        assertEquals(900 + shipping, placed.path("totalTwd").asLong());
+        assertEquals(1, jdbc.queryForObject("SELECT held_quantity FROM preorder_batch WHERE id=?", Integer.class, b.path("id").asText()));
+        // 同時指定現貨與批次、或購物車版本與 direct 並存都拒絕
+        var both = new HashMap<String, Object>(place); both.put("requestId", uuid()); both.put("direct", Map.of("batchId", b.path("id").asText(), "productId", g.product(), "skuId", g.sku(), "quantity", 1));
+        assertEquals(400, call(c, "POST", "/customer/checkout", both).getResponse().getStatus());
+        var withCart = new HashMap<String, Object>(place); withCart.put("requestId", uuid()); withCart.put("cartVersion", 1);
+        assertEquals(400, call(c, "POST", "/customer/checkout", withCart).getResponse().getStatus());
+        assertEquals(400, call(c, "GET", "/customer/checkout/quote?batchId=" + b.path("id").asText() + "&quantity=0", null).getResponse().getStatus());
+        assertEquals(404, call(c, "GET", "/customer/checkout/quote?batchId=" + uuid() + "&quantity=1", null).getResponse().getStatus());
+    }
+
     @org.junit.jupiter.api.AfterEach void endPromotions() {
         for (String id : promotions) jdbc.update("UPDATE promotion SET status='ENDED' WHERE id=?", id);
     }

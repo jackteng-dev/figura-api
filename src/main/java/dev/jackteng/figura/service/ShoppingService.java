@@ -40,6 +40,43 @@ public class ShoppingService {
         boolean checkoutReady=(!lines.isEmpty()||!preorders.isEmpty())&&lines.stream().allMatch(l->l.issue()==null)&&preorders.stream().allMatch(p->p.issue()==null);
         return new CartView(version==null?0:version,lines,subtotal,stockReady,preorders,preorderSubtotal,subtotal+preorderSubtotal,checkoutReady);
     }
+    /**
+     * 直接購買用的「單品項購物車」：與 cart() 相同的價格、可售與問題判斷，但不讀取也不寫入顧客購物車（version＝0）。
+     * 找不到商品／款式／批次時回 404。
+     */
+    @Transactional(readOnly=true)
+    public CartView direct(String productId,String skuId,String batchId,int quantity){
+        if(quantity<1||quantity>100)throw error(HttpStatus.BAD_REQUEST,"數量需介於 1 到 100");
+        if(batchId!=null){
+            var lines=db.query(PREORDER_SELECT.formatted("(SELECT ? batch_id, ? quantity) c JOIN preorder_batch b ON b.id=c.batch_id","1=1"),preorderRow,batchId,quantity);
+            if(lines.isEmpty())throw error(HttpStatus.NOT_FOUND,"找不到預購批次");
+            var p=lines.get(0);long sub=p.issue()==null?p.lineTotalTwd():0;
+            return new CartView(0,List.of(),0,false,lines,sub,sub,p.issue()==null);
+        }
+        var rows=db.queryForList("SELECT s.product_id,s.label,s.price_twd,s.enabled,p.title,p.status,(i.quantity-i.reserved) stock FROM catalog_sku s JOIN catalog_product p ON p.id=s.product_id JOIN sku_inventory i ON i.sku_id=s.id WHERE s.id=? AND s.product_id=?",skuId,productId);
+        if(rows.isEmpty())throw error(HttpStatus.NOT_FOUND,"找不到商品款式");
+        var r=rows.get(0);
+        boolean published="PUBLISHED".equals(r.get("status"))&&Boolean.TRUE.equals(r.get("enabled"));long stock=((Number)r.get("stock")).longValue();int price=((Number)r.get("price_twd")).intValue();
+        String issue=!published?"UNAVAILABLE":stock==0?"SOLD_OUT":quantity>stock?"INSUFFICIENT_STOCK":null;
+        Long total=published?(long)price*quantity:null;long sub=issue==null?total:0;
+        var line=new CartLine(skuId,productId,(String)r.get("title"),(String)r.get("label"),quantity,published?price:null,total,issue);
+        return new CartView(0,List.of(line),sub,issue==null,List.of(),0,sub,issue==null);
+    }
+    private static final String PREORDER_SELECT="""
+            SELECT c.batch_id, c.quantity, b.product_id, b.sku_id, b.name, b.product_title, b.sku_label, b.price_twd, b.deadline_at, b.arrival_from, b.arrival_to, b.payment_mode, b.deposit_twd,
+                   b.status, b.capacity - b.held_quantity - b.paid_quantity available, b.deadline_at <= CURRENT_TIMESTAMP(6) expired,
+                   (p.status='PUBLISHED' AND s.enabled) sellable
+              FROM %s
+              LEFT JOIN catalog_product p ON p.id=b.product_id LEFT JOIN catalog_sku s ON s.id=b.sku_id
+             WHERE %s""";
+    private final org.springframework.jdbc.core.RowMapper<PreorderLine> preorderRow=(r,n)->{
+            int qty=r.getInt("quantity"),price=r.getInt("price_twd"),available=Math.max(0,r.getInt("available"));
+            String issue=!r.getBoolean("sellable")?"UNAVAILABLE":!"OPEN".equals(r.getString("status"))?"CLOSED":r.getBoolean("expired")?"EXPIRED":qty>available?"INSUFFICIENT_QUOTA":null;
+            var deadline=r.getObject("deadline_at",java.time.LocalDateTime.class);
+            return new PreorderLine(r.getString("batch_id"),r.getString("product_id"),r.getString("sku_id"),r.getString("product_title"),r.getString("name"),r.getString("sku_label"),
+                    qty,price,(long)price*qty,deadline==null?null:deadline.atOffset(TAIPEI),r.getObject("arrival_from",java.time.LocalDate.class),r.getObject("arrival_to",java.time.LocalDate.class),available,issue,
+                    r.getString("payment_mode"),(Integer)r.getObject("deposit_twd"));
+        };
     /** 預購項目：價格、名稱、到貨時間、剩餘配額都即時取自批次；購物車不保留配額。 */
     private List<PreorderLine> preorderLines(String customer){
         return db.query("""

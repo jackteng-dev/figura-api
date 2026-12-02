@@ -95,6 +95,9 @@ worker 預設不讀寫；啟用後每輪最多 64 商品／64 政策片、embed 
   - 回退前關閉兩個開關並等待執行中交易結束；匯入產生的業務資料不會自動回滾，仍須遵守 P1／P3 等原有回退基準。不要刪除工作／業務稽核。
   - XLSX 使用免費 Apache POI 5.4.1；無外部服務與檔案儲存設定。CSV 下載含 BOM／公式防護；訂單與報表不含收件個資，ECPay 一律列測試。
 
+- `SHOP_CHECKOUT_LEGACY_DIRECT_ENABLED`（`shop.checkout.legacy-direct.enabled`）：預設 true。
+  - 新版 Web 的「立即購買」與「直接預購」改走統一結帳 `POST /api/customer/checkout` 的 `direct`，與購物車結帳同一套運費、優惠、點數與購物金計算，且不動購物車。
+  - 舊端點 `POST /api/customer/orders/direct` 與 `POST /api/customer/preorders` 仍是原價、免運、不套優惠；Web 新版上線一段時間後設為 false，只允許重送既有 requestId，新下單回 410。
 - `SHOP_PROMOTIONS_ENABLED`：預設 false。
   - 第 1 步部署時維持 false。
   - 確認穩定後才設為 true（理由見 `COMMERCE_V3_DATABASE.md`「回退風險與部署順序」）。

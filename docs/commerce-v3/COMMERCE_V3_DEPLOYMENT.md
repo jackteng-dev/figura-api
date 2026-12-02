@@ -69,7 +69,7 @@
 
 ## 5. 開關與建議啟用順序
 
-上線時**全部維持預設**（只有登入失敗鎖定 `shop.security.login-lockout.enabled` 預設開啟）。之後依需要逐項開啟，每開一項觀察一段時間：
+上線時**全部維持預設**（登入失敗鎖定 `shop.security.login-lockout.enabled` 與舊版直接下單 `shop.checkout.legacy-direct.enabled` 預設開啟）。之後依需要逐項開啟，每開一項觀察一段時間：
 
 | 建議順序 | 開關 | 說明 |
 | --- | --- | --- |
@@ -82,6 +82,7 @@
 | 7 | `shop.risk.enabled` | 先建立規則再開啟 |
 | 8 | `shop.models.enabled`、`shop.models.write-enabled` | 3D 模型 |
 | 9 | `shop.ai.*` | 需先在伺服器部署 Ollama 與模型（見 AI_DEPLOYMENT） |
+| 10 | `shop.checkout.legacy-direct.enabled=false` | Web 新版上線、確認沒有舊頁面殘留的未確認下單後關閉：舊版直接下單／直接預購（原價、免運、不套優惠）不再建立新訂單，只允許重送既有操作 |
 | — | `shop.security.login-ip-limit.enabled` | **先完成反向代理真實 IP 設定**才可開啟 |
 | — | 各 `*.mock-enabled`、`*.worker-enabled` | 模擬功能與背景工作，依既有文件 |
 

@@ -61,7 +61,16 @@ public class CheckoutService {
     }
     @Transactional(readOnly = true)
     public Quote quote(String customer, String method, String strategy, List<String> codes, List<String> couponIds, long points, long credit) {
-        return priced(customer, shopping.cart(customer), method, strategy, codes, couponIds, points, credit).quote();
+        return quote(customer, method, strategy, codes, couponIds, points, credit, null);
+    }
+    /** direct 不為 null 時只報價這一個品項（不讀購物車），計價規則與購物車結帳相同。 */
+    @Transactional(readOnly = true)
+    public Quote quote(String customer, String method, String strategy, List<String> codes, List<String> couponIds, long points, long credit, Direct direct) {
+        return priced(customer, direct == null ? shopping.cart(customer) : directCart(direct), method, strategy, codes, couponIds, points, credit).quote();
+    }
+    private ShoppingPayloads.CartView directCart(Direct d) {
+        if (!d.valid()) throw fail(HttpStatus.BAD_REQUEST, "直接購買需指定現貨款式或預購批次其中一種");
+        return shopping.direct(d.productId(), d.skuId(), d.batchId(), d.quantity());
     }
 
     /** 報價與內部定價結果（下單時需要分攤細節）。 */
@@ -172,21 +181,29 @@ public class CheckoutService {
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public Placed place(String customer, Place in) {
+        var direct = in.direct();
+        if (direct == null ? in.cartVersion() == null || in.cartVersion() < 1 : in.cartVersion() != null && in.cartVersion() != 0)
+            throw fail(HttpStatus.BAD_REQUEST, direct == null ? "購物車版本不正確" : "直接購買不需要購物車版本");
+        if (direct != null && !direct.valid()) throw fail(HttpStatus.BAD_REQUEST, "直接購買需指定現貨款式或預購批次其中一種");
+        int cartVersion = direct == null ? in.cartVersion() : 0;
         if (shoppingMapper.lockCustomer(customer) == null) throw fail(HttpStatus.UNAUTHORIZED, "顧客登入狀態無效");
         // 配送選擇也是內容的一部分；未送配送欄位（舊客戶端）時與 Phase 3 相同的 fingerprint
         boolean legacy = in.shippingMethod() == null && in.deliveryStrategy() == null && in.pickupStoreId() == null;
-        String fingerprint = sha256(String.join("|", "CHECKOUT", in.cartVersion().toString(), in.addressId(), in.addressVersion().toString(), in.expectedTotalTwd().toString())
+        String fingerprint = sha256(String.join("|", "CHECKOUT", Integer.toString(cartVersion), in.addressId(), in.addressVersion().toString(), in.expectedTotalTwd().toString())
                 + (legacy ? "" : "|" + in.method() + "|" + in.strategy() + "|" + Objects.toString(in.pickupStoreId(), ""))
                 + (in.codes().isEmpty() && in.coupons().isEmpty() ? "" : "|codes=" + String.join(",", in.codes()) + "|coupons=" + String.join(",", in.coupons()))
-                + (in.points() == 0 && in.credit() == 0 ? "" : "|points=" + in.points() + "|credit=" + in.credit()));
+                + (in.points() == 0 && in.credit() == 0 ? "" : "|points=" + in.points() + "|credit=" + in.credit())
+                + (direct == null ? "" : "|direct=" + direct.key()));
         var prior = db.queryForList("SELECT id, fingerprint FROM checkout_group WHERE customer_id=? AND request_id=?", customer, in.requestId());
         if (!prior.isEmpty()) {
             if (!fingerprint.equals(prior.get(0).get("fingerprint"))) throw fail(HttpStatus.CONFLICT, "操作編號已用於不同內容，請核對訂單");
             return current(customer, (String) prior.get(0).get("id"), true);
         }
-        Integer version = shoppingMapper.cartVersion(customer);
-        if (version == null || version.intValue() != in.cartVersion()) throw fail(HttpStatus.CONFLICT, "購物車已變更，請重新核對");
-        var cart = shopping.cart(customer);
+        if (direct == null) {
+            Integer version = shoppingMapper.cartVersion(customer);
+            if (version == null || version.intValue() != cartVersion) throw fail(HttpStatus.CONFLICT, "購物車已變更，請重新核對");
+        }
+        var cart = direct == null ? shopping.cart(customer) : directCart(direct);
         if (cart.items().isEmpty() && cart.preorders().isEmpty()) throw fail(HttpStatus.CONFLICT, "購物車是空的");
         if (!cart.checkoutReady()) throw fail(HttpStatus.CONFLICT, "購物車有商品無法購買，請先調整");
         var pickup = in.method().equals("CVS") ? ShippingService.store(Objects.toString(in.pickupStoreId(), "")).orElseThrow(() -> fail(HttpStatus.BAD_REQUEST, "請選擇超商取貨門市"))
@@ -200,7 +217,7 @@ public class CheckoutService {
         cart.preorders().forEach(p -> productIds.add(p.productId()));
         for (String id : productIds) catalog.lock(id);
         // 上鎖後重新計價：與畫面不同就停（不默默換價）
-        var locked = shopping.cart(customer);
+        var locked = direct == null ? shopping.cart(customer) : directCart(direct);
         if (!locked.checkoutReady()) throw fail(HttpStatus.CONFLICT, "庫存或配額已變更，請重新核對");
         // 運費規則在交易內重讀：與畫面金額（含運費）不同就停
         var priced = priced(customer, locked, in.method(), in.strategy(), in.codes(), in.coupons(), in.points(), in.credit());
@@ -217,12 +234,14 @@ public class CheckoutService {
 
         String groupId = UUID.randomUUID().toString();
         db.update("INSERT INTO checkout_group(id,customer_id,request_id,fingerprint,cart_version,address_id,address_version,expected_total_twd,shipping_method,delivery_strategy,shipping_twd) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
-                groupId, customer, in.requestId(), fingerprint, in.cartVersion(), in.addressId(), in.addressVersion(), in.expectedTotalTwd(), quote.shippingMethod(), quote.deliveryStrategy(), quote.shippingTwd());
+                groupId, customer, in.requestId(), fingerprint, cartVersion, in.addressId(), in.addressVersion(), in.expectedTotalTwd(), quote.shippingMethod(), quote.deliveryStrategy(), quote.shippingTwd());
         int position = 0;
         var orderOf = new HashMap<String, String[]>();  // group key -> {kind, orderId}
         if (!locked.items().isEmpty()) {
             var wants = locked.items().stream().map(i -> new OrderService.Want(i.productId(), i.skuId(), i.quantity())).toList();
-            var applied = orders.createForCheckout(customer, child(in.requestId(), "STOCK"), in.cartVersion(), in.addressId(), in.addressVersion(), locked.subtotalTwd(), wants, feeOf.getOrDefault("STOCK", 0), discountOf.getOrDefault("STOCK", 0L));
+            var applied = direct == null
+                    ? orders.createForCheckout(customer, child(in.requestId(), "STOCK"), cartVersion, in.addressId(), in.addressVersion(), locked.subtotalTwd(), wants, feeOf.getOrDefault("STOCK", 0), discountOf.getOrDefault("STOCK", 0L))
+                    : orders.createForDirectCheckout(customer, child(in.requestId(), "STOCK"), in.addressId(), in.addressVersion(), locked.subtotalTwd(), wants, feeOf.getOrDefault("STOCK", 0), discountOf.getOrDefault("STOCK", 0L));
             // 新的結帳一定建立新子單：子單編號已被其他操作使用（例如先用直接下單占用）就拒絕，避免沿用不同計費內容的訂單
             if (applied.replayed()) throw fail(HttpStatus.CONFLICT, "操作編號已用於其他訂單，請重新整理後再結帳");
             db.update("INSERT INTO checkout_group_order(group_id,position,stock_order_id) VALUES(?,?,?)", groupId, position++, applied.order().id());
@@ -263,8 +282,11 @@ public class CheckoutService {
         orderOf.forEach((k, v) -> refs.put(k, new PromotionService.OrderRef(v[0], v[1])));
         promotions.reserve(customer, groupId, priced.promotion(), refs);
         loyalty.redeem(customer, groupId, priced.tenders(), refs);
-        db.update("DELETE FROM customer_cart_preorder WHERE customer_id=?", customer);
-        shoppingMapper.bumpCart(customer);
+        // 直接購買不動購物車
+        if (direct == null) {
+            db.update("DELETE FROM customer_cart_preorder WHERE customer_id=?", customer);
+            shoppingMapper.bumpCart(customer);
+        }
         return current(customer, groupId, false);
     }
 

@@ -1,6 +1,7 @@
 package dev.jackteng.figura.dto;
 
 import com.fasterxml.jackson.annotation.JsonAnySetter;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
 
 import java.time.LocalDate;
@@ -33,8 +34,23 @@ public final class CheckoutPayloads {
                         // Commerce V3 Phase 2：點數／購物金（1 點＝1 元），totalTwd 已扣除；balance 是目前可用餘額
                         long pointsTwd, long creditTwd, long pointsBalance, long creditBalance) {}
 
+    /**
+     * 直接購買（不經購物車）：現貨給 productId＋skuId，預購給 batchId，二擇一。
+     * 與購物車結帳使用同一套運費、優惠、點數與購物金計算，且不讀取、不清除購物車。
+     */
+    public record Direct(@Pattern(regexp = UUID) String productId,
+                         @Pattern(regexp = UUID) String skuId,
+                         @Pattern(regexp = UUID) String batchId,
+                         @NotNull @Min(1) @Max(100) Integer quantity) {
+        @JsonAnySetter public void unknown(String name, Object value) { throw new IllegalArgumentException("不支援的欄位"); }
+        public boolean preorder() { return batchId != null; }
+        public boolean valid() { return preorder() ? productId == null && skuId == null : productId != null && skuId != null; }
+        public String key() { return preorder() ? "B:" + batchId + ":" + quantity : "S:" + productId + ":" + skuId + ":" + quantity; }
+    }
+
     public record Place(@NotBlank @Pattern(regexp = UUID) String requestId,
-                        @NotNull @Min(1) Integer cartVersion,
+                        // 購物車結帳必填（≥1）；直接購買（direct）時省略或為 0
+                        @Min(0) Integer cartVersion,
                         @NotBlank @Pattern(regexp = UUID) String addressId,
                         @NotNull @Min(1) Integer addressVersion,
                         @NotNull @Min(0) Long expectedTotalTwd,
@@ -46,7 +62,8 @@ public final class CheckoutPayloads {
                         @Size(max = 3) List<@Pattern(regexp = "[A-Za-z0-9][A-Za-z0-9_-]{2,31}") String> couponCodes,
                         @Size(max = 3) List<@Pattern(regexp = UUID) String> couponIds,
                         @Min(0) @Max(99999999) Long pointsToUse,
-                        @Min(0) @Max(99999999) Long creditToUse) {
+                        @Min(0) @Max(99999999) Long creditToUse,
+                        @Valid Direct direct) {
         @JsonAnySetter public void unknown(String name, Object value) { throw new IllegalArgumentException("不支援的欄位"); }
         public String method() { return shippingMethod == null ? "HOME" : shippingMethod; }
         public String strategy() { return deliveryStrategy == null ? "SPLIT" : deliveryStrategy; }

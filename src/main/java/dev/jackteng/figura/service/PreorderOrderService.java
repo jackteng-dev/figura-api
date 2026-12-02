@@ -22,6 +22,7 @@ public class PreorderOrderService {
  private final JdbcTemplate db; private final ObjectMapper json; private final ShoppingMapper shopping;
  private final CatalogMapper catalog; private final CatalogMasterService masters; private final NotificationCapture notifications; private final ShipmentReader shipments;
  private final PromotionService promotions;
+ @org.springframework.beans.factory.annotation.Value("${shop.checkout.legacy-direct.enabled:true}") private boolean legacyDirect=true;
  public PreorderOrderService(JdbcTemplate db,ObjectMapper json,ShoppingMapper shopping,CatalogMapper catalog,CatalogMasterService masters,NotificationCapture notifications,ShipmentReader shipments,PromotionService promotions){this.promotions=promotions;this.db=db;this.json=json;this.shopping=shopping;this.catalog=catalog;this.masters=masters;this.notifications=notifications;this.shipments=shipments;}
  private ResponseStatusException fail(int code,String message){return new ResponseStatusException(HttpStatus.valueOf(code),message);}
  private void uuid(String id){try{if(!UUID.fromString(id).toString().equals(id))throw new IllegalArgumentException();}catch(Exception e){throw fail(400,"預購訂單 ID 不正確");}}
@@ -70,12 +71,16 @@ public class PreorderOrderService {
   if(!order.status().equals("PENDING"))return;
   close(customer,order,b,order.expiresAt().toLocalDateTime().isAfter(now())?"CANCEL":"EXPIRE",requestId,hash(List.of("RISK_REJECT",id)),"SYSTEM");
  }
- @Transactional(isolation=Isolation.READ_COMMITTED) public Applied place(String customer,Place in){return place(customer,in,0);}
+ @Transactional(isolation=Isolation.READ_COMMITTED) public Applied place(String customer,Place in){return place(customer,in,0,0,true);}
  /** 統一結帳：運費記在這張預購單（出貨單的承運訂單）；訂金訂單的運費加在尾款。 */
  @Transactional(isolation=Isolation.READ_COMMITTED) public Applied place(String customer,Place in,int shippingTwd){return place(customer,in,shippingTwd,0);}
  /** Commerce V3：統一結帳的優惠折抵。全額訂單折總額；訂金訂單只折尾款（訂金不變），尾款至少 1 元。 */
  @Transactional(isolation=Isolation.READ_COMMITTED) public Applied place(String customer,Place in,int shippingTwd,long discountTwd){
+  return place(customer,in,shippingTwd,discountTwd,false);}
+ private Applied place(String customer,Place in,int shippingTwd,long discountTwd,boolean legacy){
   owner(customer,true);String fingerprint=hash(List.of("PLACE",in.batchId(),in.quantity(),in.addressId(),in.addressVersion(),in.expectedSubtotalTwd()));var old=replay(customer,in.requestId(),fingerprint);if(old!=null)return old;
+  // 舊版直接預購（原價、免運、不套優惠）：新客戶端改走統一結帳的 direct；關閉後只允許重送既有操作
+  if(legacy&&!legacyDirect)throw fail(410,"此下單方式已停用，請重新整理後由結帳頁下單");
   masters.lock();var reference=batch(in.batchId(),false);var product=catalog.lock((String)reference.get("product_id"));var b=batch(in.batchId(),true);
   if(!"OPEN".equals(b.get("status")))throw fail(409,"批次尚未開放或已截單");
   if(product==null||!"PUBLISHED".equals(product.getStatus()))throw fail(409,"預購商品已下架");masters.publishable(product);

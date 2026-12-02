@@ -17,7 +17,10 @@ public class CheckoutController {
     @GetMapping("/quote") public Result<Quote> quote(@AuthenticationPrincipal CustomerPrincipal user,
             @RequestParam(defaultValue = "HOME") String shippingMethod, @RequestParam(defaultValue = "SPLIT") String deliveryStrategy,
             @RequestParam(required = false) java.util.List<String> couponCodes, @RequestParam(required = false) java.util.List<String> couponIds,
-            @RequestParam(defaultValue = "0") long pointsToUse, @RequestParam(defaultValue = "0") long creditToUse) {
+            @RequestParam(defaultValue = "0") long pointsToUse, @RequestParam(defaultValue = "0") long creditToUse,
+            // 直接購買報價（不讀購物車）：現貨 productId＋skuId，或預購 batchId；quantity 1–100
+            @RequestParam(required = false) String productId, @RequestParam(required = false) String skuId,
+            @RequestParam(required = false) String batchId, @RequestParam(required = false) Integer quantity) {
         if (pointsToUse < 0 || creditToUse < 0 || pointsToUse > 99999999 || creditToUse > 99999999)
             throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST, "點數或購物金數量不正確");
         if (!shippingMethod.matches("HOME|CVS") || !deliveryStrategy.matches("SPLIT|COMBINED")) throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST, "配送選項不正確");
@@ -27,7 +30,14 @@ public class CheckoutController {
         if (codes.size() > 3 || coupons.size() > 3 || codes.stream().anyMatch(c -> !c.matches("[A-Z0-9][A-Z0-9_-]{2,31}"))
                 || coupons.stream().anyMatch(c -> !c.matches("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")))
             throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST, "優惠碼或優惠券格式不正確");
-        return Result.success(service.quote(user.id(), shippingMethod, deliveryStrategy, codes, coupons, pointsToUse, creditToUse));
+        Direct direct = null;
+        if (productId != null || skuId != null || batchId != null || quantity != null) {
+            String uuid = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
+            if (quantity == null || quantity < 1 || quantity > 100 || java.util.stream.Stream.of(productId, skuId, batchId).anyMatch(v -> v != null && !v.matches(uuid)))
+                throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST, "直接購買的品項或數量不正確");
+            direct = new Direct(productId, skuId, batchId, quantity);
+        }
+        return Result.success(service.quote(user.id(), shippingMethod, deliveryStrategy, codes, coupons, pointsToUse, creditToUse, direct));
     }
     /** 超商取貨的測試門市（test adapter，不是真實門市資料）。 */
     @GetMapping("/pickup-stores") public Result<java.util.List<dev.jackteng.figura.dto.ShippingPayloads.PickupStore>> stores() { return Result.success(dev.jackteng.figura.service.ShippingService.TEST_STORES); }

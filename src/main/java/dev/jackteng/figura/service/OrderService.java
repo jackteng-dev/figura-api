@@ -18,6 +18,7 @@ public class OrderService {
  private final NotificationCapture notifications;
  private final ShipmentReader shipments;
  private final PromotionService promotions;
+ @org.springframework.beans.factory.annotation.Value("${shop.checkout.legacy-direct.enabled:true}") private boolean legacyDirect=true;
  public OrderService(OrderMapper orders,ShoppingMapper shopping,CatalogMapper catalog,RefundMapper refunds,ReturnMapper returns,NotificationCapture notifications,ShipmentReader shipments,PromotionService promotions){this.promotions=promotions;this.shipments=shipments;this.notifications=notifications;this.orders=orders;this.shopping=shopping;this.catalog=catalog;this.refunds=refunds;this.returns=returns;}
  private RiskService risk;
  /** Optional so slim contexts need no risk bean; RiskService holds a lazy reference back to this service. */
@@ -54,6 +55,8 @@ public class OrderService {
      ||!prior.getAddressId().equals(input.addressId())||prior.getAddressVersion()!=input.addressVersion()||prior.getSubtotalTwd()!=input.expectedSubtotalTwd())throw conflict("操作編號已用於不同內容，請核對訂單");
    expireLocked(prior);return new Applied(view(require(orders.find(customer,prior.getId()))),true);
   }
+  // 舊版直接下單（原價、免運、不套優惠）：新客戶端改走統一結帳的 direct；關閉後只允許重送既有操作
+  if(!legacyDirect)throw new ResponseStatusException(HttpStatus.GONE,"此下單方式已停用，請重新整理後由結帳頁下單");
   return create(customer,input.requestId(),DIRECT,input.addressId(),input.addressVersion(),input.expectedSubtotalTwd(),List.of(new Want(input.productId(),input.skuId(),input.quantity())),false,0,0);
  }
  /** 統一結帳（CheckoutService）用：必須在既有交易內呼叫，與預購子單同一交易；呼叫端已核對整車版本並先鎖好顧客、主檔與商品。會清掉購物車的現貨品項。 */
@@ -65,6 +68,11 @@ public class OrderService {
  @Transactional(propagation=org.springframework.transaction.annotation.Propagation.MANDATORY)
  public Applied createForCheckout(String customer,String requestId,int cartVersion,String addressId,int addressVersion,long expectedSubtotal,List<Want> wanted,int shippingTwd){
   return create(customer,requestId,cartVersion,addressId,addressVersion,expectedSubtotal,wanted,true,shippingTwd,0);
+ }
+ /** 統一結帳的「直接購買」：與購物車結帳同一交易與計價，但標記為直接訂單且不清除購物車。 */
+ @Transactional(propagation=org.springframework.transaction.annotation.Propagation.MANDATORY)
+ public Applied createForDirectCheckout(String customer,String requestId,String addressId,int addressVersion,long expectedSubtotal,List<Want> wanted,int shippingTwd,long discountTwd){
+  return create(customer,requestId,DIRECT,addressId,addressVersion,expectedSubtotal,wanted,false,shippingTwd,discountTwd);
  }
  /** Commerce V3：含優惠折抵（由 CheckoutService 計算，已確保應付至少 1 元）。 */
  @Transactional(propagation=org.springframework.transaction.annotation.Propagation.MANDATORY)
