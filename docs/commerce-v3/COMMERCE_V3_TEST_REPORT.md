@@ -1,6 +1,6 @@
 # Commerce V3 測試報告
 
-更新：2026-12-02（P14 完成時）。只記錄實際執行過的結果；沒有執行的項目明列在「未驗證」。
+更新：2026-12-02（整合驗收後）。只記錄實際執行過的結果；沒有執行的項目明列在「未驗證」。
 
 ## 1. 測試環境
 
@@ -13,7 +13,10 @@
 
 | 項目 | 結果 |
 | --- | --- |
-| API 完整 `mvn -o package`（`feat/v3-sandbox`，含 P1–P14，並啟用圖片／SeaweedFS 整合測試） | 737 項：通過 733、略過 2、**錯誤 2**（既有，見 §3） |
+| API 完整 `mvn -o test`（`feat/v3-integration`，含全部 V3 與直接購買統一計價，並啟用圖片／SeaweedFS 整合測試） | **741 項：0 失敗、0 錯誤、2 略過** |
+| Web 瀏覽器 e2e（Claude，Playwright） | 84/84 通過 |
+| Web 瀏覽器 e2e（GPT／Codex 獨立撰寫） | 105/106；唯一失敗為商品頁文案，已修正 |
+| App CI（GitHub Actions，整合分支手動觸發） | Verify＋Android release APK 建置成功 |
 | Web `npm test` | 90 項全部通過（`feat/v3-ux`） |
 | Web `npm run build` | 通過 |
 | App `flutter analyze` | 無問題 |
@@ -24,7 +27,8 @@
 
 ## 3. 已知失敗與不穩定測試
 
-- `StaffAccessIntegrationTest`（2 項錯誤）：**V3 開始前就存在**，與 V3 變更無關（測試依賴的員工資料在共用測試庫中被其他測試狀態影響，`NoSuchElement`）。V3 各階段的完整測試都只剩這 2 項。
+- `StaffAccessIntegrationTest`（原 2 項錯誤）：已查明是測試問題（共用測試庫累積的停用角色超過第一頁），整合分支已修正。
+- 共用測試庫注意：瀏覽器 e2e 建立的上架合成商品會讓 `CatalogIntegrationTest` 分頁測試失敗；e2e 腳本現在結束時會下架自己的商品。
 - `InventoryIntegrationTest.globalRequestIdCollisionRollsBackOtherSkuAndCannotCrossActor`：P12 完整測試中一次失敗（員工登入回 500），**單獨重跑通過，P14 完整測試也通過**。研判為完整測試期間員工 MFA 驗證碼時間窗重複使用造成的不穩定，與 P12 改動無關；列為待追蹤的不穩定測試。
 
 ## 4. 本機瀏覽器實際操作（P13）
@@ -33,7 +37,7 @@
 
 ## 5. 未驗證（需要真實環境或人工）
 
-- 瀏覽器實際操作（除 §4 外，各階段 Web 頁面只做到型別檢查與純函式測試；員工後台因需 MFA 未實測）。
+- 瀏覽器：整合驗收已以 Playwright 實測員工 MFA、所有後台頁面與主要顧客流程；後台各功能的完整作業鏈（財務、匯入、盤點等）多數只巡覽頁面。
 - Android／iOS 真機、AR、推播、authenticator App。
 - 真實金流、電子發票、物流、Email、OIDC 供應商（目前都是 Mock 或預設關閉）。
 - 本機 AI 模型（Ollama）實際模型品質。

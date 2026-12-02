@@ -1,5 +1,17 @@
 # Figura（原 ELPSY Shop） 後端交接
 
+## 2026-12-02：V3 整合驗收（`feat/v3-integration`，基於 `feat/v3-release`）
+
+- **整合分支**：三個 repo 各建 `feat/v3-integration`（含全部 V3 階段），作為一次受控切換用的整合 PR；未合併、未部署。
+- **新增：直接購買／直接預購走統一結帳**：`POST /api/customer/checkout` 與 `GET /checkout/quote` 接受 `direct`（現貨 productId＋skuId 或預購 batchId），與購物車結帳同一套運費、優惠、點數、購物金計算，不讀不清購物車；冪等 fingerprint 含品項。原本直接購買「原價、免運、不套優惠」，可用來規避運費。
+- **新開關** `shop.checkout.legacy-direct.enabled`（預設 true）：舊端點 `/customer/orders/direct`、`/customer/preorders` 關閉後只允許重送既有 requestId，新下單回 410。見 DEPLOYMENT §5、SERVER_HANDOFF。
+- **修正**：`StaffAccessIntegrationTest` 長期 2 項錯誤是測試問題（共用測試庫的角色超過第一頁），改為逐頁查找。
+- **測試**：完整 `mvn -o test`（含圖片／SeaweedFS 整合）**741 項：0 失敗、0 錯誤、2 略過**（V3 期間第一次全綠）。新增 direct 整合測試 3 項與 legacy 關閉測試 1 項。
+- **瀏覽器驗收**：Claude 的 Playwright（Web repo `scripts/e2e/v3_browser_e2e.mjs`）84/84；GPT（Codex）獨立撰寫的 Playwright 105/106，唯一失敗是商品頁文案與新規則矛盾，已修正。兩者皆 0 個 JS 例外、0 個 5xx。
+- **審查**：Codex 唯讀審查整合變更 0 P1、4 P2、1 P3，全部修正。
+- **受保護路徑**：與各階段相同（V35–V46 migration）；本輪沒有新增 migration 或 resources 變更。
+- **未完成**：真機／模擬器（本機無 Android SDK）、Ollama 模型（已安裝但沒有模型，下載需作者同意）、3D 真 GLB 互動、外部服務。
+
 ## 2026-12-02：Phase 15 部署交付文件（`feat/v3-release`，基於 `feat/v3-sandbox`）
 
 - **完成**：`COMMERCE_V3_DEPLOYMENT.md`（合併策略、受控切換、上線順序、開關順序、回退）、`SERVER_CLAUDE_PROMPT.md`（伺服器端 Claude 提示詞，含安全邊界與確認關卡）、`COMMERCE_V3_ARCHITECTURE.md`、`COMMERCE_V3_FINAL_REPORT.md`；更新 TEST_REPORT 與 PROGRESS。
