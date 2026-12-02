@@ -23,6 +23,8 @@ public class AiAdminService {
     private JsonNode node(Object value){try{return AiModelOutput.parse(json,value.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));}catch(Exception e){throw new IllegalStateException("Invalid stored AI data");}}
     public record Draft(String id,String requestId,int actorId,String actorUsername,String productId,JsonNode output,String model,Object createdAt) {}
     private Draft draft(Map<String,Object> r){return new Draft((String)r.get("id"),(String)r.get("request_id"),((Number)r.get("actor_id")).intValue(),(String)r.get("username"),(String)r.get("product_id"),node(r.get("output")),(String)r.get("model"),r.get("created_at"));}
+    /** Store calendar: relative dates in staff questions ("last 30 days") resolve against today in Taipei. */
+    private static final ZoneId TAIPEI=ZoneId.of("Asia/Taipei");
     private static final String DRAFT_SELECT="SELECT d.*,u.username FROM ai_product_draft d JOIN user u ON u.id=d.actor_id";
     private Map<String,Object> prior(String table,String request){var rows=db.queryForList("SELECT * FROM "+table+" WHERE request_id=?",request);return rows.isEmpty()?null:rows.get(0);}
     private void replay(Map<String,Object> r,CustomUserDetails actor,String fingerprint,String column){if(((Number)r.get("actor_id")).intValue()!=actor.getId()||!fingerprint.equals(r.get(column)))throw ReviewService.fail(409,"操作編號已用於不同內容");}
@@ -56,7 +58,7 @@ public class AiAdminService {
         if(old!=null){replay(old,actor,fp,"question_sha256");gate();chosen=storedTool(old);}
         else {
             gate();AiTools.Tool candidate;
-            try {candidate=AiTools.validate(provider.chatJson("只選一個唯讀工具：report:"+String.join(", report:",CommerceReportService.NAMES)+", sales, low-stock。日期 ISO yyyy-MM-dd，區間最多366天；low-stock 只接受 threshold 0–100。其他問題輸出 tool=unmapped、params={}。不可生成 SQL，不可執行寫入。",encode(Map.of("question",q)),AiModelOutput.TOOL));}
+            try {candidate=AiTools.validate(provider.chatJson("只選一個唯讀工具：report:"+String.join(", report:",CommerceReportService.NAMES)+", sales, low-stock。日期 ISO yyyy-MM-dd，區間最多366天；low-stock 只接受 threshold 0–100。相對日期（例如最近 30 天、上個月）以 today 為基準換算。其他問題輸出 tool=unmapped、params={}。不可生成 SQL，不可執行寫入。",encode(Map.of("question",q,"today",LocalDate.now(TAIPEI).toString())),AiModelOutput.TOOL));}
             catch(AiProvider.InvalidOutput|IllegalArgumentException e){candidate=null;}
             catch(RuntimeException e){throw ReviewService.fail(503,"AI 服務暫時無法使用");}
             final AiTools.Tool selected=candidate;

@@ -1,5 +1,14 @@
 # Figura（原 ELPSY Shop） 後端交接
 
+## 2026-12-02：本機真模型 AI 驗收（`feat/v3-integration`）
+
+- **模型**：作者電腦既有 qwen3:14b／qwen2.5:7b（F 槽），另下載 qwen3-embedding:0.6b；以獨立 Ollama（127.0.0.1:11435、`OLLAMA_NO_CLOUD=1`）執行，未動作者原本的 Ollama。
+- **修正（真 bug）**：`@EnableScheduling` 只掛在帶條件的 Job 上，旗標全關時 AI 索引、點數、清理等排程完全不跑（jstack 無 scheduling 執行緒）。新增無條件 `config/SchedulingConfig`。demo／`orders.expiry-enabled=true` 的環境原本就有排程，行為不變。
+- **修正**：營運問答選工具時提供台北今天日期；原本「最近 30 天」被換算成 2023 年。新增 `AiCommerceIntegrationTest.opsToolSelectionReceivesTodayInTaipeiForRelativeDates`。
+- **瀏覽器驗收**：Web `scripts/e2e/v3_ai_e2e.mjs`。qwen3:14b：索引、智慧搜尋 3/3、政策問答 3/3、以圖搜圖、草稿皆通過；營運問答 3 輪中 2 輪通過，1 輪因模型呼叫超過 25 秒回 503；草稿 21 秒～逾時。qwen2.5:7b 快（1–2 秒）但混簡體、草稿誤列缺漏、營運問答無法對應。詳見 `COMMERCE_V3_AI_DEPLOYMENT.md`「本機真模型驗收」。
+- **測試**：完整 `mvn -o test`（含圖片／Redis 整合）742 項 0 失敗 0 錯誤 2 略過。Codex 唯讀審查 0 P1、3 P2、1 P3（皆為 e2e 腳本強化與註解），已修正。
+- **未完成**：正式主機硬體上的模型選擇與延遲（候選 qwen3:8b／4b，或為 qwen3 關閉思考模式需另做 API 設定）；未受控切換前不能啟用。
+
 ## 2026-12-02：V3 整合驗收（`feat/v3-integration`，基於 `feat/v3-release`）
 
 - **整合分支**：三個 repo 各建 `feat/v3-integration`（含全部 V3 階段），作為一次受控切換用的整合 PR；未合併、未部署。

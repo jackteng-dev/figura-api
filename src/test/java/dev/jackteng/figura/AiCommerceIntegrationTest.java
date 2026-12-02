@@ -123,6 +123,11 @@ class AiCommerceIntegrationTest extends FinanceIntegrationSupport {
     @Test void opsRechecksReportPermissionOnFirstCallAndReplay()throws Exception{
         var a=admin();String request=uuid();var input=Map.of("requestId",request,"question","合成銷售報表");ok(a,"POST","/admin/ai/ops-questions",input,200);doReturn(List.of()).when(authorization).lockPermission(Integer.parseInt(a.id()),"reports.sales");ok(a,"POST","/admin/ai/ops-questions",input,403);ok(a,"POST","/admin/ai/ops-questions",Map.of("requestId",uuid(),"question","合成銷售報表"),403);assertEquals("FORBIDDEN",jdbc.queryForObject("SELECT outcome FROM ai_ops_query WHERE request_id=?",String.class,request));
     }
+    @Test void opsToolSelectionReceivesTodayInTaipeiForRelativeDates()throws Exception{
+        var a=admin();fake.chats.clear();ok(a,"POST","/admin/ai/ops-questions",Map.of("requestId",uuid(),"question","最近 30 天的合成銷售額"),200);
+        var user=fake.chats.get(0).path("messages").get(1).path("content").asText();
+        assertTrue(user.contains("\"today\":\""+java.time.LocalDate.now(java.time.ZoneId.of("Asia/Taipei"))+"\""),"tool selection must know today's date to resolve relative ranges");
+    }
     @Test void opsLowStockAndAllCommerceReportsReachOnlyWhitelistedReadServices()throws Exception{
         var a=admin();for(String name:new ArrayList<String>(){{add("low-stock");addAll(CommerceReportService.NAMES.stream().map(n->"report:"+n).toList());}}){fake.chat=r->r.path("format").path("properties").has("summary")?"{\"summary\":\"合成摘要\"}":name.equals("low-stock")?"{\"tool\":\"low-stock\",\"params\":{\"threshold\":3}}":"{\"tool\":\""+name+"\",\"params\":{\"from\":\"2026-01-01\",\"to\":\"2026-02-01\"}}";assertEquals(name,data(ok(a,"POST","/admin/ai/ops-questions",Map.of("requestId",uuid(),"question","合成報表"),200)).path("tool").asText());}
     }
