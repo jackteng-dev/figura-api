@@ -34,7 +34,7 @@
 
 **這個 PR 有 schema／權限變更，先不要 merge。** `V42__local_ai.sql` 為受保護路徑，作者需依 AGENTS 受控切換；V1–V41 不改。沒有執行 Docker、DB、Redis 或 migration。整合案例只編譯，不能據此啟用正式服務。
 
-設定／安裝／模型 RAM 與 VRAM 估算／索引操作完整見 [COMMERCE_V3_AI_DEPLOYMENT.md](COMMERCE_V3_AI_DEPLOYMENT.md)。私有 env：`SHOP_AI_ENABLED=false`、`SHOP_AI_SUPPORT_ENABLED=false`、`SHOP_AI_IMAGE_SEARCH_ENABLED=false`、`SHOP_AI_INDEX_WORKER_ENABLED=false`；`SHOP_AI_BASE_URL` 預設 loopback 11434，`SHOP_AI_EMBED_MODEL`／`SHOP_AI_CHAT_MODEL` 空白，`SHOP_AI_CHAT_TIMEOUT=25s`、`SHOP_AI_SEMANTIC_MIN_SCORE=0.35`、`SHOP_AI_INDEX_DELAY_MS=60000`。Ollama 程序另設 `OLLAMA_NO_CLOUD=1`，本機權重且不使用雲端 tag。
+設定／安裝／模型 RAM 與 VRAM 估算／索引操作完整見 [COMMERCE_V3_AI_DEPLOYMENT.md](COMMERCE_V3_AI_DEPLOYMENT.md)。私有 env：`SHOP_AI_ENABLED=false`、`SHOP_AI_SUPPORT_ENABLED=false`、`SHOP_AI_IMAGE_SEARCH_ENABLED=false`、`SHOP_AI_INDEX_WORKER_ENABLED=false`；`SHOP_AI_BASE_URL` 預設 loopback 11434，`SHOP_AI_EMBED_MODEL`／`SHOP_AI_CHAT_MODEL` 空白，`SHOP_AI_CHAT_TIMEOUT=25s`、`SHOP_AI_SEMANTIC_MIN_SCORE=0.35`、`SHOP_AI_INDEX_DELAY_MS=60000`。Ollama 程序另設 `OLLAMA_NO_CLOUD=1`，本機權重且不使用雲端 tag。正式機指定 chat＝qwen3 8b（Q4）、embedding＝bge-m3（Q8），API 一律送 `think:false`；Ollama 另設 `OLLAMA_KEEP_ALIVE=-1` 並先暖機，步驟見 DEPLOYMENT §8。
 
 worker 預設不讀寫；啟用後每輪最多 64 商品／64 政策片、embed 批 16 件，圖片子工作最多 64 張。商品 SHA 鎖內核對、政策只已發布版；圖片無模型需求，仍需 worker＋image-search 旗標。完成單次索引後可關 worker 並重啟。索引更新會改 DB 指紋，須作者在部署之間安排。
 

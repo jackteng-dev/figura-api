@@ -46,9 +46,10 @@ public class OllamaAiProvider implements AiProvider {
         for(var row:node){if(!row.isArray()||row.isEmpty()||row.size()>16384||dim!=-1&&dim!=row.size())throw new IllegalArgumentException();dim=row.size();float[] v=new float[dim];for(int i=0;i<dim;i++){if(!row.get(i).isNumber())throw new IllegalArgumentException();v[i]=(float)row.get(i).asDouble();}AiVectors.encode(v);out.add(v);}
         return out;
     });}
+    /** think=false: thinking models (qwen3) answer 5–10x faster with about the same accuracy on these JSON tasks; other models ignore it. */
     public JsonNode chatJson(String system,String user,JsonNode schema){return call(()->{
         if(settings.chatModel().isBlank())throw new IllegalArgumentException();
-        var response=post("/api/chat",Map.of("model",settings.chatModel(),"stream",false,"format",schema,"messages",List.of(Map.of("role","system","content",system),Map.of("role","user","content",user))),settings.chatTimeout());
+        var response=post("/api/chat",Map.of("model",settings.chatModel(),"stream",false,"think",false,"format",schema,"messages",List.of(Map.of("role","system","content",system),Map.of("role","user","content",user))),settings.chatTimeout());
         var content=response.path("message").path("content");if(!content.isTextual())throw new IllegalArgumentException();
         try {var result=AiModelOutput.parse(json,content.textValue().getBytes(java.nio.charset.StandardCharsets.UTF_8));
             AiModelOutput.validate(result,schema);return result;

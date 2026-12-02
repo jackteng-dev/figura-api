@@ -29,17 +29,28 @@
 | V45 | P11 | 顧客 MFA、登入裝置、安全事件 |
 | V46 | P11 | 個資申請、行銷同意、風險規則 |
 
-## 2. 合併策略（建議）
+## 2. 合併策略（已建立整合 PR）
 
-各 repo 的 PR 是一條「疊加」鏈（P1 → P2 → P9 → P3 → … → P14），每個 PR 的 base 是前一個分支。
+三個 repo 各有一個指向 `main` 的整合 PR，分支都叫 `feat/v3-integration`，包含 P1–P15 全部階段與整合驗收修正：
 
-**建議做法：每個 repo 建一個整合分支，一次受控切換。**
-1. 作者在 GitHub 依序審閱各 PR（可只看 diff 摘要與測試結果）。
-2. 從最後一個分支（API `feat/v3-sandbox` 之後的 `feat/v3-release`、Web `feat/v3-ux`、App `feat/v3-ux`）開一個指向 `main` 的整合 PR，標題註明「Commerce V3 整合（含 V35–V46）」。
-3. 該 PR 的 `verify` CI 通過後，**先在伺服器做受控切換（§3），完成後才 merge**。merge 後 CD 會部署新映像。
+| Repo | 整合 PR | 受保護路徑 |
+| --- | --- | --- |
+| API | `jackteng-dev/figura-api#35` | `src/main/resources`（V35–V46） |
+| Web | `jackteng-dev/figura-web#40` | `package-lock.json` |
+| App | `jackteng-dev/figura-app#24` | 無（App 另行發版） |
+
+1. 作者審閱整合 PR（各階段細節仍可在原本的分段 PR 查看）。
+2. `verify` CI 通過後，**先在伺服器做受控切換（§3），完成後才 merge**。merge 後 CD 會部署新映像。
+3. 演練以作者核准當下的**整合 PR head commit SHA** 建置；之後若 PR 又有新 commit，需重新演練。發布時的核對方式見 §3 第 6 步。
 4. 舊的分段 PR 以「已被整合 PR 包含」關閉，保留討論紀錄。
 
 理由：Flyway 啟動時會一次套用所有待套用的 migration；分 12 次合併會需要 12 次受控切換，風險與工作量都更大。
+
+### 本次整合額外的行為變更（請在演練時確認）
+
+- **排程一律啟用**：原本 `@EnableScheduling` 只掛在帶條件的 Job（例如 `shop.orders.expiry-enabled`）。新增無條件 `SchedulingConfig` 後，即使那些開關全關，其他 `@Scheduled` 工作也會執行；它們各自檢查開關（AI 索引、點數、圖片／模型清理、個資、推薦、示範會員），**例外是沙盒清理**，會刪除已到期的沙盒臨時帳號。若正式環境原本已開 `shop.orders.expiry-enabled=true`，行為不變。
+- **AI 呼叫一律不思考**：送給 Ollama 的 chat 請求固定帶 `think:false`（qwen3 快 5–10 倍、準確度相當；非思考模型會忽略）。
+- **直接購買／直接預購走統一結帳**：新開關 `shop.checkout.legacy-direct.enabled`（預設 true，見 §5 第 10 項）。
 
 ## 3. 受控切換流程（伺服器端，需作者在場）
 
@@ -56,7 +67,7 @@
    - 以演練映像、**全部新開關維持預設**啟動，確認 V35–V46 成功套用、`flyway_schema_history` 無失敗列。
    - 冒煙測試：首頁、商品列表／詳情、購物車、模擬結帳與付款、員工登入、訂單後台、管理埠 `/actuator/health`。
    - **回退演練**：以目前正式版映像對同一個已升級的隔離庫啟動，確認舊版可運作（此時尚未產生任何新功能資料）；再演練「還原備份」並計時。
-6. **作者合併整合 PR** → 由 main push 發布正式映像；**核對發布映像的來源 SHA 與演練的 SHA 一致**。
+6. **作者合併整合 PR** → 由 main push 發布正式映像；一般 merge 會產生新的 merge commit，SHA 不會相同；改為核對**程式內容相同**：`git diff --stat <演練 SHA> <發布 SHA>` 必須沒有差異（也就是 merge 時 main 沒有其他變更），有差異就停止並回報，由作者決定是否以合併後 SHA 重新演練。
 7. **受控發布**：以作者的受控切換程序把 V35–V46 套用到正式庫、更新 CD 的資料契約／指紋基準、部署新映像，並驗證（§7 清單）。
 8. **恢復 CD** 與背景工作。
 9. 部署後 30 分鐘內監看：5xx 比例、p95 延遲、DB 連線池、錯誤日誌；必要時依 §6 處理。
@@ -81,7 +92,7 @@
 | 6 | `shop.privacy.enabled` | **開啟前先規劃既有會員的行銷同意**（預設不同意，促銷 Email／推播會停止） |
 | 7 | `shop.risk.enabled` | 先建立規則再開啟 |
 | 8 | `shop.models.enabled`、`shop.models.write-enabled` | 3D 模型 |
-| 9 | `shop.ai.*` | 需先在伺服器部署 Ollama 與模型（見 AI_DEPLOYMENT） |
+| 9 | `shop.ai.*` | 指定模型：chat 用伺服器上的 **qwen3 8b（Q4）**，embedding 用 **bge-m3（Q8）**；API 固定不思考。設定與啟用步驟見 §8 與 AI_DEPLOYMENT |
 | 10 | `shop.checkout.legacy-direct.enabled=false` | Web 新版上線、確認沒有舊頁面殘留的未確認下單後關閉：舊版直接下單／直接預購（原價、免運、不套優惠）不再建立新訂單，只允許重送既有操作 |
 | — | `shop.security.login-ip-limit.enabled` | **先完成反向代理真實 IP 設定**才可開啟 |
 | — | 各 `*.mock-enabled`、`*.worker-enabled` | 模擬功能與背景工作，依既有文件 |
@@ -115,5 +126,17 @@ migration 都只新增，因此**不需要、也不應該**撰寫刪表的「dow
 - [ ] 後台：員工 MFA 登入、側欄分組、訂單、商品、庫存。
 - [ ] 沙盒（若有）：reset 後 v2 摘要仍是 95／95／64／8，`v3` 欄位另行記錄。
 - [ ] 監控：5xx < 1%、p95 合理、無連線池等待。
+
+## 8. 本機 AI 啟用（上線穩定後，作者指示才做）
+
+正式伺服器已有 `qwen3-4b-q4.gguf`、`qwen3-8b-q4.gguf`、`bge-m3-q8.gguf`、`bge-reranker-v2-m3-q8.gguf`。**指定使用 qwen3 8b（不思考）＋ bge-m3**；qwen3 4b 與 reranker 不使用（4b 不思考時品質明顯下降、思考時常超過 25 秒；API 沒有 rerank 呼叫）。
+
+1. **確認服務方式**：API 只支援 Ollama 相容 API（`/api/embed`、`/api/chat`）。若伺服器以 llama.cpp `llama-server` 直接提供 GGUF（OpenAI 相容 API），API 無法連線，需停止並回報作者。
+2. **Ollama 模型名稱**：若尚未匯入，以 Modelfile 匯入，例如 `FROM /path/qwen3-8b-q4.gguf` 建為 `figura-qwen3-8b`、`FROM /path/bge-m3-q8.gguf` 建為 `figura-bge-m3`（名稱可自訂，但要與 env 一致；換權重時換新名稱以觸發重建索引）。匯入後用 `ollama show <名稱>` 確認 chat 模型有對話 template。
+3. **Ollama 程序設定**：`OLLAMA_NO_CLOUD=1`、`OLLAMA_KEEP_ALIVE=-1`（避免閒置 5 分鐘卸載後冷啟動）；只聽私網／loopback，不公開 11434。
+4. **暖機與驗證**（API 啟用前）：各呼叫一次 `/api/embed` 與 `/api/chat`（帶 `"think":false` 與 JSON `format`），確認 chat 回純 JSON、暖機後 embed < 1 秒、chat < 10 秒。冷啟動的 1–2 分鐘內 embedding 可能超過 API 的 5 秒上限，會暫時退回關鍵字搜尋（設計上的安全退回）。
+5. **建立索引（會寫入正式庫，需排在兩次部署之間）**：索引是衍生資料，會新增／刪除 `product_embedding`、`ai_knowledge_chunk`、`product_image_signature` 列並影響 CD 的資料庫指紋。作者確認時段後：**暫停 CD** → 設定 API 私有 env `SHOP_AI_ENABLED=true`、`SHOP_AI_BASE_URL=<Ollama 私網位址>`、`SHOP_AI_EMBED_MODEL=<bge-m3 名稱>`、`SHOP_AI_CHAT_MODEL=<qwen3 8b 名稱>`、`SHOP_AI_INDEX_WORKER_ENABLED=true`（逾時維持 `SHOP_AI_CHAT_TIMEOUT=25s`）→ **重啟 API** → 在狀態頁等索引覆蓋數不再增加 → 設 `SHOP_AI_INDEX_WORKER_ENABLED=false` 並**重啟 API** → 依作者既有程序更新 CD 資料契約／指紋基準 → 恢復 CD。之後商品或政策有變更時，需再以同樣方式短暫開啟 worker。
+6. **公開功能開關**：`SHOP_AI_SUPPORT_ENABLED`（政策小幫手）、`SHOP_AI_IMAGE_SEARCH_ENABLED`（以圖搜圖）預設關閉，作者逐項指示才開；關閉時政策小幫手會拒答、以圖搜圖回 404。
+7. **驗收**：後台「本機 AI」狀態頁顯示兩個模型、斷路器閉路、索引覆蓋數；前台智慧搜尋；後台商品 AI 草稿與營運問答；**已開啟對應開關後**才驗收政策小幫手與以圖搜圖。本機以同組合（官方 qwen3:8b Q4_K_M、bge-m3 F16）瀏覽器測試 4 輪，修正一個前端競態問題後連續全數通過。
 
 伺服器端操作者可直接使用 `SERVER_CLAUDE_PROMPT.md` 的提示詞。

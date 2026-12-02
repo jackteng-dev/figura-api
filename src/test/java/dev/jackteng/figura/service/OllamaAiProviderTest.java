@@ -13,7 +13,7 @@ class OllamaAiProviderTest {
     @AfterEach void close(){fake.close();}
     @Test void embedUsesDeterministicVectorsAndChatSendsJsonFormatNoStreaming() {
         assertArrayEquals(LocalOllama.hashVector("合成文字"),provider.embed(List.of("合成文字")).get(0));assertFalse(fake.embeds.get(0).path("stream").asBoolean(true));
-        var output=provider.chatJson("system","user",AiModelOutput.SUMMARY);assertTrue(output.has("summary"));assertEquals(AiModelOutput.SUMMARY,fake.chats.get(0).path("format"));assertFalse(fake.chats.get(0).path("stream").asBoolean(true));
+        var output=provider.chatJson("system","user",AiModelOutput.SUMMARY);assertTrue(output.has("summary"));assertEquals(AiModelOutput.SUMMARY,fake.chats.get(0).path("format"));assertFalse(fake.chats.get(0).path("stream").asBoolean(true));assertTrue(fake.chats.get(0).path("think").isBoolean());assertFalse(fake.chats.get(0).path("think").asBoolean(true));
     }
     @Test void invalidJsonAndInvalidSchemaTripCircuitAndFourthCallDoesNoHttp() {
         fake.chat=r->"not json";for(int i=0;i<3;i++)assertThrows(IllegalStateException.class,()->provider.chatJson("s","u",AiModelOutput.SUMMARY));assertTrue(provider.circuitOpen());int count=fake.chats.size();assertThrows(IllegalStateException.class,()->provider.embed(List.of("blocked")));assertEquals(count,fake.chats.size());assertTrue(fake.embeds.isEmpty());

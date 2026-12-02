@@ -1,5 +1,13 @@
 # Figura（原 ELPSY Shop） 後端交接
 
+## 2026-12-02：AI 固定不思考、正式機模型與伺服器交付文件（`feat/v3-integration`）
+
+- **變更**：`OllamaAiProvider` 的 chat 請求一律帶 `think:false`（作者決定不做開關）。依 API 實際提示詞比較：qwen3 8b 關閉思考準確度相當、快 5–10 倍；4b 關閉後明顯變差。`OllamaAiProviderTest` 斷言送出布林 false。
+- **正式機模型（作者指定）**：chat＝qwen3 8b（Q4）、embedding＝bge-m3（Q8）；不使用 qwen3 4b 與 bge-reranker（API 無 rerank）。本機以官方 qwen3:8b Q4_K_M＋bge-m3 F16 瀏覽器測試最後 4 輪全過。
+- **文件**：`COMMERCE_V3_DEPLOYMENT.md`（整合 PR #35／#40／#24、本次行為變更、發布時以 `git diff` 核對內容而非 SHA、§8 AI 啟用含索引寫入與 CD 基準協調）、`SERVER_CLAUDE_PROMPT.md`（第 4、6、8、12 步）、`COMMERCE_V3_AI_DEPLOYMENT.md`、`COMMERCE_V3_SERVER_HANDOFF.md`。
+- **測試**：完整 `mvn -o test`（含圖片／Redis 整合）742 項 0 失敗 0 錯誤 2 略過。Codex 唯讀審查 0 P1、3 P2、2 P3，全部修正。
+- **未完成**：伺服器上 GGUF 的實際服務方式（需是 Ollama 相容 API）與硬體延遲需由伺服器端確認。
+
 ## 2026-12-02：本機真模型 AI 驗收（`feat/v3-integration`）
 
 - **模型**：作者電腦既有 qwen3:14b／qwen2.5:7b（F 槽），另下載 qwen3-embedding:0.6b；以獨立 Ollama（127.0.0.1:11435、`OLLAMA_NO_CLOUD=1`）執行，未動作者原本的 Ollama。
