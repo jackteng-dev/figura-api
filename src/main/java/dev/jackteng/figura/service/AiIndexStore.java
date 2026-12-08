@@ -29,7 +29,7 @@ public class AiIndexStore {
     /** Bounded per pass: missing vectors first, then a rotating window of 200 published products to catch content or master renames. */
     public synchronized List<Product> pendingProducts(String model) {
         var result=new ArrayList<Product>();
-        var missing=db.queryForList("SELECT p.id FROM catalog_product p LEFT JOIN product_embedding e ON e.product_id=p.id AND e.model=? WHERE p.status='PUBLISHED' AND e.product_id IS NULL ORDER BY p.id LIMIT 64",String.class,model);
+        var missing=db.queryForList("SELECT p.id FROM catalog_product p LEFT JOIN product_embedding e ON e.product_id=p.id AND BINARY e.model=? WHERE p.status='PUBLISHED' AND e.product_id IS NULL ORDER BY p.id LIMIT 64",String.class,model);
         for(var view:catalog.publicViews(missing).values())result.add(content(view));
         if(result.size()>=64)return result;
         var window=db.queryForList("SELECT id FROM catalog_product WHERE status='PUBLISHED' AND id>? ORDER BY id LIMIT 200",String.class,cursor);
@@ -37,7 +37,7 @@ public class AiIndexStore {
         if(window.isEmpty())return result;
         var known=new HashMap<String,String>();
         var args=new ArrayList<Object>();args.add(model);args.addAll(window);
-        db.query("SELECT product_id,content_sha256 FROM product_embedding WHERE model=? AND product_id IN ("+String.join(",",Collections.nCopies(window.size(),"?"))+")",(org.springframework.jdbc.core.RowCallbackHandler)r->known.put(r.getString(1),r.getString(2)),args.toArray());
+        db.query("SELECT product_id,content_sha256 FROM product_embedding WHERE BINARY model=? AND product_id IN ("+String.join(",",Collections.nCopies(window.size(),"?"))+")",(org.springframework.jdbc.core.RowCallbackHandler)r->known.put(r.getString(1),r.getString(2)),args.toArray());
         for(var view:catalog.publicViews(window.stream().filter(known::containsKey).toList()).values()){var p=content(view);if(!p.sha().equals(known.get(p.id())))result.add(p);if(result.size()>=64)break;}
         return result;
     }
@@ -53,9 +53,9 @@ public class AiIndexStore {
     public List<Policy> policies(){return db.query("SELECT slug,published_title,published_revision,published_body FROM site_page WHERE kind='POLICY' AND published_revision>0 ORDER BY slug",(r,n)->new Policy(r.getString(1),r.getString(2),r.getInt(3),r.getString(4)));}
     public record Chunk(String id,String slug,String title,int revision,int ordinal,String text,float[] vector) {}
     public List<Chunk> chunks(String model) {
-        return db.query("SELECT c.*,p.published_title FROM ai_knowledge_chunk c JOIN site_page p ON p.slug=c.slug AND p.kind='POLICY' AND p.published_revision=c.revision WHERE c.model=? ORDER BY c.slug,c.ordinal LIMIT 20000",(r,n)->new Chunk(r.getString("id"),r.getString("slug"),r.getString("published_title"),r.getInt("revision"),r.getInt("ordinal"),r.getString("text"),AiVectors.decode(r.getBytes("vector"))),model);
+        return db.query("SELECT c.*,p.published_title FROM ai_knowledge_chunk c JOIN site_page p ON p.slug=c.slug AND p.kind='POLICY' AND p.published_revision=c.revision WHERE BINARY c.model=? ORDER BY c.slug,c.ordinal LIMIT 20000",(r,n)->new Chunk(r.getString("id"),r.getString("slug"),r.getString("published_title"),r.getInt("revision"),r.getInt("ordinal"),r.getString("text"),AiVectors.decode(r.getBytes("vector"))),model);
     }
-    public boolean hasChunk(Policy p,int ordinal,String text,String model){return db.queryForObject("SELECT COUNT(*) FROM ai_knowledge_chunk WHERE slug=? AND revision=? AND ordinal=? AND content_sha256=? AND model=?",Long.class,p.slug(),p.revision(),ordinal,sha(text),model)>0;}
+    public boolean hasChunk(Policy p,int ordinal,String text,String model){return db.queryForObject("SELECT COUNT(*) FROM ai_knowledge_chunk WHERE slug=? AND revision=? AND ordinal=? AND content_sha256=? AND BINARY model=?",Long.class,p.slug(),p.revision(),ordinal,sha(text),model)>0;}
     public void saveChunk(Policy p,int ordinal,String text,String model,float[] vector) {
         tx.executeWithoutResult(s->{
             var rows=db.queryForList("SELECT published_title,published_body,published_revision FROM site_page WHERE slug=? AND kind='POLICY' FOR SHARE",p.slug());
@@ -69,7 +69,7 @@ public class AiIndexStore {
     private String stampModel;private Map<String,Object> stamp;private List<Vector> cache=List.of();
     /** Stamp covers count, latest update and the published id set (xor+sum of CRC32), so swapping which products are published reloads the cache. */
     public synchronized List<Vector> vectors(String model) {
-        String from=" FROM product_embedding e JOIN catalog_product p ON p.id=e.product_id AND p.status='PUBLISHED' WHERE e.model=?";
+        String from=" FROM product_embedding e JOIN catalog_product p ON p.id=e.product_id AND p.status='PUBLISHED' WHERE BINARY e.model=?";
         var next=db.queryForMap("SELECT COUNT(*) n,MAX(e.updated_at) t,BIT_XOR(CRC32(e.product_id)) x,SUM(CRC32(e.product_id)) y"+from,model);
         if(!model.equals(stampModel)||!next.equals(stamp)) {
             var loaded=db.query("SELECT e.product_id,e.dim,e.vector"+from+" ORDER BY e.product_id LIMIT 20000",(r,n)->{var v=AiVectors.decode(r.getBytes(3));if(v.length!=r.getInt(2))throw new IllegalArgumentException("Invalid vector dimension");return new Vector(r.getString(1),v);},model);
@@ -89,5 +89,16 @@ public class AiIndexStore {
     public record Image(String product,String image,AiImageSignature signature) {}
     public List<Image> images(){return db.query("SELECT s.* FROM product_image_signature s JOIN product_image_cover c ON c.product_id=s.product_id AND c.image_id=s.image_id JOIN catalog_product p ON p.id=s.product_id AND p.status='PUBLISHED' WHERE s.algo_version=? ORDER BY s.product_id LIMIT 20000",(r,n)->new Image(r.getString("product_id"),r.getString("image_id"),AiImageSignature.decode(r.getLong("dhash"),r.getBytes("histogram"))),AiImageSignature.VERSION);}
     public long publishedCount(){return db.queryForObject("SELECT COUNT(*) FROM catalog_product WHERE status='PUBLISHED'",Long.class);}
-    public Map<String,Long> counts(String model){return Map.of("productEmbeddings",db.queryForObject("SELECT COUNT(*) FROM product_embedding e JOIN catalog_product p ON p.id=e.product_id AND p.status='PUBLISHED' WHERE e.model=?",Long.class,model),"policyChunks",db.queryForObject("SELECT COUNT(*) FROM ai_knowledge_chunk c JOIN site_page p ON p.slug=c.slug AND p.kind='POLICY' AND p.published_revision=c.revision WHERE c.model=?",Long.class,model),"imageSignatures",db.queryForObject("SELECT COUNT(*) FROM product_image_signature s JOIN product_image_cover c ON c.image_id=s.image_id AND c.product_id=s.product_id JOIN catalog_product p ON p.id=s.product_id AND p.status='PUBLISHED' WHERE s.algo_version=?",Long.class,AiImageSignature.VERSION));}
+    public record Coverage(long indexed,long published) {}
+    private Coverage coverage;private String coverageModel;private long coverageAt;
+    /** Indexed published products under exactly this key vs all published products; cached 30 s (searches are frequent, counts change slowly). */
+    public synchronized Coverage coverage(String model){
+        long now=System.nanoTime();
+        if(coverage==null||!model.equals(coverageModel)||now-coverageAt>30_000_000_000L){
+            coverage=new Coverage(db.queryForObject("SELECT COUNT(*) FROM product_embedding e JOIN catalog_product p ON p.id=e.product_id AND p.status='PUBLISHED' WHERE BINARY e.model=?",Long.class,model),publishedCount());
+            coverageModel=model;coverageAt=now;
+        }
+        return coverage;
+    }
+    public Map<String,Long> counts(String model){return Map.of("productEmbeddings",db.queryForObject("SELECT COUNT(*) FROM product_embedding e JOIN catalog_product p ON p.id=e.product_id AND p.status='PUBLISHED' WHERE BINARY e.model=?",Long.class,model),"policyChunks",db.queryForObject("SELECT COUNT(*) FROM ai_knowledge_chunk c JOIN site_page p ON p.slug=c.slug AND p.kind='POLICY' AND p.published_revision=c.revision WHERE BINARY c.model=?",Long.class,model),"imageSignatures",db.queryForObject("SELECT COUNT(*) FROM product_image_signature s JOIN product_image_cover c ON c.image_id=s.image_id AND c.product_id=s.product_id JOIN catalog_product p ON p.id=s.product_id AND p.status='PUBLISHED' WHERE s.algo_version=?",Long.class,AiImageSignature.VERSION));}
 }

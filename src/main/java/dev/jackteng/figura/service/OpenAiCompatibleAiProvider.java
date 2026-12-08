@@ -5,7 +5,6 @@ import org.springframework.stereotype.Component;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.util.function.Supplier;
-import java.util.regex.Pattern;
 
 /**
  * Local OpenAI-compatible server (llama.cpp llama-server, vLLM, LM Studio...): base URL ends with /v1,
@@ -14,20 +13,20 @@ import java.util.regex.Pattern;
  */
 @Component
 public class OpenAiCompatibleAiProvider implements AiProvider {
-    private static final Pattern THINK=Pattern.compile("^\\s*<think>[\\s\\S]*?</think>\\s*");
-    private static final Pattern FENCE=Pattern.compile("^\\s*```(?:json)?\\s*([\\s\\S]*?)\\s*```\\s*$");
     private final AiSettings settings;
     private final ObjectMapper json;
     private final AiHttpClient http;
-    private final AiCircuitBreaker breaker=new AiCircuitBreaker();
+    /** One breaker per role: chat and embedding may be different services even with the same provider type. */
+    private final java.util.Map<AiSettings.Role,AiCircuitBreaker> breakers=new java.util.EnumMap<>(java.util.Map.of(AiSettings.Role.CHAT,new AiCircuitBreaker(),AiSettings.Role.EMBED,new AiCircuitBreaker()));
     public OpenAiCompatibleAiProvider(AiSettings settings,ObjectMapper json){this.settings=settings;this.json=json;this.http=new AiHttpClient(json);}
-    public boolean circuitOpen(){return breaker.open();}
-    private <T> T call(Supplier<T> action){
-        breaker.check();
+    public boolean circuitOpen(){return breakers.values().stream().anyMatch(AiCircuitBreaker::open);}
+    public boolean circuitOpen(AiSettings.Role role){return breakers.get(role).open();}
+    private <T> T call(AiSettings.Role role,Supplier<T> action){
+        var breaker=breakers.get(role);breaker.check();
         try{T result=action.get();breaker.success();return result;}
         catch(RuntimeException e){breaker.failure();if(e instanceof AiProvider.InvalidOutput invalid)throw invalid;throw new IllegalStateException("AI unavailable");}
     }
-    public List<float[]> embed(List<String> text){return call(()->{
+    public List<float[]> embed(List<String> text){return call(AiSettings.Role.EMBED,()->{
         if(!settings.enabled())throw new IllegalStateException();
         if(settings.embedModel().isBlank()||text.isEmpty()||text.size()>16)throw new IllegalArgumentException();
         var body=Map.of("model",settings.embedModel(),"input",text,"encoding_format","float");
@@ -35,11 +34,11 @@ public class OpenAiCompatibleAiProvider implements AiProvider {
         if(!data.isArray()||data.size()!=text.size())throw new IllegalArgumentException();
         // Servers may return rows out of order; "index" is authoritative and must cover 0..n-1 exactly once.
         JsonNode[] rows=new JsonNode[text.size()];
-        for(var item:data){var index=item.path("index");if(!index.canConvertToInt()||index.asInt()<0||index.asInt()>=rows.length||rows[index.asInt()]!=null)throw new IllegalArgumentException();rows[index.asInt()]=item.path("embedding");}
+        for(var item:data){var index=item.path("index");if(!index.isIntegralNumber()||!index.canConvertToInt()||index.asInt()<0||index.asInt()>=rows.length||rows[index.asInt()]!=null)throw new IllegalArgumentException();rows[index.asInt()]=item.path("embedding");}
         return AiHttpClient.vectors(Arrays.asList(rows),text.size());
     });}
 
-    public JsonNode chatJson(String system,String user,JsonNode schema){return call(()->{
+    public JsonNode chatJson(String system,String user,JsonNode schema){return call(AiSettings.Role.CHAT,()->{
         if(!settings.enabled())throw new IllegalStateException();
         if(settings.chatModel().isBlank())throw new IllegalArgumentException();
         String format=settings.openAiResponseFormat(),noThink=settings.openAiNoThink();
@@ -67,10 +66,18 @@ public class OpenAiCompatibleAiProvider implements AiProvider {
         }catch(IllegalArgumentException e){throw new AiProvider.InvalidOutput();}
     });}
 
-    /** Drops an empty/leading Qwen3 think block and a single Markdown fence; anything else must be the JSON itself. */
+    /**
+     * Drops one leading Qwen3 think block and one surrounding Markdown fence with linear string scans
+     * (no backtracking regex on model output); anything else must be the JSON itself.
+     */
     static String clean(String content){
-        String s=THINK.matcher(content).replaceFirst("");
-        var fence=FENCE.matcher(s);
-        return fence.matches()?fence.group(1):s.trim();
+        String s=content.strip();
+        if(s.startsWith("<think>")){int end=s.indexOf("</think>");if(end<0)return s;s=s.substring(end+"</think>".length()).strip();}
+        if(s.startsWith("```")&&s.length()>=6&&s.endsWith("```")){
+            int firstLine=s.indexOf('\n');if(firstLine<0||firstLine>=s.length()-3)return s;
+            String tag=s.substring(3,firstLine).strip();if(!tag.isEmpty()&&!tag.equalsIgnoreCase("json"))return s;
+            return s.substring(firstLine+1,s.length()-3).strip();
+        }
+        return s;
     }
 }

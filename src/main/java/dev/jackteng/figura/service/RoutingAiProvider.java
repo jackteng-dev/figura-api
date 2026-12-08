@@ -18,8 +18,9 @@ public class RoutingAiProvider implements AiProvider {
     }
     public List<float[]> embed(List<String> text){return forRole(AiSettings.Role.EMBED).embed(text);}
     public JsonNode chatJson(String system,String user,JsonNode schema){return forRole(AiSettings.Role.CHAT).chatJson(system,user,schema);}
+    private boolean open(AiSettings.Role role){var p=forRole(role);return p==openAi?openAi.circuitOpen(role):ollama.circuitOpen(role);}
     public boolean circuitOpen(){
-        try{return forRole(AiSettings.Role.CHAT).circuitOpen()||forRole(AiSettings.Role.EMBED).circuitOpen();}
+        try{return open(AiSettings.Role.CHAT)||open(AiSettings.Role.EMBED);}
         catch(RuntimeException e){return true;}
     }
 }

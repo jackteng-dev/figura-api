@@ -9,12 +9,16 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * Opt-in check against a real local OpenAI-compatible server (llama.cpp llama-server or Ollama /v1).
- * Skipped unless FIGURA_REAL_AI_URL is set, e.g. http://127.0.0.1:8080/v1. Loopback only; synthetic text only.
+ * Not part of the default suite (no *Test suffix): run with
+ * mvn test -Dtest=RealOpenAiCompatibleSmoke -Dsurefire.failIfNoSpecifiedTests=false and FIGURA_REAL_AI_URL set.
+ * Both chat and embedding URLs must be loopback; synthetic text only.
  */
 @EnabledIfEnvironmentVariable(named="FIGURA_REAL_AI_URL",matches="http://(127[.]0[.]0[.]1|localhost)(:[0-9]+)?/.*")
-class RealOpenAiCompatibleSmokeTest {
+class RealOpenAiCompatibleSmoke {
     private final ObjectMapper json=new ObjectMapper();
+    private static void loopback(String url){var host=java.net.URI.create(url).getHost();org.junit.jupiter.api.Assumptions.assumeTrue(java.util.Set.of("127.0.0.1","localhost").contains(host),"loopback only");}
     private OpenAiCompatibleAiProvider provider(){
+        loopback(System.getenv("FIGURA_REAL_AI_URL"));loopback(System.getenv().getOrDefault("FIGURA_REAL_AI_EMBED_URL",System.getenv("FIGURA_REAL_AI_URL")));
         var env=new MockEnvironment().withProperty("shop.ai.enabled","true").withProperty("shop.ai.provider","openai-compatible")
             .withProperty("shop.ai.base-url",System.getenv("FIGURA_REAL_AI_URL"))
             .withProperty("shop.ai.chat-model",System.getenv().getOrDefault("FIGURA_REAL_AI_CHAT","qwen3:8b"))

@@ -43,7 +43,7 @@ class OpenAiCompatibleAiProviderTest {
         var p=provider(env());fake.chat=r->"{\"summary\":\"x\",\"extra\":1}";
         for(int i=0;i<3;i++)assertThrows(AiProvider.InvalidOutput.class,()->p.chatJson("s","u",AiModelOutput.SUMMARY));
         assertTrue(p.circuitOpen());int n=fake.chats.size();
-        assertThrows(IllegalStateException.class,()->p.embed(List.of("blocked")));assertEquals(n,fake.chats.size());assertTrue(fake.embeds.isEmpty());
+        assertThrows(IllegalStateException.class,()->p.chatJson("s","u",AiModelOutput.SUMMARY));assertEquals(n,fake.chats.size(),"open chat breaker sends nothing");p.embed(List.of("separate breaker"));assertEquals(1,fake.embeds.size());
     }
     @Test void unterminatedThinkingIsInvalid(){
         var p=provider(env());fake.chatPrefix="<think>reasoning that never ends";
@@ -84,5 +84,46 @@ class OpenAiCompatibleAiProviderTest {
         assertEquals("bge-m3",new AiSettings(env()).embedIndexKey());
         assertEquals("bge-m3-llamacpp-q8",new AiSettings(env().withProperty("shop.ai.embed-index-key","bge-m3-llamacpp-q8")).embedIndexKey());
         assertThrows(IllegalArgumentException.class,()->new AiSettings(env().withProperty("shop.ai.semantic-min-coverage","2")).semanticMinCoverage());
+    }
+    @Test void allFormatAndNoThinkCombinationsProduceTheMatchingRequest(){
+        for(var format:List.of("json_schema","json_object","none"))for(var noThink:List.of("template-kwargs","prompt","both","none")){
+            fake.reset();fake.chat=r->"{\"summary\":\"ok\"}";
+            var p=provider(env().withProperty("shop.ai.openai.response-format",format).withProperty("shop.ai.openai.no-think",noThink));
+            assertEquals("ok",p.chatJson("s","u",AiModelOutput.SUMMARY).path("summary").asText(),format+"/"+noThink);
+            var req=fake.chats.get(0);
+            assertEquals(format.equals("none"),req.path("response_format").isMissingNode(),format);
+            assertEquals(noThink.equals("template-kwargs")||noThink.equals("both"),req.has("chat_template_kwargs"),noThink);
+            assertEquals(noThink.equals("prompt")||noThink.equals("both"),req.path("messages").get(1).path("content").asText().endsWith("/no_think"),noThink);
+            assertEquals(!format.equals("json_schema"),req.path("messages").get(0).path("content").asText().contains("JSON Schema"),format);
+        }
+    }
+    @Test void cleanIsLinearOnHostileOutputAndOnlyStripsOneJsonFence(){
+        String hostile="```json"+" ".repeat(400_000)+"x";
+        assertTimeoutPreemptively(java.time.Duration.ofMillis(500),()->OpenAiCompatibleAiProvider.clean(hostile));
+        assertEquals("{\"a\":1}",OpenAiCompatibleAiProvider.clean("```json\n{\"a\":1}\n```"));
+        assertEquals("{\"a\":1}",OpenAiCompatibleAiProvider.clean("<think>\n</think>\n```\n{\"a\":1}\n```"));
+        assertTrue(OpenAiCompatibleAiProvider.clean("```python\nprint(1)\n```").startsWith("```"));
+        assertTrue(OpenAiCompatibleAiProvider.clean("<think>never closed").startsWith("<think>"));
+    }
+    @Test void nonIntegralOrDuplicateEmbeddingIndexIsRejected()throws Exception{
+        var srv=com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1",0),0);
+        var body=new java.util.concurrent.atomic.AtomicReference<String>();
+        srv.createContext("/v1/embeddings",x->{byte[] b=body.get().getBytes(java.nio.charset.StandardCharsets.UTF_8);x.sendResponseHeaders(200,b.length);x.getResponseBody().write(b);x.close();});srv.start();
+        try{
+            var p=new OpenAiCompatibleAiProvider(new AiSettings(env().withProperty("shop.ai.base-url","http://127.0.0.1:"+srv.getAddress().getPort()+"/v1")),json);
+            body.set("{\"data\":[{\"index\":0.9,\"embedding\":[1,0]},{\"index\":1.9,\"embedding\":[0,1]}]}");
+            assertThrows(IllegalStateException.class,()->p.embed(List.of("a","b")));
+            body.set("{\"data\":[{\"index\":0,\"embedding\":[1,0]},{\"index\":0,\"embedding\":[0,1]}]}");
+            assertThrows(IllegalStateException.class,()->p.embed(List.of("a","b")));
+            body.set("{\"data\":[{\"index\":1,\"embedding\":[0,1]},{\"index\":0,\"embedding\":[1,0]}]}");
+            assertArrayEquals(new float[]{1,0},p.embed(List.of("a","b")).get(0));
+        }finally{srv.stop(0);}
+    }
+    @Test void breakersArePerRoleEvenWithTheSameProviderType(){
+        var p=provider(env().withProperty("shop.ai.chat-base-url","http://127.0.0.1:1/v1"));// chat down, embed healthy
+        for(int i=0;i<3;i++){assertThrows(IllegalStateException.class,()->p.chatJson("s","u",AiModelOutput.SUMMARY));p.embed(List.of("ok"));}
+        assertTrue(p.circuitOpen(AiSettings.Role.CHAT),"interleaved embed successes must not reset chat failures");
+        assertFalse(p.circuitOpen(AiSettings.Role.EMBED));
+        int before=fake.embeds.size();p.embed(List.of("still works"));assertEquals(before+1,fake.embeds.size());
     }
 }

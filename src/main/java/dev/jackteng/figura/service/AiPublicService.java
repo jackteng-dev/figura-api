@@ -26,7 +26,8 @@ public class AiPublicService {
             if(settings.embedModel().isBlank())return keyword(q,limit,"UNAVAILABLE");
             var vectors=index.vectors(settings.embedIndexKey());if(vectors.isEmpty())return keyword(q,limit,"NOT_INDEXED");
             // A model/backend switch rebuilds vectors gradually; do not rank on a partial index.
-            if(vectors.size()<Math.ceil(index.publishedCount()*settings.semanticMinCoverage()))return keyword(q,limit,"NOT_INDEXED");
+            var coverage=index.coverage(settings.embedIndexKey());
+            if(coverage.indexed()<Math.ceil(coverage.published()*settings.semanticMinCoverage()))return keyword(q,limit,"NOT_INDEXED");
             var vector=provider.embed(List.of(q)).get(0);
             if(vector.length!=vectors.get(0).value().length)return keyword(q,limit,"NOT_INDEXED");
             ids=vectors.stream().map(v->new Scored(v.id(),AiVectors.cosine(vector,v.value()))).filter(v->v.score()>=settings.semanticMinScore()).sorted(Comparator.comparingDouble(Scored::score).reversed().thenComparing(Scored::id)).limit(limit).map(Scored::id).toList();
