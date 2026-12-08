@@ -1,0 +1,461 @@
+{
+ "note": "Names for the 95 AI-generated demo products and their masters. Fictional names; English is a descriptive rendering, Japanese keeps the kanji compound with kana where it reads naturally. No facts are added.",
+ "masters": {
+  "BRAND": {
+   "苔印玩研": {
+    "en": "Mossprint Toy Lab",
+    "ja": "苔印玩研"
+   },
+   "沿弦造物": {
+    "en": "Alongstring Works",
+    "ja": "沿弦造物"
+   },
+   "鹽丘模型社": {
+    "en": "Salt Hill Model Club",
+    "ja": "塩丘模型社"
+   },
+   "紙瓦作坊": {
+    "en": "Paper Tile Workshop",
+    "ja": "紙瓦工房"
+   },
+   "星棱實驗室": {
+    "en": "Starprism Lab",
+    "ja": "星稜ラボ"
+   }
+  },
+  "WORK": {
+   "月丘果園郵隊": {
+    "en": "Moon Hill Orchard Post",
+    "ja": "月丘果樹園郵便隊"
+   },
+   "霧礁信標": {
+    "en": "Mist Reef Beacons",
+    "ja": "霧礁ビーコン"
+   },
+   "風砂車站": {
+    "en": "Windsand Station",
+    "ja": "風砂駅"
+   },
+   "折雲天文部": {
+    "en": "Foldcloud Astronomy Club",
+    "ja": "折雲天文部"
+   },
+   "冬炭修理廳": {
+    "en": "Winter Coal Repair Hall",
+    "ja": "冬炭修理庁"
+   },
+   "銅雨鐘城": {
+    "en": "Copper Rain Clocktown",
+    "ja": "銅雨の時計城"
+   },
+   "虹藥街小集": {
+    "en": "Rainbow Apothecary Street Market",
+    "ja": "虹薬街の小市"
+   },
+   "玻璃林苔社": {
+    "en": "Glasswood Moss Society",
+    "ja": "ガラス林苔社"
+   }
+  },
+  "CATEGORY": {
+   "景品・盒玩": {
+    "en": "Prize & Blind Box",
+    "ja": "プライズ・食玩"
+   },
+   "PVC 完成品": {
+    "en": "PVC Finished Figure",
+    "ja": "PVC完成品"
+   },
+   "可動模型": {
+    "en": "Action Figure",
+    "ja": "可動フィギュア"
+   },
+   "GK 雕像": {
+    "en": "Garage Kit Statue",
+    "ja": "ガレージキット・スタチュー"
+   }
+  }
+ },
+ "products": {
+  "月梨信差": {
+   "en": "Moon Pear Courier",
+   "ja": "月梨の配達人"
+  },
+  "苔航引水員": {
+   "en": "Moss Harbor Pilot",
+   "ja": "苔航の水先人"
+  },
+  "紅丘巡標員": {
+   "en": "Red Hill Marker Patrol",
+   "ja": "紅丘の標識巡回員"
+  },
+  "露葉護芽者": {
+   "en": "Dewleaf Sprout Guardian",
+   "ja": "露葉の芽守り"
+  },
+  "薄環觀測犬": {
+   "en": "Thin Ring Observer Dog",
+   "ja": "薄環の観測犬"
+  },
+  "雪爐手搖熊": {
+   "en": "Snow Stove Crank Bear",
+   "ja": "雪炉の手回しクマ"
+  },
+  "傘輪敲鐘手": {
+   "en": "Umbrella Wheel Bell Ringer",
+   "ja": "傘輪の鐘つき"
+  },
+  "紫蘇糖盒狸": {
+   "en": "Shiso Candy Box Raccoon Dog",
+   "ja": "紫蘇飴箱のタヌキ"
+  },
+  "露珠採集員": {
+   "en": "Dewdrop Collector",
+   "ja": "露玉の採集員"
+  },
+  "貝塔守鐘人": {
+   "en": "Shell Tower Bell Keeper",
+   "ja": "貝塔の鐘守"
+  },
+  "砂鐘小駝": {
+   "en": "Hourglass Little Camel",
+   "ja": "砂時計の小ラクダ"
+  },
+  "玻璃蘑菇醫師": {
+   "en": "Glass Mushroom Doctor",
+   "ja": "ガラスキノコの医師"
+  },
+  "鉛星抄圖員": {
+   "en": "Lead Star Map Copyist",
+   "ja": "鉛星の写図係"
+  },
+  "松針鉚釘工": {
+   "en": "Pine Needle Riveter",
+   "ja": "松葉のリベット工"
+  },
+  "雨聲存檔鴿": {
+   "en": "Rainsound Archive Pigeon",
+   "ja": "雨音の記録バト"
+  },
+  "蜜茶苦橙僧": {
+   "en": "Honey Tea Bitter Orange Monk",
+   "ja": "蜜茶ビターオレンジの僧"
+  },
+  "杏燈巡夜貓": {
+   "en": "Apricot Lamp Night Patrol Cat",
+   "ja": "杏灯の夜回りネコ"
+  },
+  "暮潮潛罐": {
+   "en": "Dusk Tide Diving Can",
+   "ja": "暮潮の潜水缶"
+  },
+  "瑪瑙雙輪車": {
+   "en": "Agate Two-Wheeler",
+   "ja": "瑪瑙の二輪車"
+  },
+  "苔盆理髮鹿": {
+   "en": "Moss Pot Barber Deer",
+   "ja": "苔鉢の理髪シカ"
+  },
+  "晨彗磁瓶獸": {
+   "en": "Dawn Comet Magnet Jar Beast",
+   "ja": "暁彗の磁瓶獣"
+  },
+  "霜邊小扳手": {
+   "en": "Frost Edge Little Wrench",
+   "ja": "霜辺の小スパナ"
+  },
+  "碎錶街口犬": {
+   "en": "Broken Watch Street Corner Dog",
+   "ja": "壊れ時計の街角犬"
+  },
+  "奶泡攪拌鼠": {
+   "en": "Milk Foam Whisk Mouse",
+   "ja": "ミルク泡の泡立てネズミ"
+  },
+  "星蜜分揀手": {
+   "en": "Star Honey Sorter",
+   "ja": "星蜜の仕分け係"
+  },
+  "鹽霧收音鯨": {
+   "en": "Salt Mist Radio Whale",
+   "ja": "塩霧のラジオクジラ"
+  },
+  "熾風時刻官": {
+   "en": "Blazewind Timekeeper",
+   "ja": "熾風の時刻官"
+  },
+  "花窗寄居龜": {
+   "en": "Rose Window Hermit Turtle",
+   "ja": "花窓のヤドカリガメ"
+  },
+  "銀幣軌道魚": {
+   "en": "Silver Coin Orbit Fish",
+   "ja": "銀貨の軌道魚"
+  },
+  "煙囪掃雪鳥": {
+   "en": "Chimney Snow Sweeper Bird",
+   "ja": "煙突の雪かき鳥"
+  },
+  "小雨街角稅吏": {
+   "en": "Drizzle Street Corner Tax Collector",
+   "ja": "小雨の街角収税吏"
+  },
+  "薄荷玻瓶鵝": {
+   "en": "Mint Glass Bottle Goose",
+   "ja": "ミントガラス瓶のガチョウ"
+  },
+  "斑柚快遞艇": {
+   "en": "Spotted Pomelo Express Boat",
+   "ja": "斑柚の快速便ボート"
+  },
+  "澄礁拾光蟹": {
+   "en": "Clear Reef Light Gatherer Crab",
+   "ja": "澄礁の光拾いガニ"
+  },
+  "石紋測地狐": {
+   "en": "Stone Grain Surveyor Fox",
+   "ja": "石紋の測量キツネ"
+  },
+  "蕨冠巡林鳥": {
+   "en": "Fern Crown Forest Patrol Bird",
+   "ja": "蕨冠の森巡り鳥"
+  },
+  "離心鐘鑰匠": {
+   "en": "Centrifugal Clock Keysmith",
+   "ja": "遠心時計の鍵師"
+  },
+  "毛襪換熱獸": {
+   "en": "Wool Sock Heat Exchanger Beast",
+   "ja": "毛糸靴下の熱交換獣"
+  },
+  "水紋銅鐘蟾": {
+   "en": "Ripple Bronze Bell Toad",
+   "ja": "水紋銅鐘のガマ"
+  },
+  "酢漿王冠貓": {
+   "en": "Wood Sorrel Crown Cat",
+   "ja": "カタバミ王冠のネコ"
+  },
+  "莓園傳聲鳥": {
+   "en": "Berry Garden Messenger Bird",
+   "ja": "苺園の伝声鳥"
+  },
+  "浮燈船醫": {
+   "en": "Floating Lantern Ship Doctor",
+   "ja": "浮灯の船医"
+  },
+  "鏡沙剪票手": {
+   "en": "Mirror Sand Ticket Puncher",
+   "ja": "鏡砂の改札係"
+  },
+  "白根菌傘侍者": {
+   "en": "White Root Mushroom Cap Attendant",
+   "ja": "白根キノコ傘の給仕"
+  },
+  "三角極光匣": {
+   "en": "Triangular Aurora Case",
+   "ja": "三角オーロラの小箱"
+  },
+  "紅磚配件犬": {
+   "en": "Red Brick Parts Dog",
+   "ja": "赤レンガの部品犬"
+  },
+  "夜栓鉤環匠": {
+   "en": "Night Bolt Hook-and-Ring Smith",
+   "ja": "夜栓のフック職人"
+  },
+  "莓鹽帶路鳥": {
+   "en": "Berry Salt Guide Bird",
+   "ja": "苺塩の道案内鳥"
+  },
+  "桃霧溫室匠": {
+   "en": "Peach Mist Greenhouse Keeper",
+   "ja": "桃霧の温室職人"
+  },
+  "霧絨水獺": {
+   "en": "Mist Velvet Otter",
+   "ja": "霧絨のカワウソ"
+  },
+  "沙帆行囊獸": {
+   "en": "Sand Sail Pack Beast",
+   "ja": "砂帆の荷運び獣"
+  },
+  "晶枝攀牆鼠": {
+   "en": "Crystal Branch Wall Climbing Mouse",
+   "ja": "晶枝の壁登りネズミ"
+  },
+  "夜盤黑兔": {
+   "en": "Night Dial Black Rabbit",
+   "ja": "夜盤の黒ウサギ"
+  },
+  "焦糖工坊貓": {
+   "en": "Caramel Workshop Cat",
+   "ja": "キャラメル工房のネコ"
+  },
+  "雨後合唱燕": {
+   "en": "After-Rain Choir Swallow",
+   "ja": "雨上がりの合唱ツバメ"
+  },
+  "柚花量杯匠": {
+   "en": "Pomelo Blossom Measuring Cup Maker",
+   "ja": "柚子花の計量カップ職人"
+  },
+  "檸核箱庫長": {
+   "en": "Lemon Seed Crate Warden",
+   "ja": "檸檬種の倉庫長"
+  },
+  "銀浪面具匠": {
+   "en": "Silver Wave Mask Maker",
+   "ja": "銀波の仮面職人"
+  },
+  "赭岩補給師": {
+   "en": "Ochre Rock Quartermaster",
+   "ja": "赭岩の補給係"
+  },
+  "濕土陶盆獸": {
+   "en": "Damp Soil Clay Pot Beast",
+   "ja": "湿土の陶鉢獣"
+  },
+  "雪光望遠僧": {
+   "en": "Snowlight Telescope Monk",
+   "ja": "雪明かりの望遠僧"
+  },
+  "冷熔鍋爐姊": {
+   "en": "Cold Forge Boiler Sister",
+   "ja": "冷熔ボイラーのお姉さん"
+  },
+  "雨窗摺廊師": {
+   "en": "Rain Window Folding Gallery Keeper",
+   "ja": "雨窓の折り回廊師"
+  },
+  "絲絨薄餅狗": {
+   "en": "Velvet Pancake Dog",
+   "ja": "ベルベットパンケーキ犬"
+  },
+  "葡萄軌道員": {
+   "en": "Grape Railway Worker",
+   "ja": "ブドウの軌道員"
+  },
+  "鰭月堆塔獸": {
+   "en": "Finmoon Tower Stacking Beast",
+   "ja": "鰭月の塔積み獣"
+  },
+  "微風報站雀": {
+   "en": "Breeze Station Announcer Sparrow",
+   "ja": "そよ風の駅案内スズメ"
+  },
+  "杉糖磨鏡人": {
+   "en": "Cedar Sugar Lens Grinder",
+   "ja": "杉糖のレンズ磨き"
+  },
+  "紫暈衛星鴨": {
+   "en": "Violet Halo Satellite Duck",
+   "ja": "紫暈の衛星アヒル"
+  },
+  "冰珠齒排狐": {
+   "en": "Ice Bead Gear Rack Fox",
+   "ja": "氷玉の歯車キツネ"
+  },
+  "苔銅漏壺象": {
+   "en": "Moss Bronze Water Clock Elephant",
+   "ja": "苔銅の水時計ゾウ"
+  },
+  "木匙點心熊": {
+   "en": "Wooden Spoon Snack Bear",
+   "ja": "木さじのおやつグマ"
+  },
+  "砂糖郵局長": {
+   "en": "Sugar Postmaster",
+   "ja": "砂糖の郵便局長"
+  },
+  "退潮鐘螺": {
+   "en": "Ebb Tide Bell Snail",
+   "ja": "引き潮の鐘巻貝"
+  },
+  "鐵篩風車犬": {
+   "en": "Iron Sieve Windmill Dog",
+   "ja": "鉄ふるいの風車犬"
+  },
+  "青籽聽風蛙": {
+   "en": "Green Seed Wind Listener Frog",
+   "ja": "青種の風聴きガエル"
+  },
+  "曙色移星師": {
+   "en": "Dawn Hue Star Mover",
+   "ja": "曙色の星移し師"
+  },
+  "晚爐零件推車": {
+   "en": "Evening Furnace Parts Cart",
+   "ja": "晩炉の部品カート"
+  },
+  "玻雨帳冊兔": {
+   "en": "Glass Rain Ledger Rabbit",
+   "ja": "玻璃雨の帳簿ウサギ"
+  },
+  "黃豆搖籃獸": {
+   "en": "Soybean Cradle Beast",
+   "ja": "大豆のゆりかご獣"
+  },
+  "藍莓短跑員": {
+   "en": "Blueberry Sprinter",
+   "ja": "ブルーベリーの短距離走者"
+  },
+  "綠銅峽礁員": {
+   "en": "Verdigris Gorge Reef Keeper",
+   "ja": "緑青の峡礁番"
+  },
+  "光井礦角羊": {
+   "en": "Light Well Mine Horned Sheep",
+   "ja": "光井の鉱角ヒツジ"
+  },
+  "鵝卵花信貂": {
+   "en": "Pebble Flower Letter Marten",
+   "ja": "小石の花便りテン"
+  },
+  "折紙天線貓": {
+   "en": "Origami Antenna Cat",
+   "ja": "折り紙アンテナのネコ"
+  },
+  "琥珀暖瓶鼴": {
+   "en": "Amber Thermos Mole",
+   "ja": "琥珀の湯たんぽモグラ"
+  },
+  "慢針屋脊猿": {
+   "en": "Slow Stitch Rooftop Ape",
+   "ja": "ゆっくり針の屋根猿"
+  },
+  "杏雲洗碗獺": {
+   "en": "Apricot Cloud Dishwashing Otter",
+   "ja": "杏雲の皿洗いカワウソ"
+  },
+  "蜜棗風箏手": {
+   "en": "Candied Date Kite Flyer",
+   "ja": "蜜棗の凧揚げ"
+  },
+  "低雲渡輪手": {
+   "en": "Low Cloud Ferry Hand",
+   "ja": "低雲の渡し船乗り"
+  },
+  "黃昏票亭貓": {
+   "en": "Twilight Ticket Booth Cat",
+   "ja": "黄昏の切符売りネコ"
+  },
+  "暮葉藏書蟲": {
+   "en": "Dusk Leaf Bookworm",
+   "ja": "暮れ葉の蔵書ムシ"
+  },
+  "光輪日蝕獸": {
+   "en": "Halo Eclipse Beast",
+   "ja": "光輪の日食獣"
+  },
+  "銅絲燙衣匠": {
+   "en": "Copper Wire Ironing Smith",
+   "ja": "銅線のアイロン職人"
+  },
+  "黃銅晨霧鹿": {
+   "en": "Brass Morning Mist Deer",
+   "ja": "真鍮の朝霧シカ"
+  }
+ }
+}

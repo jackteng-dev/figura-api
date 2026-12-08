@@ -1,0 +1,1620 @@
+{
+ "schema": "figura-catalog-i18n/1",
+ "note": "AI demo catalogue. Template + glossary; facts (height, names) copied from the Chinese source. Review status CLAUDE_DRAFT until the author accepts.",
+ "products": [
+  {
+   "sourceSha": "1c92c398cd2cea6781c8090529100dabe9461d9501d5a57a00fd2cae921f6d21",
+   "sourceTitle": "月梨信差",
+   "review": "CLAUDE_DRAFT",
+   "en": {
+    "title": "Moon Pear Courier",
+    "description": "AI-generated concept image | Demo product\n\n\"Moon Pear Courier\" is a Prize & Blind Box concept piece from the Moon Hill Orchard Post series by Mossprint Toy Lab. Displayed at approx. 9 cm tall, with a display base.\n\nThe character, series, brand and product images are AI-generated demo content. Prices, specifications and availability are for feature demonstration only.",
+    "specNote": null
+   },
+   "ja": {
+    "title": "月梨の配達人",
+    "description": "AI生成のコンセプト画像｜展示用商品\n\n「月梨の配達人」は『月丘果樹園郵便隊』に収録された、苔印玩研のプライズ・食玩コンセプトモデルです。展示設定は高さ約9cm、展示用台座付き。\n\nキャラクター・シリーズ・ブランド・商品画像はAIで生成した展示用コンテンツです。価格・仕様・在庫状況は機能デモ用です。",
+    "specNote": null
+   }
+  },
+  {
+   "sourceSha": "11ab8f7f7e2208bbc5530cb7605ac2abab1f9539a4b67f82963818b53fe1d2e8",
+   "sourceTitle": "苔航引水員",
+   "review": "CLAUDE_DRAFT",
+   "en": {
+    "title": "Moss Harbor Pilot",
+    "description": "AI-generated concept image | Demo product\n\n\"Moss Harbor Pilot\" is a Prize & Blind Box concept piece from the Mist Reef Beacons series by Alongstring Works. Displayed at approx. 9 cm tall, with a display base.\n\nThe character, series, brand and product images are AI-generated demo content. Prices, specifications and availability are for feature demonstration only.",
+    "specNote": null
+   },
+   "ja": {
+    "title": "苔航の水先人",
+    "description": "AI生成のコンセプト画像｜展示用商品\n\n「苔航の水先人」は『霧礁ビーコン』に収録された、沿弦造物のプライズ・食玩コンセプトモデルです。展示設定は高さ約9cm、展示用台座付き。\n\nキャラクター・シリーズ・ブランド・商品画像はAIで生成した展示用コンテンツです。価格・仕様・在庫状況は機能デモ用です。",
+    "specNote": null
+   }
+  },
+  {
+   "sourceSha": "b76f9fe2c5fa0f5ab2120e46f87c07caccad45bb5e39d7ef76062289f2a2bb39",
+   "sourceTitle": "紅丘巡標員",
+   "review": "CLAUDE_DRAFT",
+   "en": {
+    "title": "Red Hill Marker Patrol",
+    "description": "AI-generated concept image | Demo product\n\n\"Red Hill Marker Patrol\" is a Prize & Blind Box concept piece from the Windsand Station series by Salt Hill Model Club. Displayed at approx. 9 cm tall, with a display base.\n\nThe character, series, brand and product images are AI-generated demo content. Prices, specifications and availability are for feature demonstration only.",
+    "specNote": null
+   },
+   "ja": {
+    "title": "紅丘の標識巡回員",
+    "description": "AI生成のコンセプト画像｜展示用商品\n\n「紅丘の標識巡回員」は『風砂駅』に収録された、塩丘模型社のプライズ・食玩コンセプトモデルです。展示設定は高さ約9cm、展示用台座付き。\n\nキャラクター・シリーズ・ブランド・商品画像はAIで生成した展示用コンテンツです。価格・仕様・在庫状況は機能デモ用です。",
+    "specNote": null
+   }
+  },
+  {
+   "sourceSha": "74c27b6858a1755ad3c093fe027c63e048dbcaf21fb677caab47f47c439a911f",
+   "sourceTitle": "露葉護芽者",
+   "review": "CLAUDE_DRAFT",
+   "en": {
+    "title": "Dewleaf Sprout Guardian",
+    "description": "AI-generated concept image | Demo product\n\n\"Dewleaf Sprout Guardian\" is a Prize & Blind Box concept piece from the Glasswood Moss Society series by Mossprint Toy Lab. Displayed at approx. 9 cm tall, with a display base.\n\nThe character, series, brand and product images are AI-generated demo content. Prices, specifications and availability are for feature demonstration only.",
+    "specNote": null
+   },
+   "ja": {
+    "title": "露葉の芽守り",
+    "description": "AI生成のコンセプト画像｜展示用商品\n\n「露葉の芽守り」は『ガラス林苔社』に収録された、苔印玩研のプライズ・食玩コンセプトモデルです。展示設定は高さ約9cm、展示用台座付き。\n\nキャラクター・シリーズ・ブランド・商品画像はAIで生成した展示用コンテンツです。価格・仕様・在庫状況は機能デモ用です。",
+    "specNote": null
+   }
+  },
+  {
+   "sourceSha": "76a6a47df591591560da90075949442826d3a22464607c14809512cd1258c395",
+   "sourceTitle": "薄環觀測犬",
+   "review": "CLAUDE_DRAFT",
+   "en": {
+    "title": "Thin Ring Observer Dog",
+    "description": "AI-generated concept image | Demo product\n\n\"Thin Ring Observer Dog\" is a Prize & Blind Box concept piece from the Foldcloud Astronomy Club series by Starprism Lab. Displayed at approx. 9 cm tall, with a display base.\n\nThe character, series, brand and product images are AI-generated demo content. Prices, specifications and availability are for feature demonstration only.",
+    "specNote": null
+   },
+   "ja": {
+    "title": "薄環の観測犬",
+    "description": "AI生成のコンセプト画像｜展示用商品\n\n「薄環の観測犬」は『折雲天文部』に収録された、星稜ラボのプライズ・食玩コンセプトモデルです。展示設定は高さ約9cm、展示用台座付き。\n\nキャラクター・シリーズ・ブランド・商品画像はAIで生成した展示用コンテンツです。価格・仕様・在庫状況は機能デモ用です。",
+    "specNote": null
+   }
+  },
+  {
+   "sourceSha": "ef5fdf30a93c6f7eb6d70fcc0e73ad770d733b93bf7be67753b88047556967f6",
+   "sourceTitle": "雪爐手搖熊",
+   "review": "CLAUDE_DRAFT",
+   "en": {
+    "title": "Snow Stove Crank Bear",
+    "description": "AI-generated concept image | Demo product\n\n\"Snow Stove Crank Bear\" is a Prize & Blind Box concept piece from the Winter Coal Repair Hall series by Paper Tile Workshop. Displayed at approx. 9 cm tall, with a display base.\n\nThe character, series, brand and product images are AI-generated demo content. Prices, specifications and availability are for feature demonstration only.",
+    "specNote": null
+   },
+   "ja": {
+    "title": "雪炉の手回しクマ",
+    "description": "AI生成のコンセプト画像｜展示用商品\n\n「雪炉の手回しクマ」は『冬炭修理庁』に収録された、紙瓦工房のプライズ・食玩コンセプトモデルです。展示設定は高さ約9cm、展示用台座付き。\n\nキャラクター・シリーズ・ブランド・商品画像はAIで生成した展示用コンテンツです。価格・仕様・在庫状況は機能デモ用です。",
+    "specNote": null
+   }
+  },
+  {
+   "sourceSha": "167c1f24747fc56b45f9f1d0926a7e77b24a18b01efd03f06e1d79db7db91ce8",
+   "sourceTitle": "傘輪敲鐘手",
+   "review": "CLAUDE_DRAFT",
+   "en": {
+    "title": "Umbrella Wheel Bell Ringer",
+    "description": "AI-generated concept image | Demo product\n\n\"Umbrella Wheel Bell Ringer\" is a Prize & Blind Box concept piece from the Copper Rain Clocktown series by Alongstring Works. Displayed at approx. 9 cm tall, with a display base.\n\nThe character, series, brand and product images are AI-generated demo content. Prices, specifications and availability are for feature demonstration only.",
+    "specNote": null
+   },
+   "ja": {
+    "title": "傘輪の鐘つき",
+    "description": "AI生成のコンセプト画像｜展示用商品\n\n「傘輪の鐘つき」は『銅雨の時計城』に収録された、沿弦造物のプライズ・食玩コンセプトモデルです。展示設定は高さ約9cm、展示用台座付き。\n\nキャラクター・シリーズ・ブランド・商品画像はAIで生成した展示用コンテンツです。価格・仕様・在庫状況は機能デモ用です。",
+    "specNote": null
+   }
+  },
+  {
+   "sourceSha": "117e5aa7c711bbf9af6e0ab1b5bdce2bf36fa821b6dae8948c0f68b340341ee5",
+   "sourceTitle": "紫蘇糖盒狸",
+   "review": "CLAUDE_DRAFT",
+   "en": {
+    "title": "Shiso Candy Box Raccoon Dog",
+    "description": "AI-generated concept image | Demo product\n\n\"Shiso Candy Box Raccoon Dog\" is a Prize & Blind Box concept piece from the Rainbow Apothecary Street Market series by Paper Tile Workshop. Displayed at approx. 9 cm tall, with a display base.\n\nThe character, series, brand and product images are AI-generated demo content. Prices, specifications and availability are for feature demonstration only.",
+    "specNote": null
+   },
+   "ja": {
+    "title": "紫蘇飴箱のタヌキ",
+    "description": "AI生成のコンセプト画像｜展示用商品\n\n「紫蘇飴箱のタヌキ」は『虹薬街の小市』に収録された、紙瓦工房のプライズ・食玩コンセプトモデルです。展示設定は高さ約9cm、展示用台座付き。\n\nキャラクター・シリーズ・ブランド・商品画像はAIで生成した展示用コンテンツです。価格・仕様・在庫状況は機能デモ用です。",
+    "specNote": null
+   }
+  },
+  {
+   "sourceSha": "d28f90745fa4496a6ed79e00bf51a5001eed1d1d145f511220ac90072247af6a",
+   "sourceTitle": "露珠採集員",
+   "review": "CLAUDE_DRAFT",
+   "en": {
+    "title": "Dewdrop Collector",
+    "description": "AI-generated concept image | Demo product\n\n\"Dewdrop Collector\" is a PVC Finished Figure concept piece from the Moon Hill Orchard Post series by Mossprint Toy Lab. Displayed at approx. 17 cm tall, with a display base.\n\nThe character, series, brand and product images are AI-generated demo content. Prices, specifications and availability are for feature demonstration only.",
+    "specNote": null
+   },
+   "ja": {
+    "title": "露玉の採集員",
+    "description": "AI生成のコンセプト画像｜展示用商品\n\n「露玉の採集員」は『月丘果樹園郵便隊』に収録された、苔印玩研のPVC完成品コンセプトモデルです。展示設定は高さ約17cm、展示用台座付き。\n\nキャラクター・シリーズ・ブランド・商品画像はAIで生成した展示用コンテンツです。価格・仕様・在庫状況は機能デモ用です。",
+    "specNote": null
+   }
+  },
+  {
+   "sourceSha": "a5400a1572a2454d18a83730fe15196715170aeab0ec785c9a1c221b4776cacb",
+   "sourceTitle": "貝塔守鐘人",
+   "review": "CLAUDE_DRAFT",
+   "en": {
+    "title": "Shell Tower Bell Keeper",
+    "description": "AI-generated concept image | Demo product\n\n\"Shell Tower Bell Keeper\" is a PVC Finished Figure concept piece from the Mist Reef Beacons series by Alongstring Works. Displayed at approx. 17 cm tall, with a display base.\n\nThe character, series, brand and product images are AI-generated demo content. Prices, specifications and availability are for feature demonstration only.",
+    "specNote": null
+   },
+   "ja": {
+    "title": "貝塔の鐘守",
+    "description": "AI生成のコンセプト画像｜展示用商品\n\n「貝塔の鐘守」は『霧礁ビーコン』に収録された、沿弦造物のPVC完成品コンセプトモデルです。展示設定は高さ約17cm、展示用台座付き。\n\nキャラクター・シリーズ・ブランド・商品画像はAIで生成した展示用コンテンツです。価格・仕様・在庫状況は機能デモ用です。",
+    "specNote": null
+   }
+  },
+  {
+   "sourceSha": "646e02148a8c3539526f6852e821bdb664f5f59c73dbc7dadbcb7f598fddeea9",
+   "sourceTitle": "砂鐘小駝",
+   "review": "CLAUDE_DRAFT",
+   "en": {
+    "title": "Hourglass Little Camel",
+    "description": "AI-generated concept image | Demo product\n\n\"Hourglass Little Camel\" is a PVC Finished Figure concept piece from the Windsand Station series by Salt Hill Model Club. Displayed at approx. 17 cm tall, with a display base.\n\nThe character, series, brand and product images are AI-generated demo content. Prices, specifications and availability are for feature demonstration only.",
+    "specNote": null
+   },
+   "ja": {
+    "title": "砂時計の小ラクダ",
+    "description": "AI生成のコンセプト画像｜展示用商品\n\n「砂時計の小ラクダ」は『風砂駅』に収録された、塩丘模型社のPVC完成品コンセプトモデルです。展示設定は高さ約17cm、展示用台座付き。\n\nキャラクター・シリーズ・ブランド・商品画像はAIで生成した展示用コンテンツです。価格・仕様・在庫状況は機能デモ用です。",
+    "specNote": null
+   }
+  },
+  {
+   "sourceSha": "d66809ec792315df8c8745b84318d8f94ab98c7b2f205aaecbd8ca40ceb9f60e",
+   "sourceTitle": "玻璃蘑菇醫師",
+   "review": "CLAUDE_DRAFT",
+   "en": {
+    "title": "Glass Mushroom Doctor",
+    "description": "AI-generated concept image | Demo product\n\n\"Glass Mushroom Doctor\" is a PVC Finished Figure concept piece from the Glasswood Moss Society series by Mossprint Toy Lab. Displayed at approx. 17 cm tall, with a display base.\n\nThe character, series, brand and product images are AI-generated demo content. Prices, specifications and availability are for feature demonstration only.",
+    "specNote": null
+   },
+   "ja": {
+    "title": "ガラスキノコの医師",
+    "description": "AI生成のコンセプト画像｜展示用商品\n\n「ガラスキノコの医師」は『ガラス林苔社』に収録された、苔印玩研のPVC完成品コンセプトモデルです。展示設定は高さ約17cm、展示用台座付き。\n\nキャラクター・シリーズ・ブランド・商品画像はAIで生成した展示用コンテンツです。価格・仕様・在庫状況は機能デモ用です。",
+    "specNote": null
+   }
+  },
+  {
+   "sourceSha": "05dab9561eee94b2e532eb4890c0c08a30fbb1c998684e27bc3880983e373c89",
+   "sourceTitle": "鉛星抄圖員",
+   "review": "CLAUDE_DRAFT",
+   "en": {
+    "title": "Lead Star Map Copyist",
+    "description": "AI-generated concept image | Demo product\n\n\"Lead Star Map Copyist\" is a PVC Finished Figure concept piece from the Foldcloud Astronomy Club series by Starprism Lab. Displayed at approx. 17 cm tall, with a display base.\n\nThe character, series, brand and product images are AI-generated demo content. Prices, specifications and availability are for feature demonstration only.",
+    "specNote": null
+   },
+   "ja": {
+    "title": "鉛星の写図係",
+    "description": "AI生成のコンセプト画像｜展示用商品\n\n「鉛星の写図係」は『折雲天文部』に収録された、星稜ラボのPVC完成品コンセプトモデルです。展示設定は高さ約17cm、展示用台座付き。\n\nキャラクター・シリーズ・ブランド・商品画像はAIで生成した展示用コンテンツです。価格・仕様・在庫状況は機能デモ用です。",
+    "specNote": null
+   }
+  },
+  {
+   "sourceSha": "eb80fc0087c39f94ad0ec6061d4f95934882a3a989d9695fe0121160ff3dba00",
+   "sourceTitle": "松針鉚釘工",
+   "review": "CLAUDE_DRAFT",
+   "en": {
+    "title": "Pine Needle Riveter",
+    "description": "AI-generated concept image | Demo product\n\n\"Pine Needle Riveter\" is a PVC Finished Figure concept piece from the Winter Coal Repair Hall series by Paper Tile Workshop. Displayed at approx. 17 cm tall, with a display base.\n\nThe character, series, brand and product images are AI-generated demo content. Prices, specifications and availability are for feature demonstration only.",
+    "specNote": null
+   },
+   "ja": {
+    "title": "松葉のリベット工",
+    "description": "AI生成のコンセプト画像｜展示用商品\n\n「松葉のリベット工」は『冬炭修理庁』に収録された、紙瓦工房のPVC完成品コンセプトモデルです。展示設定は高さ約17cm、展示用台座付き。\n\nキャラクター・シリーズ・ブランド・商品画像はAIで生成した展示用コンテンツです。価格・仕様・在庫状況は機能デモ用です。",
+    "specNote": null
+   }
+  },
+  {
+   "sourceSha": "8fafa89024443ba4c9c28a7698db8f97de1d2eb8f8b1d4aa634a7128e85363e0",
+   "sourceTitle": "雨聲存檔鴿",
+   "review": "CLAUDE_DRAFT",
+   "en": {
+    "title": "Rainsound Archive Pigeon",
+    "description": "AI-generated concept image | Demo product\n\n\"Rainsound Archive Pigeon\" is a PVC Finished Figure concept piece from the Copper Rain Clocktown series by Alongstring Works. Displayed at approx. 17 cm tall, with a display base.\n\nThe character, series, brand and product images are AI-generated demo content. Prices, specifications and availability are for feature demonstration only.",
+    "specNote": null
+   },
+   "ja": {
+    "title": "雨音の記録バト",
+    "description": "AI生成のコンセプト画像｜展示用商品\n\n「雨音の記録バト」は『銅雨の時計城』に収録された、沿弦造物のPVC完成品コンセプトモデルです。展示設定は高さ約17cm、展示用台座付き。\n\nキャラクター・シリーズ・ブランド・商品画像はAIで生成した展示用コンテンツです。価格・仕様・在庫状況は機能デモ用です。",
+    "specNote": null
+   }
+  },
+  {
+   "sourceSha": "5486a0433866fe33aaa1efc99565999e4af211c49390677f27432d1397d4231d",
+   "sourceTitle": "蜜茶苦橙僧",
+   "review": "CLAUDE_DRAFT",
+   "en": {
+    "title": "Honey Tea Bitter Orange Monk",
+    "description": "AI-generated concept image | Demo product\n\n\"Honey Tea Bitter Orange Monk\" is a PVC Finished Figure concept piece from the Rainbow Apothecary Street Market series by Paper Tile Workshop. Displayed at approx. 17 cm tall, with a display base.\n\nThe character, series, brand and product images are AI-generated demo content. Prices, specifications and availability are for feature demonstration only.",
+    "specNote": null
+   },
+   "ja": {
+    "title": "蜜茶ビターオレンジの僧",
+    "description": "AI生成のコンセプト画像｜展示用商品\n\n「蜜茶ビターオレンジの僧」は『虹薬街の小市』に収録された、紙瓦工房のPVC完成品コンセプトモデルです。展示設定は高さ約17cm、展示用台座付き。\n\nキャラクター・シリーズ・ブランド・商品画像はAIで生成した展示用コンテンツです。価格・仕様・在庫状況は機能デモ用です。",
+    "specNote": null
+   }
+  },
+  {
+   "sourceSha": "9cf53e5d98cd0082f6b793b8fc2a03610846c5d2d440ca90c74b3a689a349ca5",
+   "sourceTitle": "杏燈巡夜貓",
+   "review": "CLAUDE_DRAFT",
+   "en": {
+    "title": "Apricot Lamp Night Patrol Cat",
+    "description": "AI-generated concept image | Demo product\n\n\"Apricot Lamp Night Patrol Cat\" is a Action Figure concept piece from the Moon Hill Orchard Post series by Mossprint Toy Lab. Displayed at approx. 16 cm tall, with a display base.\n\nThe character, series, brand and product images are AI-generated demo content. Prices, specifications and availability are for feature demonstration only.",
+    "specNote": null
+   },
+   "ja": {
+    "title": "杏灯の夜回りネコ",
+    "description": "AI生成のコンセプト画像｜展示用商品\n\n「杏灯の夜回りネコ」は『月丘果樹園郵便隊』に収録された、苔印玩研の可動フィギュアコンセプトモデルです。展示設定は高さ約16cm、展示用台座付き。\n\nキャラクター・シリーズ・ブランド・商品画像はAIで生成した展示用コンテンツです。価格・仕様・在庫状況は機能デモ用です。",
+    "specNote": null
+   }
+  },
+  {
+   "sourceSha": "bf4df3155d146cd1dacd6ed78d5f83819defc34224de369b45daf9afa2b75762",
+   "sourceTitle": "暮潮潛罐",
+   "review": "CLAUDE_DRAFT",
+   "en": {
+    "title": "Dusk Tide Diving Can",
+    "description": "AI-generated concept image | Demo product\n\n\"Dusk Tide Diving Can\" is a Action Figure concept piece from the Mist Reef Beacons series by Alongstring Works. Displayed at approx. 16 cm tall, with a display base.\n\nThe character, series, brand and product images are AI-generated demo content. Prices, specifications and availability are for feature demonstration only.",
+    "specNote": null
+   },
+   "ja": {
+    "title": "暮潮の潜水缶",
+    "description": "AI生成のコンセプト画像｜展示用商品\n\n「暮潮の潜水缶」は『霧礁ビーコン』に収録された、沿弦造物の可動フィギュアコンセプトモデルです。展示設定は高さ約16cm、展示用台座付き。\n\nキャラクター・シリーズ・ブランド・商品画像はAIで生成した展示用コンテンツです。価格・仕様・在庫状況は機能デモ用です。",
+    "specNote": null
+   }
+  },
+  {
+   "sourceSha": "12e65dfbc584e4ed90ab1dd327e276980a9d60050e085439f3ec8486f844099a",
+   "sourceTitle": "瑪瑙雙輪車",
+   "review": "CLAUDE_DRAFT",
+   "en": {
+    "title": "Agate Two-Wheeler",
+    "description": "AI-generated concept image | Demo product\n\n\"Agate Two-Wheeler\" is a Action Figure concept piece from the Windsand Station series by Salt Hill Model Club. Displayed at approx. 16 cm tall, with a display base.\n\nThe character, series, brand and product images are AI-generated demo content. Prices, specifications and availability are for feature demonstration only.",
+    "specNote": null
+   },
+   "ja": {
+    "title": "瑪瑙の二輪車",
+    "description": "AI生成のコンセプト画像｜展示用商品\n\n「瑪瑙の二輪車」は『風砂駅』に収録された、塩丘模型社の可動フィギュアコンセプトモデルです。展示設定は高さ約16cm、展示用台座付き。\n\nキャラクター・シリーズ・ブランド・商品画像はAIで生成した展示用コンテンツです。価格・仕様・在庫状況は機能デモ用です。",
+    "specNote": null
+   }
+  },
+  {
+   "sourceSha": "7667b0bd79b7124af7fb1812bcc44ee2ee8a0d05ce8c7fa565b18579e78b8152",
+   "sourceTitle": "苔盆理髮鹿",
+   "review": "CLAUDE_DRAFT",
+   "en": {
+    "title": "Moss Pot Barber Deer",
+    "description": "AI-generated concept image | Demo product\n\n\"Moss Pot Barber Deer\" is a Action Figure concept piece from the Glasswood Moss Society series by Mossprint Toy Lab. Displayed at approx. 16 cm tall, with a display base.\n\nThe character, series, brand and product images are AI-generated demo content. Prices, specifications and availability are for feature demonstration only.",
+    "specNote": null
+   },
+   "ja": {
+    "title": "苔鉢の理髪シカ",
+    "description": "AI生成のコンセプト画像｜展示用商品\n\n「苔鉢の理髪シカ」は『ガラス林苔社』に収録された、苔印玩研の可動フィギュアコンセプトモデルです。展示設定は高さ約16cm、展示用台座付き。\n\nキャラクター・シリーズ・ブランド・商品画像はAIで生成した展示用コンテンツです。価格・仕様・在庫状況は機能デモ用です。",
+    "specNote": null
+   }
+  },
+  {
+   "sourceSha": "e6716d899ad4ed6a941c44dffbd2aff578b5aa0b450f74a938a9b4e4ed05904c",
+   "sourceTitle": "晨彗磁瓶獸",
+   "review": "CLAUDE_DRAFT",
+   "en": {
+    "title": "Dawn Comet Magnet Jar Beast",
+    "description": "AI-generated concept image | Demo product\n\n\"Dawn Comet Magnet Jar Beast\" is a Action Figure concept piece from the Foldcloud Astronomy Club series by Starprism Lab. Displayed at approx. 16 cm tall, with a display base.\n\nThe character, series, brand and product images are AI-generated demo content. Prices, specifications and availability are for feature demonstration only.",
+    "specNote": null
+   },
+   "ja": {
+    "title": "暁彗の磁瓶獣",
+    "description": "AI生成のコンセプト画像｜展示用商品\n\n「暁彗の磁瓶獣」は『折雲天文部』に収録された、星稜ラボの可動フィギュアコンセプトモデルです。展示設定は高さ約16cm、展示用台座付き。\n\nキャラクター・シリーズ・ブランド・商品画像はAIで生成した展示用コンテンツです。価格・仕様・在庫状況は機能デモ用です。",
+    "specNote": null
+   }
+  },
+  {
+   "sourceSha": "10d0e0012ce4583aabf6811368db7f7be9affd5e89f1f9cb524ff4591f4e83d1",
+   "sourceTitle": "霜邊小扳手",
+   "review": "CLAUDE_DRAFT",
+   "en": {
+    "title": "Frost Edge Little Wrench",
+    "description": "AI-generated concept image | Demo product\n\n\"Frost Edge Little Wrench\" is a Action Figure concept piece from the Winter Coal Repair Hall series by Paper Tile Workshop. Displayed at approx. 16 cm tall, with a display base.\n\nThe character, series, brand and product images are AI-generated demo content. Prices, specifications and availability are for feature demonstration only.",
+    "specNote": null
+   },
+   "ja": {
+    "title": "霜辺の小スパナ",
+    "description": "AI生成のコンセプト画像｜展示用商品\n\n「霜辺の小スパナ」は『冬炭修理庁』に収録された、紙瓦工房の可動フィギュアコンセプトモデルです。展示設定は高さ約16cm、展示用台座付き。\n\nキャラクター・シリーズ・ブランド・商品画像はAIで生成した展示用コンテンツです。価格・仕様・在庫状況は機能デモ用です。",
+    "specNote": null
+   }
+  },
+  {
+   "sourceSha": "95774372d198bb4fbbdd1200a237cc3ef401464f9ae1cd6cb7d0b5433999f1f4",
+   "sourceTitle": "碎錶街口犬",
+   "review": "CLAUDE_DRAFT",
+   "en": {
+    "title": "Broken Watch Street Corner Dog",
+    "description": "AI-generated concept image | Demo product\n\n\"Broken Watch Street Corner Dog\" is a Action Figure concept piece from the Copper Rain Clocktown series by Alongstring Works. Displayed at approx. 16 cm tall, with a display base.\n\nThe character, series, brand and product images are AI-generated demo content. Prices, specifications and availability are for feature demonstration only.",
+    "specNote": null
+   },
+   "ja": {
+    "title": "壊れ時計の街角犬",
+    "description": "AI生成のコンセプト画像｜展示用商品\n\n「壊れ時計の街角犬」は『銅雨の時計城』に収録された、沿弦造物の可動フィギュアコンセプトモデルです。展示設定は高さ約16cm、展示用台座付き。\n\nキャラクター・シリーズ・ブランド・商品画像はAIで生成した展示用コンテンツです。価格・仕様・在庫状況は機能デモ用です。",
+    "specNote": null
+   }
+  },
+  {
+   "sourceSha": "64f1754e6ea5938926d2301a36f70f3388886bac88e9c4b883ad2a41f9795c8e",
+   "sourceTitle": "奶泡攪拌鼠",
+   "review": "CLAUDE_DRAFT",
+   "en": {
+    "title": "Milk Foam Whisk Mouse",
+    "description": "AI-generated concept image | Demo product\n\n\"Milk Foam Whisk Mouse\" is a Action Figure concept piece from the Rainbow Apothecary Street Market series by Paper Tile Workshop. Displayed at approx. 16 cm tall, with a display base.\n\nThe character, series, brand and product images are AI-generated demo content. Prices, specifications and availability are for feature demonstration only.",
+    "specNote": null
+   },
+   "ja": {
+    "title": "ミルク泡の泡立てネズミ",
+    "description": "AI生成のコンセプト画像｜展示用商品\n\n「ミルク泡の泡立てネズミ」は『虹薬街の小市』に収録された、紙瓦工房の可動フィギュアコンセプトモデルです。展示設定は高さ約16cm、展示用台座付き。\n\nキャラクター・シリーズ・ブランド・商品画像はAIで生成した展示用コンテンツです。価格・仕様・在庫状況は機能デモ用です。",
+    "specNote": null
+   }
+  },
+  {
+   "sourceSha": "21b7c8f8f3d477774231dd4e2a8107bf13a1dcd0ca9a31ba73dd01b8f83c030d",
+   "sourceTitle": "星蜜分揀手",
+   "review": "CLAUDE_DRAFT",
+   "en": {
+    "title": "Star Honey Sorter",
+    "description": "AI-generated concept image | Demo product\n\n\"Star Honey Sorter\" is a Garage Kit Statue concept piece from the Moon Hill Orchard Post series by Mossprint Toy Lab. Displayed at approx. 24 cm tall, with a display base.\n\nThe character, series, brand and product images are AI-generated demo content. Prices, specifications and availability are for feature demonstration only.",
+    "specNote": null
+   },
+   "ja": {
+    "title": "星蜜の仕分け係",
+    "description": "AI生成のコンセプト画像｜展示用商品\n\n「星蜜の仕分け係」は『月丘果樹園郵便隊』に収録された、苔印玩研のガレージキット・スタチューコンセプトモデルです。展示設定は高さ約24cm、展示用台座付き。\n\nキャラクター・シリーズ・ブランド・商品画像はAIで生成した展示用コンテンツです。価格・仕様・在庫状況は機能デモ用です。",
+    "specNote": null
+   }
+  },
+  {
+   "sourceSha": "e56faa005ed686bb9ceb43f6ba4f1d267630fbe1220f85a795ae93338652ba3b",
+   "sourceTitle": "鹽霧收音鯨",
+   "review": "CLAUDE_DRAFT",
+   "en": {
+    "title": "Salt Mist Radio Whale",
+    "description": "AI-generated concept image | Demo product\n\n\"Salt Mist Radio Whale\" is a Garage Kit Statue concept piece from the Mist Reef Beacons series by Alongstring Works. Displayed at approx. 24 cm tall, with a display base.\n\nThe character, series, brand and product images are AI-generated demo content. Prices, specifications and availability are for feature demonstration only.",
+    "specNote": null
+   },
+   "ja": {
+    "title": "塩霧のラジオクジラ",
+    "description": "AI生成のコンセプト画像｜展示用商品\n\n「塩霧のラジオクジラ」は『霧礁ビーコン』に収録された、沿弦造物のガレージキット・スタチューコンセプトモデルです。展示設定は高さ約24cm、展示用台座付き。\n\nキャラクター・シリーズ・ブランド・商品画像はAIで生成した展示用コンテンツです。価格・仕様・在庫状況は機能デモ用です。",
+    "specNote": null
+   }
+  },
+  {
+   "sourceSha": "1e8c2ce58143fc0fdbe3e8e080278505dbbda9b326f1d1d1516a5f8d375786b9",
+   "sourceTitle": "熾風時刻官",
+   "review": "CLAUDE_DRAFT",
+   "en": {
+    "title": "Blazewind Timekeeper",
+    "description": "AI-generated concept image | Demo product\n\n\"Blazewind Timekeeper\" is a Garage Kit Statue concept piece from the Windsand Station series by Salt Hill Model Club. Displayed at approx. 24 cm tall, with a display base.\n\nThe character, series, brand and product images are AI-generated demo content. Prices, specifications and availability are for feature demonstration only.",
+    "specNote": null
+   },
+   "ja": {
+    "title": "熾風の時刻官",
+    "description": "AI生成のコンセプト画像｜展示用商品\n\n「熾風の時刻官」は『風砂駅』に収録された、塩丘模型社のガレージキット・スタチューコンセプトモデルです。展示設定は高さ約24cm、展示用台座付き。\n\nキャラクター・シリーズ・ブランド・商品画像はAIで生成した展示用コンテンツです。価格・仕様・在庫状況は機能デモ用です。",
+    "specNote": null
+   }
+  },
+  {
+   "sourceSha": "de9808636b9ff8102fcda72ee0b24f0c50b2d040c33999ebb70481ff125f0d94",
+   "sourceTitle": "花窗寄居龜",
+   "review": "CLAUDE_DRAFT",
+   "en": {
+    "title": "Rose Window Hermit Turtle",
+    "description": "AI-generated concept image | Demo product\n\n\"Rose Window Hermit Turtle\" is a Garage Kit Statue concept piece from the Glasswood Moss Society series by Mossprint Toy Lab. Displayed at approx. 24 cm tall, with a display base.\n\nThe character, series, brand and product images are AI-generated demo content. Prices, specifications and availability are for feature demonstration only.",
+    "specNote": null
+   },
+   "ja": {
+    "title": "花窓のヤドカリガメ",
+    "description": "AI生成のコンセプト画像｜展示用商品\n\n「花窓のヤドカリガメ」は『ガラス林苔社』に収録された、苔印玩研のガレージキット・スタチューコンセプトモデルです。展示設定は高さ約24cm、展示用台座付き。\n\nキャラクター・シリーズ・ブランド・商品画像はAIで生成した展示用コンテンツです。価格・仕様・在庫状況は機能デモ用です。",
+    "specNote": null
+   }
+  },
+  {
+   "sourceSha": "edaf16a0363b91fab989185295929e2ace54646215c17ce7da42497838d17347",
+   "sourceTitle": "銀幣軌道魚",
+   "review": "CLAUDE_DRAFT",
+   "en": {
+    "title": "Silver Coin Orbit Fish",
+    "description": "AI-generated concept image | Demo product\n\n\"Silver Coin Orbit Fish\" is a Garage Kit Statue concept piece from the Foldcloud Astronomy Club series by Starprism Lab. Displayed at approx. 24 cm tall, with a display base.\n\nThe character, series, brand and product images are AI-generated demo content. Prices, specifications and availability are for feature demonstration only.",
+    "specNote": null
+   },
+   "ja": {
+    "title": "銀貨の軌道魚",
+    "description": "AI生成のコンセプト画像｜展示用商品\n\n「銀貨の軌道魚」は『折雲天文部』に収録された、星稜ラボのガレージキット・スタチューコンセプトモデルです。展示設定は高さ約24cm、展示用台座付き。\n\nキャラクター・シリーズ・ブランド・商品画像はAIで生成した展示用コンテンツです。価格・仕様・在庫状況は機能デモ用です。",
+    "specNote": null
+   }
+  },
+  {
+   "sourceSha": "a726f91c3c20e1eea355de414c9512de16367dedfed876e4448a306701e0ba4d",
+   "sourceTitle": "煙囪掃雪鳥",
+   "review": "CLAUDE_DRAFT",
+   "en": {
+    "title": "Chimney Snow Sweeper Bird",
+    "description": "AI-generated concept image | Demo product\n\n\"Chimney Snow Sweeper Bird\" is a Garage Kit Statue concept piece from the Winter Coal Repair Hall series by Paper Tile Workshop. Displayed at approx. 24 cm tall, with a display base.\n\nThe character, series, brand and product images are AI-generated demo content. Prices, specifications and availability are for feature demonstration only.",
+    "specNote": null
+   },
+   "ja": {
+    "title": "煙突の雪かき鳥",
+    "description": "AI生成のコンセプト画像｜展示用商品\n\n「煙突の雪かき鳥」は『冬炭修理庁』に収録された、紙瓦工房のガレージキット・スタチューコンセプトモデルです。展示設定は高さ約24cm、展示用台座付き。\n\nキャラクター・シリーズ・ブランド・商品画像はAIで生成した展示用コンテンツです。価格・仕様・在庫状況は機能デモ用です。",
+    "specNote": null
+   }
+  },
+  {
+   "sourceSha": "5f671b279b8cc995f98fdc919de61360a11be536a3329f24d94e17efa2c0dff0",
+   "sourceTitle": "小雨街角稅吏",
+   "review": "CLAUDE_DRAFT",
+   "en": {
+    "title": "Drizzle Street Corner Tax Collector",
+    "description": "AI-generated concept image | Demo product\n\n\"Drizzle Street Corner Tax Collector\" is a Garage Kit Statue concept piece from the Copper Rain Clocktown series by Alongstring Works. Displayed at approx. 24 cm tall, with a display base.\n\nThe character, series, brand and product images are AI-generated demo content. Prices, specifications and availability are for feature demonstration only.",
+    "specNote": null
+   },
+   "ja": {
+    "title": "小雨の街角収税吏",
+    "description": "AI生成のコンセプト画像｜展示用商品\n\n「小雨の街角収税吏」は『銅雨の時計城』に収録された、沿弦造物のガレージキット・スタチューコンセプトモデルです。展示設定は高さ約24cm、展示用台座付き。\n\nキャラクター・シリーズ・ブランド・商品画像はAIで生成した展示用コンテンツです。価格・仕様・在庫状況は機能デモ用です。",
+    "specNote": null
+   }
+  },
+  {
+   "sourceSha": "d7f932668e987a7bde8015d121ab149e018cc74d941523db4c45d61ce85e65b2",
+   "sourceTitle": "薄荷玻瓶鵝",
+   "review": "CLAUDE_DRAFT",
+   "en": {
+    "title": "Mint Glass Bottle Goose",
+    "description": "AI-generated concept image | Demo product\n\n\"Mint Glass Bottle Goose\" is a Garage Kit Statue concept piece from the Rainbow Apothecary Street Market series by Paper Tile Workshop. Displayed at approx. 24 cm tall, with a display base.\n\nThe character, series, brand and product images are AI-generated demo content. Prices, specifications and availability are for feature demonstration only.",
+    "specNote": null
+   },
+   "ja": {
+    "title": "ミントガラス瓶のガチョウ",
+    "description": "AI生成のコンセプト画像｜展示用商品\n\n「ミントガラス瓶のガチョウ」は『虹薬街の小市』に収録された、紙瓦工房のガレージキット・スタチューコンセプトモデルです。展示設定は高さ約24cm、展示用台座付き。\n\nキャラクター・シリーズ・ブランド・商品画像はAIで生成した展示用コンテンツです。価格・仕様・在庫状況は機能デモ用です。",
+    "specNote": null
+   }
+  },
+  {
+   "sourceSha": "23dd7c5b92a9100d79b7a51af6a6486fbb28684ba655fe1e634eda3db42af775",
+   "sourceTitle": "斑柚快遞艇",
+   "review": "CLAUDE_DRAFT",
+   "en": {
+    "title": "Spotted Pomelo Express Boat",
+    "description": "AI-generated concept image | Demo product\n\n\"Spotted Pomelo Express Boat\" is a PVC Finished Figure concept piece from the Moon Hill Orchard Post series by Mossprint Toy Lab. Displayed at approx. 16 cm tall, with a display base.\n\nThe character, series, brand and product images are AI-generated demo content. Prices, specifications and availability are for feature demonstration only.",
+    "specNote": null
+   },
+   "ja": {
+    "title": "斑柚の快速便ボート",
+    "description": "AI生成のコンセプト画像｜展示用商品\n\n「斑柚の快速便ボート」は『月丘果樹園郵便隊』に収録された、苔印玩研のPVC完成品コンセプトモデルです。展示設定は高さ約16cm、展示用台座付き。\n\nキャラクター・シリーズ・ブランド・商品画像はAIで生成した展示用コンテンツです。価格・仕様・在庫状況は機能デモ用です。",
+    "specNote": null
+   }
+  },
+  {
+   "sourceSha": "33c4a710656fbb0f6bcac2e2cb391620142f82927ae1390136173c2a1542e149",
+   "sourceTitle": "澄礁拾光蟹",
+   "review": "CLAUDE_DRAFT",
+   "en": {
+    "title": "Clear Reef Light Gatherer Crab",
+    "description": "AI-generated concept image | Demo product\n\n\"Clear Reef Light Gatherer Crab\" is a PVC Finished Figure concept piece from the Mist Reef Beacons series by Alongstring Works. Displayed at approx. 16 cm tall, with a display base.\n\nThe character, series, brand and product images are AI-generated demo content. Prices, specifications and availability are for feature demonstration only.",
+    "specNote": null
+   },
+   "ja": {
+    "title": "澄礁の光拾いガニ",
+    "description": "AI生成のコンセプト画像｜展示用商品\n\n「澄礁の光拾いガニ」は『霧礁ビーコン』に収録された、沿弦造物のPVC完成品コンセプトモデルです。展示設定は高さ約16cm、展示用台座付き。\n\nキャラクター・シリーズ・ブランド・商品画像はAIで生成した展示用コンテンツです。価格・仕様・在庫状況は機能デモ用です。",
+    "specNote": null
+   }
+  },
+  {
+   "sourceSha": "66501a54179b6e905b092e9b7feca62f54005f8d219c32320d0ebb55fefb7fde",
+   "sourceTitle": "石紋測地狐",
+   "review": "CLAUDE_DRAFT",
+   "en": {
+    "title": "Stone Grain Surveyor Fox",
+    "description": "AI-generated concept image | Demo product\n\n\"Stone Grain Surveyor Fox\" is a PVC Finished Figure concept piece from the Windsand Station series by Salt Hill Model Club. Displayed at approx. 16 cm tall, with a display base.\n\nThe character, series, brand and product images are AI-generated demo content. Prices, specifications and availability are for feature demonstration only.",
+    "specNote": null
+   },
+   "ja": {
+    "title": "石紋の測量キツネ",
+    "description": "AI生成のコンセプト画像｜展示用商品\n\n「石紋の測量キツネ」は『風砂駅』に収録された、塩丘模型社のPVC完成品コンセプトモデルです。展示設定は高さ約16cm、展示用台座付き。\n\nキャラクター・シリーズ・ブランド・商品画像はAIで生成した展示用コンテンツです。価格・仕様・在庫状況は機能デモ用です。",
+    "specNote": null
+   }
+  },
+  {
+   "sourceSha": "a539ac272c998b9cf56401c55cc4bee6cf84635b0754a0de24fc6923b2aa075d",
+   "sourceTitle": "蕨冠巡林鳥",
+   "review": "CLAUDE_DRAFT",
+   "en": {
+    "title": "Fern Crown Forest Patrol Bird",
+    "description": "AI-generated concept image | Demo product\n\n\"Fern Crown Forest Patrol Bird\" is a PVC Finished Figure concept piece from the Glasswood Moss Society series by Mossprint Toy Lab. Displayed at approx. 16 cm tall, with a display base.\n\nThe character, series, brand and product images are AI-generated demo content. Prices, specifications and availability are for feature demonstration only.",
+    "specNote": null
+   },
+   "ja": {
+    "title": "蕨冠の森巡り鳥",
+    "description": "AI生成のコンセプト画像｜展示用商品\n\n「蕨冠の森巡り鳥」は『ガラス林苔社』に収録された、苔印玩研のPVC完成品コンセプトモデルです。展示設定は高さ約16cm、展示用台座付き。\n\nキャラクター・シリーズ・ブランド・商品画像はAIで生成した展示用コンテンツです。価格・仕様・在庫状況は機能デモ用です。",
+    "specNote": null
+   }
+  },
+  {
+   "sourceSha": "6be7d824a6ea127bd6722f1af0911a3157f1f560c84f595c6336424ab3b04064",
+   "sourceTitle": "離心鐘鑰匠",
+   "review": "CLAUDE_DRAFT",
+   "en": {
+    "title": "Centrifugal Clock Keysmith",
+    "description": "AI-generated concept image | Demo product\n\n\"Centrifugal Clock Keysmith\" is a PVC Finished Figure concept piece from the Foldcloud Astronomy Club series by Starprism Lab. Displayed at approx. 16 cm tall, with a display base.\n\nThe character, series, brand and product images are AI-generated demo content. Prices, specifications and availability are for feature demonstration only.",
+    "specNote": null
+   },
+   "ja": {
+    "title": "遠心時計の鍵師",
+    "description": "AI生成のコンセプト画像｜展示用商品\n\n「遠心時計の鍵師」は『折雲天文部』に収録された、星稜ラボのPVC完成品コンセプトモデルです。展示設定は高さ約16cm、展示用台座付き。\n\nキャラクター・シリーズ・ブランド・商品画像はAIで生成した展示用コンテンツです。価格・仕様・在庫状況は機能デモ用です。",
+    "specNote": null
+   }
+  },
+  {
+   "sourceSha": "1c73e28ee8a2c2996bdd9f27f51bb885b3d0c67e53f01bddb36ae70a234bf7cd",
+   "sourceTitle": "毛襪換熱獸",
+   "review": "CLAUDE_DRAFT",
+   "en": {
+    "title": "Wool Sock Heat Exchanger Beast",
+    "description": "AI-generated concept image | Demo product\n\n\"Wool Sock Heat Exchanger Beast\" is a PVC Finished Figure concept piece from the Winter Coal Repair Hall series by Paper Tile Workshop. Displayed at approx. 16 cm tall, with a display base.\n\nThe character, series, brand and product images are AI-generated demo content. Prices, specifications and availability are for feature demonstration only.",
+    "specNote": null
+   },
+   "ja": {
+    "title": "毛糸靴下の熱交換獣",
+    "description": "AI生成のコンセプト画像｜展示用商品\n\n「毛糸靴下の熱交換獣」は『冬炭修理庁』に収録された、紙瓦工房のPVC完成品コンセプトモデルです。展示設定は高さ約16cm、展示用台座付き。\n\nキャラクター・シリーズ・ブランド・商品画像はAIで生成した展示用コンテンツです。価格・仕様・在庫状況は機能デモ用です。",
+    "specNote": null
+   }
+  },
+  {
+   "sourceSha": "d29c5abfb7fd2521cc4b70108e12d719e1683eef0d4bf005c6ba006e26d95273",
+   "sourceTitle": "水紋銅鐘蟾",
+   "review": "CLAUDE_DRAFT",
+   "en": {
+    "title": "Ripple Bronze Bell Toad",
+    "description": "AI-generated concept image | Demo product\n\n\"Ripple Bronze Bell Toad\" is a PVC Finished Figure concept piece from the Copper Rain Clocktown series by Alongstring Works. Displayed at approx. 16 cm tall, with a display base.\n\nThe character, series, brand and product images are AI-generated demo content. Prices, specifications and availability are for feature demonstration only.",
+    "specNote": null
+   },
+   "ja": {
+    "title": "水紋銅鐘のガマ",
+    "description": "AI生成のコンセプト画像｜展示用商品\n\n「水紋銅鐘のガマ」は『銅雨の時計城』に収録された、沿弦造物のPVC完成品コンセプトモデルです。展示設定は高さ約16cm、展示用台座付き。\n\nキャラクター・シリーズ・ブランド・商品画像はAIで生成した展示用コンテンツです。価格・仕様・在庫状況は機能デモ用です。",
+    "specNote": null
+   }
+  },
+  {
+   "sourceSha": "8c6f068b6a11f3913f47824df207061670cc36954feb35cd03c9c03608fc72ce",
+   "sourceTitle": "酢漿王冠貓",
+   "review": "CLAUDE_DRAFT",
+   "en": {
+    "title": "Wood Sorrel Crown Cat",
+    "description": "AI-generated concept image | Demo product\n\n\"Wood Sorrel Crown Cat\" is a PVC Finished Figure concept piece from the Rainbow Apothecary Street Market series by Paper Tile Workshop. Displayed at approx. 16 cm tall, with a display base.\n\nThe character, series, brand and product images are AI-generated demo content. Prices, specifications and availability are for feature demonstration only.",
+    "specNote": null
+   },
+   "ja": {
+    "title": "カタバミ王冠のネコ",
+    "description": "AI生成のコンセプト画像｜展示用商品\n\n「カタバミ王冠のネコ」は『虹薬街の小市』に収録された、紙瓦工房のPVC完成品コンセプトモデルです。展示設定は高さ約16cm、展示用台座付き。\n\nキャラクター・シリーズ・ブランド・商品画像はAIで生成した展示用コンテンツです。価格・仕様・在庫状況は機能デモ用です。",
+    "specNote": null
+   }
+  },
+  {
+   "sourceSha": "da30e959ef192eaa8522e4a97293539c11c27b89fd5c502d4075795c90d2cd71",
+   "sourceTitle": "莓園傳聲鳥",
+   "review": "CLAUDE_DRAFT",
+   "en": {
+    "title": "Berry Garden Messenger Bird",
+    "description": "AI-generated concept image | Demo product\n\n\"Berry Garden Messenger Bird\" is a Action Figure concept piece from the Moon Hill Orchard Post series by Mossprint Toy Lab. Displayed at approx. 15 cm tall, with a display base.\n\nThe character, series, brand and product images are AI-generated demo content. Prices, specifications and availability are for feature demonstration only.",
+    "specNote": null
+   },
+   "ja": {
+    "title": "苺園の伝声鳥",
+    "description": "AI生成のコンセプト画像｜展示用商品\n\n「苺園の伝声鳥」は『月丘果樹園郵便隊』に収録された、苔印玩研の可動フィギュアコンセプトモデルです。展示設定は高さ約15cm、展示用台座付き。\n\nキャラクター・シリーズ・ブランド・商品画像はAIで生成した展示用コンテンツです。価格・仕様・在庫状況は機能デモ用です。",
+    "specNote": null
+   }
+  },
+  {
+   "sourceSha": "795e6d881fcead8ebb0eed778fa5c8bc07a1ef40ea3b41690d6bcf69c5d41918",
+   "sourceTitle": "浮燈船醫",
+   "review": "CLAUDE_DRAFT",
+   "en": {
+    "title": "Floating Lantern Ship Doctor",
+    "description": "AI-generated concept image | Demo product\n\n\"Floating Lantern Ship Doctor\" is a Action Figure concept piece from the Mist Reef Beacons series by Alongstring Works. Displayed at approx. 15 cm tall, with a display base.\n\nThe character, series, brand and product images are AI-generated demo content. Prices, specifications and availability are for feature demonstration only.",
+    "specNote": null
+   },
+   "ja": {
+    "title": "浮灯の船医",
+    "description": "AI生成のコンセプト画像｜展示用商品\n\n「浮灯の船医」は『霧礁ビーコン』に収録された、沿弦造物の可動フィギュアコンセプトモデルです。展示設定は高さ約15cm、展示用台座付き。\n\nキャラクター・シリーズ・ブランド・商品画像はAIで生成した展示用コンテンツです。価格・仕様・在庫状況は機能デモ用です。",
+    "specNote": null
+   }
+  },
+  {
+   "sourceSha": "addafdf707a5c3a0bcb79f4e37cb7e17a9e5f026a7c24d4742efe6a275ef02e7",
+   "sourceTitle": "鏡沙剪票手",
+   "review": "CLAUDE_DRAFT",
+   "en": {
+    "title": "Mirror Sand Ticket Puncher",
+    "description": "AI-generated concept image | Demo product\n\n\"Mirror Sand Ticket Puncher\" is a Action Figure concept piece from the Windsand Station series by Salt Hill Model Club. Displayed at approx. 15 cm tall, with a display base.\n\nThe character, series, brand and product images are AI-generated demo content. Prices, specifications and availability are for feature demonstration only.",
+    "specNote": null
+   },
+   "ja": {
+    "title": "鏡砂の改札係",
+    "description": "AI生成のコンセプト画像｜展示用商品\n\n「鏡砂の改札係」は『風砂駅』に収録された、塩丘模型社の可動フィギュアコンセプトモデルです。展示設定は高さ約15cm、展示用台座付き。\n\nキャラクター・シリーズ・ブランド・商品画像はAIで生成した展示用コンテンツです。価格・仕様・在庫状況は機能デモ用です。",
+    "specNote": null
+   }
+  },
+  {
+   "sourceSha": "831a26c3263c06be3f735b9701c2b098a63a7bbcd10ad4e1083b2a4029090d0e",
+   "sourceTitle": "白根菌傘侍者",
+   "review": "CLAUDE_DRAFT",
+   "en": {
+    "title": "White Root Mushroom Cap Attendant",
+    "description": "AI-generated concept image | Demo product\n\n\"White Root Mushroom Cap Attendant\" is a Action Figure concept piece from the Glasswood Moss Society series by Mossprint Toy Lab. Displayed at approx. 15 cm tall, with a display base.\n\nThe character, series, brand and product images are AI-generated demo content. Prices, specifications and availability are for feature demonstration only.",
+    "specNote": null
+   },
+   "ja": {
+    "title": "白根キノコ傘の給仕",
+    "description": "AI生成のコンセプト画像｜展示用商品\n\n「白根キノコ傘の給仕」は『ガラス林苔社』に収録された、苔印玩研の可動フィギュアコンセプトモデルです。展示設定は高さ約15cm、展示用台座付き。\n\nキャラクター・シリーズ・ブランド・商品画像はAIで生成した展示用コンテンツです。価格・仕様・在庫状況は機能デモ用です。",
+    "specNote": null
+   }
+  },
+  {
+   "sourceSha": "49214e49130c9710f48695bdd6f19dbf778cacc9b15207ca91534fd728e70382",
+   "sourceTitle": "三角極光匣",
+   "review": "CLAUDE_DRAFT",
+   "en": {
+    "title": "Triangular Aurora Case",
+    "description": "AI-generated concept image | Demo product\n\n\"Triangular Aurora Case\" is a Action Figure concept piece from the Foldcloud Astronomy Club series by Starprism Lab. Displayed at approx. 15 cm tall, with a display base.\n\nThe character, series, brand and product images are AI-generated demo content. Prices, specifications and availability are for feature demonstration only.",
+    "specNote": null
+   },
+   "ja": {
+    "title": "三角オーロラの小箱",
+    "description": "AI生成のコンセプト画像｜展示用商品\n\n「三角オーロラの小箱」は『折雲天文部』に収録された、星稜ラボの可動フィギュアコンセプトモデルです。展示設定は高さ約15cm、展示用台座付き。\n\nキャラクター・シリーズ・ブランド・商品画像はAIで生成した展示用コンテンツです。価格・仕様・在庫状況は機能デモ用です。",
+    "specNote": null
+   }
+  },
+  {
+   "sourceSha": "196a3b2ccce4fb497a3d24663ebe7eadc530712e8cc4acdb875ea87294692acb",
+   "sourceTitle": "紅磚配件犬",
+   "review": "CLAUDE_DRAFT",
+   "en": {
+    "title": "Red Brick Parts Dog",
+    "description": "AI-generated concept image | Demo product\n\n\"Red Brick Parts Dog\" is a Action Figure concept piece from the Winter Coal Repair Hall series by Paper Tile Workshop. Displayed at approx. 15 cm tall, with a display base.\n\nThe character, series, brand and product images are AI-generated demo content. Prices, specifications and availability are for feature demonstration only.",
+    "specNote": null
+   },
+   "ja": {
+    "title": "赤レンガの部品犬",
+    "description": "AI生成のコンセプト画像｜展示用商品\n\n「赤レンガの部品犬」は『冬炭修理庁』に収録された、紙瓦工房の可動フィギュアコンセプトモデルです。展示設定は高さ約15cm、展示用台座付き。\n\nキャラクター・シリーズ・ブランド・商品画像はAIで生成した展示用コンテンツです。価格・仕様・在庫状況は機能デモ用です。",
+    "specNote": null
+   }
+  },
+  {
+   "sourceSha": "2b161382b242d5a2378edae58bd901718895bd69e9c49201c5276fe18a133224",
+   "sourceTitle": "夜栓鉤環匠",
+   "review": "CLAUDE_DRAFT",
+   "en": {
+    "title": "Night Bolt Hook-and-Ring Smith",
+    "description": "AI-generated concept image | Demo product\n\n\"Night Bolt Hook-and-Ring Smith\" is a Action Figure concept piece from the Copper Rain Clocktown series by Alongstring Works. Displayed at approx. 15 cm tall, with a display base.\n\nThe character, series, brand and product images are AI-generated demo content. Prices, specifications and availability are for feature demonstration only.",
+    "specNote": null
+   },
+   "ja": {
+    "title": "夜栓のフック職人",
+    "description": "AI生成のコンセプト画像｜展示用商品\n\n「夜栓のフック職人」は『銅雨の時計城』に収録された、沿弦造物の可動フィギュアコンセプトモデルです。展示設定は高さ約15cm、展示用台座付き。\n\nキャラクター・シリーズ・ブランド・商品画像はAIで生成した展示用コンテンツです。価格・仕様・在庫状況は機能デモ用です。",
+    "specNote": null
+   }
+  },
+  {
+   "sourceSha": "2b57ed7640312e79db42179a8b52695226e0f42d770d92cc25b486ea7f396bec",
+   "sourceTitle": "莓鹽帶路鳥",
+   "review": "CLAUDE_DRAFT",
+   "en": {
+    "title": "Berry Salt Guide Bird",
+    "description": "AI-generated concept image | Demo product\n\n\"Berry Salt Guide Bird\" is a Action Figure concept piece from the Rainbow Apothecary Street Market series by Paper Tile Workshop. Displayed at approx. 15 cm tall, with a display base.\n\nThe character, series, brand and product images are AI-generated demo content. Prices, specifications and availability are for feature demonstration only.",
+    "specNote": null
+   },
+   "ja": {
+    "title": "苺塩の道案内鳥",
+    "description": "AI生成のコンセプト画像｜展示用商品\n\n「苺塩の道案内鳥」は『虹薬街の小市』に収録された、紙瓦工房の可動フィギュアコンセプトモデルです。展示設定は高さ約15cm、展示用台座付き。\n\nキャラクター・シリーズ・ブランド・商品画像はAIで生成した展示用コンテンツです。価格・仕様・在庫状況は機能デモ用です。",
+    "specNote": null
+   }
+  },
+  {
+   "sourceSha": "84bba592cc36190bb4af20d8cb371141b2ad0377f1147570af5e91e13ee7856b",
+   "sourceTitle": "桃霧溫室匠",
+   "review": "CLAUDE_DRAFT",
+   "en": {
+    "title": "Peach Mist Greenhouse Keeper",
+    "description": "AI-generated concept image | Demo product\n\n\"Peach Mist Greenhouse Keeper\" is a PVC Finished Figure concept piece from the Moon Hill Orchard Post series by Mossprint Toy Lab. Displayed at approx. 18 cm tall, with a display base.\n\nThe character, series, brand and product images are AI-generated demo content. Prices, specifications and availability are for feature demonstration only.",
+    "specNote": null
+   },
+   "ja": {
+    "title": "桃霧の温室職人",
+    "description": "AI生成のコンセプト画像｜展示用商品\n\n「桃霧の温室職人」は『月丘果樹園郵便隊』に収録された、苔印玩研のPVC完成品コンセプトモデルです。展示設定は高さ約18cm、展示用台座付き。\n\nキャラクター・シリーズ・ブランド・商品画像はAIで生成した展示用コンテンツです。価格・仕様・在庫状況は機能デモ用です。",
+    "specNote": null
+   }
+  },
+  {
+   "sourceSha": "45ddf4193cc1dd274660b59375b2dd95f529b38ecdd66367d114c0d4dd2ffd43",
+   "sourceTitle": "霧絨水獺",
+   "review": "CLAUDE_DRAFT",
+   "en": {
+    "title": "Mist Velvet Otter",
+    "description": "AI-generated concept image | Demo product\n\n\"Mist Velvet Otter\" is a PVC Finished Figure concept piece from the Mist Reef Beacons series by Alongstring Works. Displayed at approx. 18 cm tall, with a display base.\n\nThe character, series, brand and product images are AI-generated demo content. Prices, specifications and availability are for feature demonstration only.",
+    "specNote": null
+   },
+   "ja": {
+    "title": "霧絨のカワウソ",
+    "description": "AI生成のコンセプト画像｜展示用商品\n\n「霧絨のカワウソ」は『霧礁ビーコン』に収録された、沿弦造物のPVC完成品コンセプトモデルです。展示設定は高さ約18cm、展示用台座付き。\n\nキャラクター・シリーズ・ブランド・商品画像はAIで生成した展示用コンテンツです。価格・仕様・在庫状況は機能デモ用です。",
+    "specNote": null
+   }
+  },
+  {
+   "sourceSha": "e521f611d74f84e8c016ea8e3b6ea102c1e7bf1387c854a49df64121f0cf12da",
+   "sourceTitle": "沙帆行囊獸",
+   "review": "CLAUDE_DRAFT",
+   "en": {
+    "title": "Sand Sail Pack Beast",
+    "description": "AI-generated concept image | Demo product\n\n\"Sand Sail Pack Beast\" is a PVC Finished Figure concept piece from the Windsand Station series by Salt Hill Model Club. Displayed at approx. 18 cm tall, with a display base.\n\nThe character, series, brand and product images are AI-generated demo content. Prices, specifications and availability are for feature demonstration only.",
+    "specNote": null
+   },
+   "ja": {
+    "title": "砂帆の荷運び獣",
+    "description": "AI生成のコンセプト画像｜展示用商品\n\n「砂帆の荷運び獣」は『風砂駅』に収録された、塩丘模型社のPVC完成品コンセプトモデルです。展示設定は高さ約18cm、展示用台座付き。\n\nキャラクター・シリーズ・ブランド・商品画像はAIで生成した展示用コンテンツです。価格・仕様・在庫状況は機能デモ用です。",
+    "specNote": null
+   }
+  },
+  {
+   "sourceSha": "82378972a786b4f3416a4bd2165b091eb19dcbae6e2348448de2ffba4d800c2e",
+   "sourceTitle": "晶枝攀牆鼠",
+   "review": "CLAUDE_DRAFT",
+   "en": {
+    "title": "Crystal Branch Wall Climbing Mouse",
+    "description": "AI-generated concept image | Demo product\n\n\"Crystal Branch Wall Climbing Mouse\" is a PVC Finished Figure concept piece from the Glasswood Moss Society series by Mossprint Toy Lab. Displayed at approx. 18 cm tall, with a display base.\n\nThe character, series, brand and product images are AI-generated demo content. Prices, specifications and availability are for feature demonstration only.",
+    "specNote": null
+   },
+   "ja": {
+    "title": "晶枝の壁登りネズミ",
+    "description": "AI生成のコンセプト画像｜展示用商品\n\n「晶枝の壁登りネズミ」は『ガラス林苔社』に収録された、苔印玩研のPVC完成品コンセプトモデルです。展示設定は高さ約18cm、展示用台座付き。\n\nキャラクター・シリーズ・ブランド・商品画像はAIで生成した展示用コンテンツです。価格・仕様・在庫状況は機能デモ用です。",
+    "specNote": null
+   }
+  },
+  {
+   "sourceSha": "156eeb5c5ae555cd29b4631d2080d01e990a007d802aa5e1c2fcf2ae03862def",
+   "sourceTitle": "夜盤黑兔",
+   "review": "CLAUDE_DRAFT",
+   "en": {
+    "title": "Night Dial Black Rabbit",
+    "description": "AI-generated concept image | Demo product\n\n\"Night Dial Black Rabbit\" is a PVC Finished Figure concept piece from the Foldcloud Astronomy Club series by Starprism Lab. Displayed at approx. 18 cm tall, with a display base.\n\nThe character, series, brand and product images are AI-generated demo content. Prices, specifications and availability are for feature demonstration only.",
+    "specNote": null
+   },
+   "ja": {
+    "title": "夜盤の黒ウサギ",
+    "description": "AI生成のコンセプト画像｜展示用商品\n\n「夜盤の黒ウサギ」は『折雲天文部』に収録された、星稜ラボのPVC完成品コンセプトモデルです。展示設定は高さ約18cm、展示用台座付き。\n\nキャラクター・シリーズ・ブランド・商品画像はAIで生成した展示用コンテンツです。価格・仕様・在庫状況は機能デモ用です。",
+    "specNote": null
+   }
+  },
+  {
+   "sourceSha": "4b29640621c1cff26c3afb7f93a2282a72601c72f58c076efec5721323df867f",
+   "sourceTitle": "焦糖工坊貓",
+   "review": "CLAUDE_DRAFT",
+   "en": {
+    "title": "Caramel Workshop Cat",
+    "description": "AI-generated concept image | Demo product\n\n\"Caramel Workshop Cat\" is a PVC Finished Figure concept piece from the Winter Coal Repair Hall series by Paper Tile Workshop. Displayed at approx. 18 cm tall, with a display base.\n\nThe character, series, brand and product images are AI-generated demo content. Prices, specifications and availability are for feature demonstration only.",
+    "specNote": null
+   },
+   "ja": {
+    "title": "キャラメル工房のネコ",
+    "description": "AI生成のコンセプト画像｜展示用商品\n\n「キャラメル工房のネコ」は『冬炭修理庁』に収録された、紙瓦工房のPVC完成品コンセプトモデルです。展示設定は高さ約18cm、展示用台座付き。\n\nキャラクター・シリーズ・ブランド・商品画像はAIで生成した展示用コンテンツです。価格・仕様・在庫状況は機能デモ用です。",
+    "specNote": null
+   }
+  },
+  {
+   "sourceSha": "0cf90b4104cebf8eccf2c47b62738da3a34f598fe029b402f81216ddd3ddf9bf",
+   "sourceTitle": "雨後合唱燕",
+   "review": "CLAUDE_DRAFT",
+   "en": {
+    "title": "After-Rain Choir Swallow",
+    "description": "AI-generated concept image | Demo product\n\n\"After-Rain Choir Swallow\" is a PVC Finished Figure concept piece from the Copper Rain Clocktown series by Alongstring Works. Displayed at approx. 18 cm tall, with a display base.\n\nThe character, series, brand and product images are AI-generated demo content. Prices, specifications and availability are for feature demonstration only.",
+    "specNote": null
+   },
+   "ja": {
+    "title": "雨上がりの合唱ツバメ",
+    "description": "AI生成のコンセプト画像｜展示用商品\n\n「雨上がりの合唱ツバメ」は『銅雨の時計城』に収録された、沿弦造物のPVC完成品コンセプトモデルです。展示設定は高さ約18cm、展示用台座付き。\n\nキャラクター・シリーズ・ブランド・商品画像はAIで生成した展示用コンテンツです。価格・仕様・在庫状況は機能デモ用です。",
+    "specNote": null
+   }
+  },
+  {
+   "sourceSha": "813769369177b711e2860a813dff9232fc8d574787cbd371acd1967ff90d9b1f",
+   "sourceTitle": "柚花量杯匠",
+   "review": "CLAUDE_DRAFT",
+   "en": {
+    "title": "Pomelo Blossom Measuring Cup Maker",
+    "description": "AI-generated concept image | Demo product\n\n\"Pomelo Blossom Measuring Cup Maker\" is a PVC Finished Figure concept piece from the Rainbow Apothecary Street Market series by Paper Tile Workshop. Displayed at approx. 18 cm tall, with a display base.\n\nThe character, series, brand and product images are AI-generated demo content. Prices, specifications and availability are for feature demonstration only.",
+    "specNote": null
+   },
+   "ja": {
+    "title": "柚子花の計量カップ職人",
+    "description": "AI生成のコンセプト画像｜展示用商品\n\n「柚子花の計量カップ職人」は『虹薬街の小市』に収録された、紙瓦工房のPVC完成品コンセプトモデルです。展示設定は高さ約18cm、展示用台座付き。\n\nキャラクター・シリーズ・ブランド・商品画像はAIで生成した展示用コンテンツです。価格・仕様・在庫状況は機能デモ用です。",
+    "specNote": null
+   }
+  },
+  {
+   "sourceSha": "536d2863a9e1cb9094157dab5994c784b2633b74c43f0ec88926369da6f0f678",
+   "sourceTitle": "檸核箱庫長",
+   "review": "CLAUDE_DRAFT",
+   "en": {
+    "title": "Lemon Seed Crate Warden",
+    "description": "AI-generated concept image | Demo product\n\n\"Lemon Seed Crate Warden\" is a Garage Kit Statue concept piece from the Moon Hill Orchard Post series by Mossprint Toy Lab. Displayed at approx. 24 cm tall, with a display base.\n\nThe character, series, brand and product images are AI-generated demo content. Prices, specifications and availability are for feature demonstration only.",
+    "specNote": null
+   },
+   "ja": {
+    "title": "檸檬種の倉庫長",
+    "description": "AI生成のコンセプト画像｜展示用商品\n\n「檸檬種の倉庫長」は『月丘果樹園郵便隊』に収録された、苔印玩研のガレージキット・スタチューコンセプトモデルです。展示設定は高さ約24cm、展示用台座付き。\n\nキャラクター・シリーズ・ブランド・商品画像はAIで生成した展示用コンテンツです。価格・仕様・在庫状況は機能デモ用です。",
+    "specNote": null
+   }
+  },
+  {
+   "sourceSha": "fea9c56d7a61310a32e8fb83d53ceb66cc77768d6d8fbe6e51e07bed2e6b8552",
+   "sourceTitle": "銀浪面具匠",
+   "review": "CLAUDE_DRAFT",
+   "en": {
+    "title": "Silver Wave Mask Maker",
+    "description": "AI-generated concept image | Demo product\n\n\"Silver Wave Mask Maker\" is a Garage Kit Statue concept piece from the Mist Reef Beacons series by Alongstring Works. Displayed at approx. 24 cm tall, with a display base.\n\nThe character, series, brand and product images are AI-generated demo content. Prices, specifications and availability are for feature demonstration only.",
+    "specNote": null
+   },
+   "ja": {
+    "title": "銀波の仮面職人",
+    "description": "AI生成のコンセプト画像｜展示用商品\n\n「銀波の仮面職人」は『霧礁ビーコン』に収録された、沿弦造物のガレージキット・スタチューコンセプトモデルです。展示設定は高さ約24cm、展示用台座付き。\n\nキャラクター・シリーズ・ブランド・商品画像はAIで生成した展示用コンテンツです。価格・仕様・在庫状況は機能デモ用です。",
+    "specNote": null
+   }
+  },
+  {
+   "sourceSha": "eb45b6981edbffb80e21ea22880a34eec1d6ea9fe2ba12dda57a910c22bfb89a",
+   "sourceTitle": "赭岩補給師",
+   "review": "CLAUDE_DRAFT",
+   "en": {
+    "title": "Ochre Rock Quartermaster",
+    "description": "AI-generated concept image | Demo product\n\n\"Ochre Rock Quartermaster\" is a Garage Kit Statue concept piece from the Windsand Station series by Salt Hill Model Club. Displayed at approx. 24 cm tall, with a display base.\n\nThe character, series, brand and product images are AI-generated demo content. Prices, specifications and availability are for feature demonstration only.",
+    "specNote": null
+   },
+   "ja": {
+    "title": "赭岩の補給係",
+    "description": "AI生成のコンセプト画像｜展示用商品\n\n「赭岩の補給係」は『風砂駅』に収録された、塩丘模型社のガレージキット・スタチューコンセプトモデルです。展示設定は高さ約24cm、展示用台座付き。\n\nキャラクター・シリーズ・ブランド・商品画像はAIで生成した展示用コンテンツです。価格・仕様・在庫状況は機能デモ用です。",
+    "specNote": null
+   }
+  },
+  {
+   "sourceSha": "f144bd6c76ef41aa89522d45e0c3687389ef335454768fa80a88173ffc262db8",
+   "sourceTitle": "濕土陶盆獸",
+   "review": "CLAUDE_DRAFT",
+   "en": {
+    "title": "Damp Soil Clay Pot Beast",
+    "description": "AI-generated concept image | Demo product\n\n\"Damp Soil Clay Pot Beast\" is a Garage Kit Statue concept piece from the Glasswood Moss Society series by Mossprint Toy Lab. Displayed at approx. 24 cm tall, with a display base.\n\nThe character, series, brand and product images are AI-generated demo content. Prices, specifications and availability are for feature demonstration only.",
+    "specNote": null
+   },
+   "ja": {
+    "title": "湿土の陶鉢獣",
+    "description": "AI生成のコンセプト画像｜展示用商品\n\n「湿土の陶鉢獣」は『ガラス林苔社』に収録された、苔印玩研のガレージキット・スタチューコンセプトモデルです。展示設定は高さ約24cm、展示用台座付き。\n\nキャラクター・シリーズ・ブランド・商品画像はAIで生成した展示用コンテンツです。価格・仕様・在庫状況は機能デモ用です。",
+    "specNote": null
+   }
+  },
+  {
+   "sourceSha": "e6a2bc54981c3375d825747f3f32e3fd36185c61acffc1de2be7d82a3399b0ea",
+   "sourceTitle": "雪光望遠僧",
+   "review": "CLAUDE_DRAFT",
+   "en": {
+    "title": "Snowlight Telescope Monk",
+    "description": "AI-generated concept image | Demo product\n\n\"Snowlight Telescope Monk\" is a Garage Kit Statue concept piece from the Foldcloud Astronomy Club series by Starprism Lab. Displayed at approx. 24 cm tall, with a display base.\n\nThe character, series, brand and product images are AI-generated demo content. Prices, specifications and availability are for feature demonstration only.",
+    "specNote": null
+   },
+   "ja": {
+    "title": "雪明かりの望遠僧",
+    "description": "AI生成のコンセプト画像｜展示用商品\n\n「雪明かりの望遠僧」は『折雲天文部』に収録された、星稜ラボのガレージキット・スタチューコンセプトモデルです。展示設定は高さ約24cm、展示用台座付き。\n\nキャラクター・シリーズ・ブランド・商品画像はAIで生成した展示用コンテンツです。価格・仕様・在庫状況は機能デモ用です。",
+    "specNote": null
+   }
+  },
+  {
+   "sourceSha": "ccb8547ab17e238c8aec8f25c63238bd9c9348a3a10b2ce30fe6c56dd2fa95e8",
+   "sourceTitle": "冷熔鍋爐姊",
+   "review": "CLAUDE_DRAFT",
+   "en": {
+    "title": "Cold Forge Boiler Sister",
+    "description": "AI-generated concept image | Demo product\n\n\"Cold Forge Boiler Sister\" is a Garage Kit Statue concept piece from the Winter Coal Repair Hall series by Paper Tile Workshop. Displayed at approx. 24 cm tall, with a display base.\n\nThe character, series, brand and product images are AI-generated demo content. Prices, specifications and availability are for feature demonstration only.",
+    "specNote": null
+   },
+   "ja": {
+    "title": "冷熔ボイラーのお姉さん",
+    "description": "AI生成のコンセプト画像｜展示用商品\n\n「冷熔ボイラーのお姉さん」は『冬炭修理庁』に収録された、紙瓦工房のガレージキット・スタチューコンセプトモデルです。展示設定は高さ約24cm、展示用台座付き。\n\nキャラクター・シリーズ・ブランド・商品画像はAIで生成した展示用コンテンツです。価格・仕様・在庫状況は機能デモ用です。",
+    "specNote": null
+   }
+  },
+  {
+   "sourceSha": "9a809b45b014066b7817bcb03ae7b4fcf2a5934a8c295669cda0e228f1ec12df",
+   "sourceTitle": "雨窗摺廊師",
+   "review": "CLAUDE_DRAFT",
+   "en": {
+    "title": "Rain Window Folding Gallery Keeper",
+    "description": "AI-generated concept image | Demo product\n\n\"Rain Window Folding Gallery Keeper\" is a Garage Kit Statue concept piece from the Copper Rain Clocktown series by Alongstring Works. Displayed at approx. 24 cm tall, with a display base.\n\nThe character, series, brand and product images are AI-generated demo content. Prices, specifications and availability are for feature demonstration only.",
+    "specNote": null
+   },
+   "ja": {
+    "title": "雨窓の折り回廊師",
+    "description": "AI生成のコンセプト画像｜展示用商品\n\n「雨窓の折り回廊師」は『銅雨の時計城』に収録された、沿弦造物のガレージキット・スタチューコンセプトモデルです。展示設定は高さ約24cm、展示用台座付き。\n\nキャラクター・シリーズ・ブランド・商品画像はAIで生成した展示用コンテンツです。価格・仕様・在庫状況は機能デモ用です。",
+    "specNote": null
+   }
+  },
+  {
+   "sourceSha": "884922d804eaa9ed0633e82b0f0d48be7c663f27572d190a3368009784f59e68",
+   "sourceTitle": "絲絨薄餅狗",
+   "review": "CLAUDE_DRAFT",
+   "en": {
+    "title": "Velvet Pancake Dog",
+    "description": "AI-generated concept image | Demo product\n\n\"Velvet Pancake Dog\" is a Garage Kit Statue concept piece from the Rainbow Apothecary Street Market series by Paper Tile Workshop. Displayed at approx. 24 cm tall, with a display base.\n\nThe character, series, brand and product images are AI-generated demo content. Prices, specifications and availability are for feature demonstration only.",
+    "specNote": null
+   },
+   "ja": {
+    "title": "ベルベットパンケーキ犬",
+    "description": "AI生成のコンセプト画像｜展示用商品\n\n「ベルベットパンケーキ犬」は『虹薬街の小市』に収録された、紙瓦工房のガレージキット・スタチューコンセプトモデルです。展示設定は高さ約24cm、展示用台座付き。\n\nキャラクター・シリーズ・ブランド・商品画像はAIで生成した展示用コンテンツです。価格・仕様・在庫状況は機能デモ用です。",
+    "specNote": null
+   }
+  },
+  {
+   "sourceSha": "51cea6eccda7e9d8c3036c684383234a60516534b582434459c41ef232a1274c",
+   "sourceTitle": "葡萄軌道員",
+   "review": "CLAUDE_DRAFT",
+   "en": {
+    "title": "Grape Railway Worker",
+    "description": "AI-generated concept image | Demo product\n\n\"Grape Railway Worker\" is a Action Figure concept piece from the Moon Hill Orchard Post series by Mossprint Toy Lab. Displayed at approx. 14 cm tall, with a display base.\n\nThe character, series, brand and product images are AI-generated demo content. Prices, specifications and availability are for feature demonstration only.",
+    "specNote": null
+   },
+   "ja": {
+    "title": "ブドウの軌道員",
+    "description": "AI生成のコンセプト画像｜展示用商品\n\n「ブドウの軌道員」は『月丘果樹園郵便隊』に収録された、苔印玩研の可動フィギュアコンセプトモデルです。展示設定は高さ約14cm、展示用台座付き。\n\nキャラクター・シリーズ・ブランド・商品画像はAIで生成した展示用コンテンツです。価格・仕様・在庫状況は機能デモ用です。",
+    "specNote": null
+   }
+  },
+  {
+   "sourceSha": "02e7ce41f7e174416479b7747f64f6d874d671bc4d3452aa8d8cca42eff48e13",
+   "sourceTitle": "鰭月堆塔獸",
+   "review": "CLAUDE_DRAFT",
+   "en": {
+    "title": "Finmoon Tower Stacking Beast",
+    "description": "AI-generated concept image | Demo product\n\n\"Finmoon Tower Stacking Beast\" is a Action Figure concept piece from the Mist Reef Beacons series by Alongstring Works. Displayed at approx. 14 cm tall, with a display base.\n\nThe character, series, brand and product images are AI-generated demo content. Prices, specifications and availability are for feature demonstration only.",
+    "specNote": null
+   },
+   "ja": {
+    "title": "鰭月の塔積み獣",
+    "description": "AI生成のコンセプト画像｜展示用商品\n\n「鰭月の塔積み獣」は『霧礁ビーコン』に収録された、沿弦造物の可動フィギュアコンセプトモデルです。展示設定は高さ約14cm、展示用台座付き。\n\nキャラクター・シリーズ・ブランド・商品画像はAIで生成した展示用コンテンツです。価格・仕様・在庫状況は機能デモ用です。",
+    "specNote": null
+   }
+  },
+  {
+   "sourceSha": "2062d242e1b30eaa0a5d5d372017cd89f93901fc005e553329a6f5c3377eb924",
+   "sourceTitle": "微風報站雀",
+   "review": "CLAUDE_DRAFT",
+   "en": {
+    "title": "Breeze Station Announcer Sparrow",
+    "description": "AI-generated concept image | Demo product\n\n\"Breeze Station Announcer Sparrow\" is a Action Figure concept piece from the Windsand Station series by Salt Hill Model Club. Displayed at approx. 14 cm tall, with a display base.\n\nThe character, series, brand and product images are AI-generated demo content. Prices, specifications and availability are for feature demonstration only.",
+    "specNote": null
+   },
+   "ja": {
+    "title": "そよ風の駅案内スズメ",
+    "description": "AI生成のコンセプト画像｜展示用商品\n\n「そよ風の駅案内スズメ」は『風砂駅』に収録された、塩丘模型社の可動フィギュアコンセプトモデルです。展示設定は高さ約14cm、展示用台座付き。\n\nキャラクター・シリーズ・ブランド・商品画像はAIで生成した展示用コンテンツです。価格・仕様・在庫状況は機能デモ用です。",
+    "specNote": null
+   }
+  },
+  {
+   "sourceSha": "d07f1908c8ca92e22600b37d63683d3bfcef290e2dd2e384657146f7da172d49",
+   "sourceTitle": "杉糖磨鏡人",
+   "review": "CLAUDE_DRAFT",
+   "en": {
+    "title": "Cedar Sugar Lens Grinder",
+    "description": "AI-generated concept image | Demo product\n\n\"Cedar Sugar Lens Grinder\" is a Action Figure concept piece from the Glasswood Moss Society series by Mossprint Toy Lab. Displayed at approx. 14 cm tall, with a display base.\n\nThe character, series, brand and product images are AI-generated demo content. Prices, specifications and availability are for feature demonstration only.",
+    "specNote": null
+   },
+   "ja": {
+    "title": "杉糖のレンズ磨き",
+    "description": "AI生成のコンセプト画像｜展示用商品\n\n「杉糖のレンズ磨き」は『ガラス林苔社』に収録された、苔印玩研の可動フィギュアコンセプトモデルです。展示設定は高さ約14cm、展示用台座付き。\n\nキャラクター・シリーズ・ブランド・商品画像はAIで生成した展示用コンテンツです。価格・仕様・在庫状況は機能デモ用です。",
+    "specNote": null
+   }
+  },
+  {
+   "sourceSha": "d90f32d2aa263428f63b6cd10295473bf2755b83235e20e0087acf7a5957906e",
+   "sourceTitle": "紫暈衛星鴨",
+   "review": "CLAUDE_DRAFT",
+   "en": {
+    "title": "Violet Halo Satellite Duck",
+    "description": "AI-generated concept image | Demo product\n\n\"Violet Halo Satellite Duck\" is a Action Figure concept piece from the Foldcloud Astronomy Club series by Starprism Lab. Displayed at approx. 14 cm tall, with a display base.\n\nThe character, series, brand and product images are AI-generated demo content. Prices, specifications and availability are for feature demonstration only.",
+    "specNote": null
+   },
+   "ja": {
+    "title": "紫暈の衛星アヒル",
+    "description": "AI生成のコンセプト画像｜展示用商品\n\n「紫暈の衛星アヒル」は『折雲天文部』に収録された、星稜ラボの可動フィギュアコンセプトモデルです。展示設定は高さ約14cm、展示用台座付き。\n\nキャラクター・シリーズ・ブランド・商品画像はAIで生成した展示用コンテンツです。価格・仕様・在庫状況は機能デモ用です。",
+    "specNote": null
+   }
+  },
+  {
+   "sourceSha": "9e5d2238cccd406c37a9e6c864a34d27aa762fb7dfea4148563490611c1b6346",
+   "sourceTitle": "冰珠齒排狐",
+   "review": "CLAUDE_DRAFT",
+   "en": {
+    "title": "Ice Bead Gear Rack Fox",
+    "description": "AI-generated concept image | Demo product\n\n\"Ice Bead Gear Rack Fox\" is a Action Figure concept piece from the Winter Coal Repair Hall series by Paper Tile Workshop. Displayed at approx. 14 cm tall, with a display base.\n\nThe character, series, brand and product images are AI-generated demo content. Prices, specifications and availability are for feature demonstration only.",
+    "specNote": null
+   },
+   "ja": {
+    "title": "氷玉の歯車キツネ",
+    "description": "AI生成のコンセプト画像｜展示用商品\n\n「氷玉の歯車キツネ」は『冬炭修理庁』に収録された、紙瓦工房の可動フィギュアコンセプトモデルです。展示設定は高さ約14cm、展示用台座付き。\n\nキャラクター・シリーズ・ブランド・商品画像はAIで生成した展示用コンテンツです。価格・仕様・在庫状況は機能デモ用です。",
+    "specNote": null
+   }
+  },
+  {
+   "sourceSha": "b32c20f880ddc3c1198a1672d141c42e2dd2fe1561f754623d5bd25381610da5",
+   "sourceTitle": "苔銅漏壺象",
+   "review": "CLAUDE_DRAFT",
+   "en": {
+    "title": "Moss Bronze Water Clock Elephant",
+    "description": "AI-generated concept image | Demo product\n\n\"Moss Bronze Water Clock Elephant\" is a Action Figure concept piece from the Copper Rain Clocktown series by Alongstring Works. Displayed at approx. 14 cm tall, with a display base.\n\nThe character, series, brand and product images are AI-generated demo content. Prices, specifications and availability are for feature demonstration only.",
+    "specNote": null
+   },
+   "ja": {
+    "title": "苔銅の水時計ゾウ",
+    "description": "AI生成のコンセプト画像｜展示用商品\n\n「苔銅の水時計ゾウ」は『銅雨の時計城』に収録された、沿弦造物の可動フィギュアコンセプトモデルです。展示設定は高さ約14cm、展示用台座付き。\n\nキャラクター・シリーズ・ブランド・商品画像はAIで生成した展示用コンテンツです。価格・仕様・在庫状況は機能デモ用です。",
+    "specNote": null
+   }
+  },
+  {
+   "sourceSha": "1c82acb7bc0733208c845d6bb24024b90fb85bb779eb8570ac3c0fa556cee97c",
+   "sourceTitle": "木匙點心熊",
+   "review": "CLAUDE_DRAFT",
+   "en": {
+    "title": "Wooden Spoon Snack Bear",
+    "description": "AI-generated concept image | Demo product\n\n\"Wooden Spoon Snack Bear\" is a Action Figure concept piece from the Rainbow Apothecary Street Market series by Paper Tile Workshop. Displayed at approx. 14 cm tall, with a display base.\n\nThe character, series, brand and product images are AI-generated demo content. Prices, specifications and availability are for feature demonstration only.",
+    "specNote": null
+   },
+   "ja": {
+    "title": "木さじのおやつグマ",
+    "description": "AI生成のコンセプト画像｜展示用商品\n\n「木さじのおやつグマ」は『虹薬街の小市』に収録された、紙瓦工房の可動フィギュアコンセプトモデルです。展示設定は高さ約14cm、展示用台座付き。\n\nキャラクター・シリーズ・ブランド・商品画像はAIで生成した展示用コンテンツです。価格・仕様・在庫状況は機能デモ用です。",
+    "specNote": null
+   }
+  },
+  {
+   "sourceSha": "a92188eab340820c4d2eeb47bf7e89b6f29b27e6ba3e6267e651ba62e16fbbc9",
+   "sourceTitle": "砂糖郵局長",
+   "review": "CLAUDE_DRAFT",
+   "en": {
+    "title": "Sugar Postmaster",
+    "description": "AI-generated concept image | Demo product\n\n\"Sugar Postmaster\" is a PVC Finished Figure concept piece from the Moon Hill Orchard Post series by Mossprint Toy Lab. Displayed at approx. 17 cm tall, with a display base.\n\nThe character, series, brand and product images are AI-generated demo content. Prices, specifications and availability are for feature demonstration only.",
+    "specNote": null
+   },
+   "ja": {
+    "title": "砂糖の郵便局長",
+    "description": "AI生成のコンセプト画像｜展示用商品\n\n「砂糖の郵便局長」は『月丘果樹園郵便隊』に収録された、苔印玩研のPVC完成品コンセプトモデルです。展示設定は高さ約17cm、展示用台座付き。\n\nキャラクター・シリーズ・ブランド・商品画像はAIで生成した展示用コンテンツです。価格・仕様・在庫状況は機能デモ用です。",
+    "specNote": null
+   }
+  },
+  {
+   "sourceSha": "fdfe7585dc4e5255693fdfdc6c3e8a0344e93dbe35b5aadf8fc986c7c93d77bd",
+   "sourceTitle": "退潮鐘螺",
+   "review": "CLAUDE_DRAFT",
+   "en": {
+    "title": "Ebb Tide Bell Snail",
+    "description": "AI-generated concept image | Demo product\n\n\"Ebb Tide Bell Snail\" is a PVC Finished Figure concept piece from the Mist Reef Beacons series by Alongstring Works. Displayed at approx. 17 cm tall, with a display base.\n\nThe character, series, brand and product images are AI-generated demo content. Prices, specifications and availability are for feature demonstration only.",
+    "specNote": null
+   },
+   "ja": {
+    "title": "引き潮の鐘巻貝",
+    "description": "AI生成のコンセプト画像｜展示用商品\n\n「引き潮の鐘巻貝」は『霧礁ビーコン』に収録された、沿弦造物のPVC完成品コンセプトモデルです。展示設定は高さ約17cm、展示用台座付き。\n\nキャラクター・シリーズ・ブランド・商品画像はAIで生成した展示用コンテンツです。価格・仕様・在庫状況は機能デモ用です。",
+    "specNote": null
+   }
+  },
+  {
+   "sourceSha": "6dc285d64d0c8638915af398d7697cfec054d73cda1d36d33f97da62ad4d0837",
+   "sourceTitle": "鐵篩風車犬",
+   "review": "CLAUDE_DRAFT",
+   "en": {
+    "title": "Iron Sieve Windmill Dog",
+    "description": "AI-generated concept image | Demo product\n\n\"Iron Sieve Windmill Dog\" is a PVC Finished Figure concept piece from the Windsand Station series by Salt Hill Model Club. Displayed at approx. 17 cm tall, with a display base.\n\nThe character, series, brand and product images are AI-generated demo content. Prices, specifications and availability are for feature demonstration only.",
+    "specNote": null
+   },
+   "ja": {
+    "title": "鉄ふるいの風車犬",
+    "description": "AI生成のコンセプト画像｜展示用商品\n\n「鉄ふるいの風車犬」は『風砂駅』に収録された、塩丘模型社のPVC完成品コンセプトモデルです。展示設定は高さ約17cm、展示用台座付き。\n\nキャラクター・シリーズ・ブランド・商品画像はAIで生成した展示用コンテンツです。価格・仕様・在庫状況は機能デモ用です。",
+    "specNote": null
+   }
+  },
+  {
+   "sourceSha": "731494393a385982e8ac13c4d20b969a6e8be422810b6a2e3a6dd5819711398a",
+   "sourceTitle": "青籽聽風蛙",
+   "review": "CLAUDE_DRAFT",
+   "en": {
+    "title": "Green Seed Wind Listener Frog",
+    "description": "AI-generated concept image | Demo product\n\n\"Green Seed Wind Listener Frog\" is a PVC Finished Figure concept piece from the Glasswood Moss Society series by Mossprint Toy Lab. Displayed at approx. 17 cm tall, with a display base.\n\nThe character, series, brand and product images are AI-generated demo content. Prices, specifications and availability are for feature demonstration only.",
+    "specNote": null
+   },
+   "ja": {
+    "title": "青種の風聴きガエル",
+    "description": "AI生成のコンセプト画像｜展示用商品\n\n「青種の風聴きガエル」は『ガラス林苔社』に収録された、苔印玩研のPVC完成品コンセプトモデルです。展示設定は高さ約17cm、展示用台座付き。\n\nキャラクター・シリーズ・ブランド・商品画像はAIで生成した展示用コンテンツです。価格・仕様・在庫状況は機能デモ用です。",
+    "specNote": null
+   }
+  },
+  {
+   "sourceSha": "cf47d835106f9be2eddb14f3b3b25222db4095a506f36cbaec45ece2e618ef99",
+   "sourceTitle": "曙色移星師",
+   "review": "CLAUDE_DRAFT",
+   "en": {
+    "title": "Dawn Hue Star Mover",
+    "description": "AI-generated concept image | Demo product\n\n\"Dawn Hue Star Mover\" is a PVC Finished Figure concept piece from the Foldcloud Astronomy Club series by Starprism Lab. Displayed at approx. 17 cm tall, with a display base.\n\nThe character, series, brand and product images are AI-generated demo content. Prices, specifications and availability are for feature demonstration only.",
+    "specNote": null
+   },
+   "ja": {
+    "title": "曙色の星移し師",
+    "description": "AI生成のコンセプト画像｜展示用商品\n\n「曙色の星移し師」は『折雲天文部』に収録された、星稜ラボのPVC完成品コンセプトモデルです。展示設定は高さ約17cm、展示用台座付き。\n\nキャラクター・シリーズ・ブランド・商品画像はAIで生成した展示用コンテンツです。価格・仕様・在庫状況は機能デモ用です。",
+    "specNote": null
+   }
+  },
+  {
+   "sourceSha": "9fdc73252da92ca4ff4ccd77d128f078fefd6c8133a9dd2fbb798ff8cc203022",
+   "sourceTitle": "晚爐零件推車",
+   "review": "CLAUDE_DRAFT",
+   "en": {
+    "title": "Evening Furnace Parts Cart",
+    "description": "AI-generated concept image | Demo product\n\n\"Evening Furnace Parts Cart\" is a PVC Finished Figure concept piece from the Winter Coal Repair Hall series by Paper Tile Workshop. Displayed at approx. 17 cm tall, with a display base.\n\nThe character, series, brand and product images are AI-generated demo content. Prices, specifications and availability are for feature demonstration only.",
+    "specNote": null
+   },
+   "ja": {
+    "title": "晩炉の部品カート",
+    "description": "AI生成のコンセプト画像｜展示用商品\n\n「晩炉の部品カート」は『冬炭修理庁』に収録された、紙瓦工房のPVC完成品コンセプトモデルです。展示設定は高さ約17cm、展示用台座付き。\n\nキャラクター・シリーズ・ブランド・商品画像はAIで生成した展示用コンテンツです。価格・仕様・在庫状況は機能デモ用です。",
+    "specNote": null
+   }
+  },
+  {
+   "sourceSha": "9dc1c4d0e32a3882d66dffc725fecf3a27e2c0ab9e01ac1576d0b57765ea8072",
+   "sourceTitle": "玻雨帳冊兔",
+   "review": "CLAUDE_DRAFT",
+   "en": {
+    "title": "Glass Rain Ledger Rabbit",
+    "description": "AI-generated concept image | Demo product\n\n\"Glass Rain Ledger Rabbit\" is a PVC Finished Figure concept piece from the Copper Rain Clocktown series by Alongstring Works. Displayed at approx. 17 cm tall, with a display base.\n\nThe character, series, brand and product images are AI-generated demo content. Prices, specifications and availability are for feature demonstration only.",
+    "specNote": null
+   },
+   "ja": {
+    "title": "玻璃雨の帳簿ウサギ",
+    "description": "AI生成のコンセプト画像｜展示用商品\n\n「玻璃雨の帳簿ウサギ」は『銅雨の時計城』に収録された、沿弦造物のPVC完成品コンセプトモデルです。展示設定は高さ約17cm、展示用台座付き。\n\nキャラクター・シリーズ・ブランド・商品画像はAIで生成した展示用コンテンツです。価格・仕様・在庫状況は機能デモ用です。",
+    "specNote": null
+   }
+  },
+  {
+   "sourceSha": "8312cf94001a8a07a571bb760802697d814fa077ca637e8ad062183d4bc54cd1",
+   "sourceTitle": "黃豆搖籃獸",
+   "review": "CLAUDE_DRAFT",
+   "en": {
+    "title": "Soybean Cradle Beast",
+    "description": "AI-generated concept image | Demo product\n\n\"Soybean Cradle Beast\" is a PVC Finished Figure concept piece from the Rainbow Apothecary Street Market series by Paper Tile Workshop. Displayed at approx. 17 cm tall, with a display base.\n\nThe character, series, brand and product images are AI-generated demo content. Prices, specifications and availability are for feature demonstration only.",
+    "specNote": null
+   },
+   "ja": {
+    "title": "大豆のゆりかご獣",
+    "description": "AI生成のコンセプト画像｜展示用商品\n\n「大豆のゆりかご獣」は『虹薬街の小市』に収録された、紙瓦工房のPVC完成品コンセプトモデルです。展示設定は高さ約17cm、展示用台座付き。\n\nキャラクター・シリーズ・ブランド・商品画像はAIで生成した展示用コンテンツです。価格・仕様・在庫状況は機能デモ用です。",
+    "specNote": null
+   }
+  },
+  {
+   "sourceSha": "9ffe125d917468b84c1116a02179e70d264ed56f36a2a143674349f75b5e2af1",
+   "sourceTitle": "藍莓短跑員",
+   "review": "CLAUDE_DRAFT",
+   "en": {
+    "title": "Blueberry Sprinter",
+    "description": "AI-generated concept image | Demo product\n\n\"Blueberry Sprinter\" is a Garage Kit Statue concept piece from the Moon Hill Orchard Post series by Mossprint Toy Lab. Displayed at approx. 23 cm tall, with a display base.\n\nThe character, series, brand and product images are AI-generated demo content. Prices, specifications and availability are for feature demonstration only.",
+    "specNote": null
+   },
+   "ja": {
+    "title": "ブルーベリーの短距離走者",
+    "description": "AI生成のコンセプト画像｜展示用商品\n\n「ブルーベリーの短距離走者」は『月丘果樹園郵便隊』に収録された、苔印玩研のガレージキット・スタチューコンセプトモデルです。展示設定は高さ約23cm、展示用台座付き。\n\nキャラクター・シリーズ・ブランド・商品画像はAIで生成した展示用コンテンツです。価格・仕様・在庫状況は機能デモ用です。",
+    "specNote": null
+   }
+  },
+  {
+   "sourceSha": "eb9d65d926cc96356400784345318741f06d27bb7ad034ca17050305cbed5cfc",
+   "sourceTitle": "綠銅峽礁員",
+   "review": "CLAUDE_DRAFT",
+   "en": {
+    "title": "Verdigris Gorge Reef Keeper",
+    "description": "AI-generated concept image | Demo product\n\n\"Verdigris Gorge Reef Keeper\" is a Garage Kit Statue concept piece from the Mist Reef Beacons series by Alongstring Works. Displayed at approx. 23 cm tall, with a display base.\n\nThe character, series, brand and product images are AI-generated demo content. Prices, specifications and availability are for feature demonstration only.",
+    "specNote": null
+   },
+   "ja": {
+    "title": "緑青の峡礁番",
+    "description": "AI生成のコンセプト画像｜展示用商品\n\n「緑青の峡礁番」は『霧礁ビーコン』に収録された、沿弦造物のガレージキット・スタチューコンセプトモデルです。展示設定は高さ約23cm、展示用台座付き。\n\nキャラクター・シリーズ・ブランド・商品画像はAIで生成した展示用コンテンツです。価格・仕様・在庫状況は機能デモ用です。",
+    "specNote": null
+   }
+  },
+  {
+   "sourceSha": "792b93ce5814f1c605aa07863388edcee066f62bffa0646b882b692ac120056a",
+   "sourceTitle": "光井礦角羊",
+   "review": "CLAUDE_DRAFT",
+   "en": {
+    "title": "Light Well Mine Horned Sheep",
+    "description": "AI-generated concept image | Demo product\n\n\"Light Well Mine Horned Sheep\" is a Garage Kit Statue concept piece from the Windsand Station series by Salt Hill Model Club. Displayed at approx. 23 cm tall, with a display base.\n\nThe character, series, brand and product images are AI-generated demo content. Prices, specifications and availability are for feature demonstration only.",
+    "specNote": null
+   },
+   "ja": {
+    "title": "光井の鉱角ヒツジ",
+    "description": "AI生成のコンセプト画像｜展示用商品\n\n「光井の鉱角ヒツジ」は『風砂駅』に収録された、塩丘模型社のガレージキット・スタチューコンセプトモデルです。展示設定は高さ約23cm、展示用台座付き。\n\nキャラクター・シリーズ・ブランド・商品画像はAIで生成した展示用コンテンツです。価格・仕様・在庫状況は機能デモ用です。",
+    "specNote": null
+   }
+  },
+  {
+   "sourceSha": "83a416073bbdf739c560d2da6e4fe407e75d76e92e47e7dbaa701ab61661d306",
+   "sourceTitle": "鵝卵花信貂",
+   "review": "CLAUDE_DRAFT",
+   "en": {
+    "title": "Pebble Flower Letter Marten",
+    "description": "AI-generated concept image | Demo product\n\n\"Pebble Flower Letter Marten\" is a Garage Kit Statue concept piece from the Glasswood Moss Society series by Mossprint Toy Lab. Displayed at approx. 23 cm tall, with a display base.\n\nThe character, series, brand and product images are AI-generated demo content. Prices, specifications and availability are for feature demonstration only.",
+    "specNote": null
+   },
+   "ja": {
+    "title": "小石の花便りテン",
+    "description": "AI生成のコンセプト画像｜展示用商品\n\n「小石の花便りテン」は『ガラス林苔社』に収録された、苔印玩研のガレージキット・スタチューコンセプトモデルです。展示設定は高さ約23cm、展示用台座付き。\n\nキャラクター・シリーズ・ブランド・商品画像はAIで生成した展示用コンテンツです。価格・仕様・在庫状況は機能デモ用です。",
+    "specNote": null
+   }
+  },
+  {
+   "sourceSha": "aec5943aebcfd4094616079f68a20115469d595aac629f104ea86eeea0488c07",
+   "sourceTitle": "折紙天線貓",
+   "review": "CLAUDE_DRAFT",
+   "en": {
+    "title": "Origami Antenna Cat",
+    "description": "AI-generated concept image | Demo product\n\n\"Origami Antenna Cat\" is a Garage Kit Statue concept piece from the Foldcloud Astronomy Club series by Starprism Lab. Displayed at approx. 23 cm tall, with a display base.\n\nThe character, series, brand and product images are AI-generated demo content. Prices, specifications and availability are for feature demonstration only.",
+    "specNote": null
+   },
+   "ja": {
+    "title": "折り紙アンテナのネコ",
+    "description": "AI生成のコンセプト画像｜展示用商品\n\n「折り紙アンテナのネコ」は『折雲天文部』に収録された、星稜ラボのガレージキット・スタチューコンセプトモデルです。展示設定は高さ約23cm、展示用台座付き。\n\nキャラクター・シリーズ・ブランド・商品画像はAIで生成した展示用コンテンツです。価格・仕様・在庫状況は機能デモ用です。",
+    "specNote": null
+   }
+  },
+  {
+   "sourceSha": "1c73cb80896b2ae02db1dafc4b72d3072852c8888efcc64de7143765be6f3354",
+   "sourceTitle": "琥珀暖瓶鼴",
+   "review": "CLAUDE_DRAFT",
+   "en": {
+    "title": "Amber Thermos Mole",
+    "description": "AI-generated concept image | Demo product\n\n\"Amber Thermos Mole\" is a Garage Kit Statue concept piece from the Winter Coal Repair Hall series by Paper Tile Workshop. Displayed at approx. 23 cm tall, with a display base.\n\nThe character, series, brand and product images are AI-generated demo content. Prices, specifications and availability are for feature demonstration only.",
+    "specNote": null
+   },
+   "ja": {
+    "title": "琥珀の湯たんぽモグラ",
+    "description": "AI生成のコンセプト画像｜展示用商品\n\n「琥珀の湯たんぽモグラ」は『冬炭修理庁』に収録された、紙瓦工房のガレージキット・スタチューコンセプトモデルです。展示設定は高さ約23cm、展示用台座付き。\n\nキャラクター・シリーズ・ブランド・商品画像はAIで生成した展示用コンテンツです。価格・仕様・在庫状況は機能デモ用です。",
+    "specNote": null
+   }
+  },
+  {
+   "sourceSha": "e46bb3540048d3ce1d15654b177733666a8b7ba626166b23dadaa6e180322312",
+   "sourceTitle": "慢針屋脊猿",
+   "review": "CLAUDE_DRAFT",
+   "en": {
+    "title": "Slow Stitch Rooftop Ape",
+    "description": "AI-generated concept image | Demo product\n\n\"Slow Stitch Rooftop Ape\" is a Garage Kit Statue concept piece from the Copper Rain Clocktown series by Alongstring Works. Displayed at approx. 23 cm tall, with a display base.\n\nThe character, series, brand and product images are AI-generated demo content. Prices, specifications and availability are for feature demonstration only.",
+    "specNote": null
+   },
+   "ja": {
+    "title": "ゆっくり針の屋根猿",
+    "description": "AI生成のコンセプト画像｜展示用商品\n\n「ゆっくり針の屋根猿」は『銅雨の時計城』に収録された、沿弦造物のガレージキット・スタチューコンセプトモデルです。展示設定は高さ約23cm、展示用台座付き。\n\nキャラクター・シリーズ・ブランド・商品画像はAIで生成した展示用コンテンツです。価格・仕様・在庫状況は機能デモ用です。",
+    "specNote": null
+   }
+  },
+  {
+   "sourceSha": "8749218c8719c5ac5e8617a12c8987a2fca9e688ebabbf34bfae15eb9dbec234",
+   "sourceTitle": "杏雲洗碗獺",
+   "review": "CLAUDE_DRAFT",
+   "en": {
+    "title": "Apricot Cloud Dishwashing Otter",
+    "description": "AI-generated concept image | Demo product\n\n\"Apricot Cloud Dishwashing Otter\" is a Garage Kit Statue concept piece from the Rainbow Apothecary Street Market series by Paper Tile Workshop. Displayed at approx. 23 cm tall, with a display base.\n\nThe character, series, brand and product images are AI-generated demo content. Prices, specifications and availability are for feature demonstration only.",
+    "specNote": null
+   },
+   "ja": {
+    "title": "杏雲の皿洗いカワウソ",
+    "description": "AI生成のコンセプト画像｜展示用商品\n\n「杏雲の皿洗いカワウソ」は『虹薬街の小市』に収録された、紙瓦工房のガレージキット・スタチューコンセプトモデルです。展示設定は高さ約23cm、展示用台座付き。\n\nキャラクター・シリーズ・ブランド・商品画像はAIで生成した展示用コンテンツです。価格・仕様・在庫状況は機能デモ用です。",
+    "specNote": null
+   }
+  },
+  {
+   "sourceSha": "a65a7f98a5906ae851d5b2329caa019d46145a8b9d0bf425a3ff2370649c58f5",
+   "sourceTitle": "蜜棗風箏手",
+   "review": "CLAUDE_DRAFT",
+   "en": {
+    "title": "Candied Date Kite Flyer",
+    "description": "AI-generated concept image | Demo product\n\n\"Candied Date Kite Flyer\" is a PVC Finished Figure concept piece from the Moon Hill Orchard Post series by Mossprint Toy Lab. Displayed at approx. 19 cm tall, with a display base.\n\nThe character, series, brand and product images are AI-generated demo content. Prices, specifications and availability are for feature demonstration only.",
+    "specNote": null
+   },
+   "ja": {
+    "title": "蜜棗の凧揚げ",
+    "description": "AI生成のコンセプト画像｜展示用商品\n\n「蜜棗の凧揚げ」は『月丘果樹園郵便隊』に収録された、苔印玩研のPVC完成品コンセプトモデルです。展示設定は高さ約19cm、展示用台座付き。\n\nキャラクター・シリーズ・ブランド・商品画像はAIで生成した展示用コンテンツです。価格・仕様・在庫状況は機能デモ用です。",
+    "specNote": null
+   }
+  },
+  {
+   "sourceSha": "32167ceff991704803ea8b2a269b5ae3670a55c34e880619413146cfa2b99459",
+   "sourceTitle": "低雲渡輪手",
+   "review": "CLAUDE_DRAFT",
+   "en": {
+    "title": "Low Cloud Ferry Hand",
+    "description": "AI-generated concept image | Demo product\n\n\"Low Cloud Ferry Hand\" is a PVC Finished Figure concept piece from the Mist Reef Beacons series by Alongstring Works. Displayed at approx. 19 cm tall, with a display base.\n\nThe character, series, brand and product images are AI-generated demo content. Prices, specifications and availability are for feature demonstration only.",
+    "specNote": null
+   },
+   "ja": {
+    "title": "低雲の渡し船乗り",
+    "description": "AI生成のコンセプト画像｜展示用商品\n\n「低雲の渡し船乗り」は『霧礁ビーコン』に収録された、沿弦造物のPVC完成品コンセプトモデルです。展示設定は高さ約19cm、展示用台座付き。\n\nキャラクター・シリーズ・ブランド・商品画像はAIで生成した展示用コンテンツです。価格・仕様・在庫状況は機能デモ用です。",
+    "specNote": null
+   }
+  },
+  {
+   "sourceSha": "731234963d9fa6c23595d972d465d6616b14921fbd57db6e7f5be1e931f1361c",
+   "sourceTitle": "黃昏票亭貓",
+   "review": "CLAUDE_DRAFT",
+   "en": {
+    "title": "Twilight Ticket Booth Cat",
+    "description": "AI-generated concept image | Demo product\n\n\"Twilight Ticket Booth Cat\" is a PVC Finished Figure concept piece from the Windsand Station series by Salt Hill Model Club. Displayed at approx. 19 cm tall, with a display base.\n\nThe character, series, brand and product images are AI-generated demo content. Prices, specifications and availability are for feature demonstration only.",
+    "specNote": null
+   },
+   "ja": {
+    "title": "黄昏の切符売りネコ",
+    "description": "AI生成のコンセプト画像｜展示用商品\n\n「黄昏の切符売りネコ」は『風砂駅』に収録された、塩丘模型社のPVC完成品コンセプトモデルです。展示設定は高さ約19cm、展示用台座付き。\n\nキャラクター・シリーズ・ブランド・商品画像はAIで生成した展示用コンテンツです。価格・仕様・在庫状況は機能デモ用です。",
+    "specNote": null
+   }
+  },
+  {
+   "sourceSha": "3974ce1957ff538b701f11b4387f19d026ad437dc077c5f5131c5bd4fecfd2d0",
+   "sourceTitle": "暮葉藏書蟲",
+   "review": "CLAUDE_DRAFT",
+   "en": {
+    "title": "Dusk Leaf Bookworm",
+    "description": "AI-generated concept image | Demo product\n\n\"Dusk Leaf Bookworm\" is a PVC Finished Figure concept piece from the Glasswood Moss Society series by Mossprint Toy Lab. Displayed at approx. 19 cm tall, with a display base.\n\nThe character, series, brand and product images are AI-generated demo content. Prices, specifications and availability are for feature demonstration only.",
+    "specNote": null
+   },
+   "ja": {
+    "title": "暮れ葉の蔵書ムシ",
+    "description": "AI生成のコンセプト画像｜展示用商品\n\n「暮れ葉の蔵書ムシ」は『ガラス林苔社』に収録された、苔印玩研のPVC完成品コンセプトモデルです。展示設定は高さ約19cm、展示用台座付き。\n\nキャラクター・シリーズ・ブランド・商品画像はAIで生成した展示用コンテンツです。価格・仕様・在庫状況は機能デモ用です。",
+    "specNote": null
+   }
+  },
+  {
+   "sourceSha": "cad5d1cb5cd0e1a55ffa90bdc3427903f691603ccf6ae02e305c4c4f91ceb970",
+   "sourceTitle": "光輪日蝕獸",
+   "review": "CLAUDE_DRAFT",
+   "en": {
+    "title": "Halo Eclipse Beast",
+    "description": "AI-generated concept image | Demo product\n\n\"Halo Eclipse Beast\" is a PVC Finished Figure concept piece from the Foldcloud Astronomy Club series by Starprism Lab. Displayed at approx. 19 cm tall, with a display base.\n\nThe character, series, brand and product images are AI-generated demo content. Prices, specifications and availability are for feature demonstration only.",
+    "specNote": null
+   },
+   "ja": {
+    "title": "光輪の日食獣",
+    "description": "AI生成のコンセプト画像｜展示用商品\n\n「光輪の日食獣」は『折雲天文部』に収録された、星稜ラボのPVC完成品コンセプトモデルです。展示設定は高さ約19cm、展示用台座付き。\n\nキャラクター・シリーズ・ブランド・商品画像はAIで生成した展示用コンテンツです。価格・仕様・在庫状況は機能デモ用です。",
+    "specNote": null
+   }
+  },
+  {
+   "sourceSha": "20eccbdfc47eb9da365e0858ebcf94cb714dc8022151517bdf11012df06709df",
+   "sourceTitle": "銅絲燙衣匠",
+   "review": "CLAUDE_DRAFT",
+   "en": {
+    "title": "Copper Wire Ironing Smith",
+    "description": "AI-generated concept image | Demo product\n\n\"Copper Wire Ironing Smith\" is a PVC Finished Figure concept piece from the Winter Coal Repair Hall series by Paper Tile Workshop. Displayed at approx. 19 cm tall, with a display base.\n\nThe character, series, brand and product images are AI-generated demo content. Prices, specifications and availability are for feature demonstration only.",
+    "specNote": null
+   },
+   "ja": {
+    "title": "銅線のアイロン職人",
+    "description": "AI生成のコンセプト画像｜展示用商品\n\n「銅線のアイロン職人」は『冬炭修理庁』に収録された、紙瓦工房のPVC完成品コンセプトモデルです。展示設定は高さ約19cm、展示用台座付き。\n\nキャラクター・シリーズ・ブランド・商品画像はAIで生成した展示用コンテンツです。価格・仕様・在庫状況は機能デモ用です。",
+    "specNote": null
+   }
+  },
+  {
+   "sourceSha": "8f652ed4ecc81cf611bd3523d8854410245ca0fc5160614faba3a50b9bcf0212",
+   "sourceTitle": "黃銅晨霧鹿",
+   "review": "CLAUDE_DRAFT",
+   "en": {
+    "title": "Brass Morning Mist Deer",
+    "description": "AI-generated concept image | Demo product\n\n\"Brass Morning Mist Deer\" is a PVC Finished Figure concept piece from the Copper Rain Clocktown series by Alongstring Works. Displayed at approx. 19 cm tall, with a display base.\n\nThe character, series, brand and product images are AI-generated demo content. Prices, specifications and availability are for feature demonstration only.",
+    "specNote": null
+   },
+   "ja": {
+    "title": "真鍮の朝霧シカ",
+    "description": "AI生成のコンセプト画像｜展示用商品\n\n「真鍮の朝霧シカ」は『銅雨の時計城』に収録された、沿弦造物のPVC完成品コンセプトモデルです。展示設定は高さ約19cm、展示用台座付き。\n\nキャラクター・シリーズ・ブランド・商品画像はAIで生成した展示用コンテンツです。価格・仕様・在庫状況は機能デモ用です。",
+    "specNote": null
+   }
+  }
+ ],
+ "masters": [
+  {
+   "kind": "BRAND",
+   "sourceName": "苔印玩研",
+   "en": {
+    "name": "Mossprint Toy Lab"
+   },
+   "ja": {
+    "name": "苔印玩研"
+   },
+   "review": "CLAUDE_DRAFT"
+  },
+  {
+   "kind": "BRAND",
+   "sourceName": "沿弦造物",
+   "en": {
+    "name": "Alongstring Works"
+   },
+   "ja": {
+    "name": "沿弦造物"
+   },
+   "review": "CLAUDE_DRAFT"
+  },
+  {
+   "kind": "BRAND",
+   "sourceName": "鹽丘模型社",
+   "en": {
+    "name": "Salt Hill Model Club"
+   },
+   "ja": {
+    "name": "塩丘模型社"
+   },
+   "review": "CLAUDE_DRAFT"
+  },
+  {
+   "kind": "BRAND",
+   "sourceName": "紙瓦作坊",
+   "en": {
+    "name": "Paper Tile Workshop"
+   },
+   "ja": {
+    "name": "紙瓦工房"
+   },
+   "review": "CLAUDE_DRAFT"
+  },
+  {
+   "kind": "BRAND",
+   "sourceName": "星棱實驗室",
+   "en": {
+    "name": "Starprism Lab"
+   },
+   "ja": {
+    "name": "星稜ラボ"
+   },
+   "review": "CLAUDE_DRAFT"
+  },
+  {
+   "kind": "WORK",
+   "sourceName": "月丘果園郵隊",
+   "en": {
+    "name": "Moon Hill Orchard Post"
+   },
+   "ja": {
+    "name": "月丘果樹園郵便隊"
+   },
+   "review": "CLAUDE_DRAFT"
+  },
+  {
+   "kind": "WORK",
+   "sourceName": "霧礁信標",
+   "en": {
+    "name": "Mist Reef Beacons"
+   },
+   "ja": {
+    "name": "霧礁ビーコン"
+   },
+   "review": "CLAUDE_DRAFT"
+  },
+  {
+   "kind": "WORK",
+   "sourceName": "風砂車站",
+   "en": {
+    "name": "Windsand Station"
+   },
+   "ja": {
+    "name": "風砂駅"
+   },
+   "review": "CLAUDE_DRAFT"
+  },
+  {
+   "kind": "WORK",
+   "sourceName": "折雲天文部",
+   "en": {
+    "name": "Foldcloud Astronomy Club"
+   },
+   "ja": {
+    "name": "折雲天文部"
+   },
+   "review": "CLAUDE_DRAFT"
+  },
+  {
+   "kind": "WORK",
+   "sourceName": "冬炭修理廳",
+   "en": {
+    "name": "Winter Coal Repair Hall"
+   },
+   "ja": {
+    "name": "冬炭修理庁"
+   },
+   "review": "CLAUDE_DRAFT"
+  },
+  {
+   "kind": "WORK",
+   "sourceName": "銅雨鐘城",
+   "en": {
+    "name": "Copper Rain Clocktown"
+   },
+   "ja": {
+    "name": "銅雨の時計城"
+   },
+   "review": "CLAUDE_DRAFT"
+  },
+  {
+   "kind": "WORK",
+   "sourceName": "虹藥街小集",
+   "en": {
+    "name": "Rainbow Apothecary Street Market"
+   },
+   "ja": {
+    "name": "虹薬街の小市"
+   },
+   "review": "CLAUDE_DRAFT"
+  },
+  {
+   "kind": "WORK",
+   "sourceName": "玻璃林苔社",
+   "en": {
+    "name": "Glasswood Moss Society"
+   },
+   "ja": {
+    "name": "ガラス林苔社"
+   },
+   "review": "CLAUDE_DRAFT"
+  },
+  {
+   "kind": "CATEGORY",
+   "sourceName": "景品・盒玩",
+   "en": {
+    "name": "Prize & Blind Box"
+   },
+   "ja": {
+    "name": "プライズ・食玩"
+   },
+   "review": "CLAUDE_DRAFT"
+  },
+  {
+   "kind": "CATEGORY",
+   "sourceName": "PVC 完成品",
+   "en": {
+    "name": "PVC Finished Figure"
+   },
+   "ja": {
+    "name": "PVC完成品"
+   },
+   "review": "CLAUDE_DRAFT"
+  },
+  {
+   "kind": "CATEGORY",
+   "sourceName": "可動模型",
+   "en": {
+    "name": "Action Figure"
+   },
+   "ja": {
+    "name": "可動フィギュア"
+   },
+   "review": "CLAUDE_DRAFT"
+  },
+  {
+   "kind": "CATEGORY",
+   "sourceName": "GK 雕像",
+   "en": {
+    "name": "Garage Kit Statue"
+   },
+   "ja": {
+    "name": "ガレージキット・スタチュー"
+   },
+   "review": "CLAUDE_DRAFT"
+  }
+ ]
+}
