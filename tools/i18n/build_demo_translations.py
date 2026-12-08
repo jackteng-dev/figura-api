@@ -52,9 +52,15 @@ def main():
                 assert utf16_len(v) <= LIMITS[k], (p['title'], k)
             entry[loc] = {'title': t[loc], 'description': desc, 'specNote': None}
         out['products'].append(entry)
-    for kind, items in masters.items():
-        for zh, tr in items.items():
-            out['masters'].append({'kind': kind, 'sourceName': zh, 'en': {'name': tr['en']}, 'ja': {'name': tr['ja']}, 'review': 'CLAUDE_DRAFT'})
+    # Only masters present in the source export; glossary gaps and leftovers are reported, not hidden.
+    wanted = {(m['kind'], m['name']) for m in src.get('masters', [])}
+    for kind, name in sorted(wanted):
+        tr = masters.get(kind, {}).get(name)
+        if not tr:
+            skipped.append((f'{kind}:{name}', 'no glossary entry for master')); continue
+        out['masters'].append({'kind': kind, 'sourceName': name, 'en': {'name': tr['en']}, 'ja': {'name': tr['ja']}, 'review': 'CLAUDE_DRAFT'})
+    extra = sorted((k, n) for k, items in masters.items() for n in items if (k, n) not in wanted)
+    for k, n in extra: print('  glossary master not in source (ignored):', k, n)
     json.dump(out, open(a.out, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
     print(f"products {len(out['products'])}, masters {len(out['masters'])}, skipped {len(skipped)}")
     for s in skipped: print('  skip', *s)

@@ -22,4 +22,11 @@ class OllamaAiProviderTest {
     @Test void totalDeadlineIncludesSlowResponseBody() {fake.slowBody=true;assertTimeoutPreemptively(Duration.ofSeconds(2),()->assertThrows(IllegalStateException.class,()->provider.chatJson("s","u",AiModelOutput.SUMMARY)));}
     @Test void delayedHeadersTimeoutAndSuccessResetsConsecutiveFailureCounter() {fake.status=500;assertThrows(IllegalStateException.class,()->provider.embed(List.of("a")));assertThrows(IllegalStateException.class,()->provider.embed(List.of("a")));fake.status=200;provider.embed(List.of("a"));fake.delayMs=300;assertThrows(IllegalStateException.class,()->provider.chatJson("s","u",AiModelOutput.SUMMARY));assertFalse(provider.circuitOpen());}
     @Test void rejectsInconsistentDimensionsAndZeroVectors(){fake.embedding=s->new float[]{0,0};assertThrows(IllegalStateException.class,()->provider.embed(List.of("a")));}
+    @Test void sameRoleSuccessResetsItsOwnFailureCount(){
+        fake.chat=r->"not json";for(int i=0;i<2;i++)assertThrows(IllegalStateException.class,()->provider.chatJson("s","u",AiModelOutput.SUMMARY));
+        fake.reset();provider.chatJson("s","u",AiModelOutput.SUMMARY);// success on CHAT clears CHAT failures
+        fake.chat=r->"not json";for(int i=0;i<2;i++)assertThrows(IllegalStateException.class,()->provider.chatJson("s","u",AiModelOutput.SUMMARY));
+        assertFalse(provider.circuitOpen(AiSettings.Role.CHAT),"2+2 failures separated by a success never reach 3 consecutive");
+        assertThrows(IllegalStateException.class,()->provider.chatJson("s","u",AiModelOutput.SUMMARY));assertTrue(provider.circuitOpen(AiSettings.Role.CHAT));
+    }
 }

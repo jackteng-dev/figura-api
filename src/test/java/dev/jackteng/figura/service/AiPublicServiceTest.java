@@ -20,7 +20,8 @@ class AiPublicServiceTest {
     @Test void inputBoundsUseTrimmedUnicodeAndRejectBadLimits(){assertEquals("字",AiPublicService.text(" 字 ",1,1));assertThrows(org.springframework.web.server.ResponseStatusException.class,()->service().semantic(" ",20));assertThrows(org.springframework.web.server.ResponseStatusException.class,()->service().semantic("字".repeat(201),20));assertThrows(org.springframework.web.server.ResponseStatusException.class,()->service().semantic("字",41));assertThrows(org.springframework.web.server.ResponseStatusException.class,()->service().ask("字"));assertThrows(org.springframework.web.server.ResponseStatusException.class,()->service().ask("字".repeat(501)));}
     @Test void partialIndexBelowCoverageFallsBackAndExactThresholdAnswers(){
         enabled();when(catalog.aiKeywordSearch(anyString(),anyInt())).thenReturn(List.of());
-        when(index.vectors("embed")).thenReturn(List.of(new AiIndexStore.Vector("public",new float[]{1,0})));doReturn(List.of(new float[]{1,0})).when(provider).embed(anyList());
+        var nine=new ArrayList<AiIndexStore.Vector>();for(int i=0;i<9;i++)nine.add(new AiIndexStore.Vector("p"+i,new float[]{1,0}));
+        when(index.vectors("embed")).thenReturn(nine);doReturn(List.of(new float[]{1,0})).when(provider).embed(anyList());
         when(catalog.publicViews(anyList())).thenReturn(Map.of());
         when(index.coverage("embed")).thenReturn(new AiIndexStore.Coverage(8,10));// ceil(10*0.9)=9 > 8
         assertEquals("NOT_INDEXED",service().semantic("Shop",20).fallbackReason());verify(provider,never()).embed(anyList());
@@ -28,5 +29,7 @@ class AiPublicServiceTest {
         assertEquals("SEMANTIC",service().semantic("Shop",20).mode());
         env.withProperty("shop.ai.embed-index-key","embed-v2");when(index.vectors("embed-v2")).thenReturn(List.of(new AiIndexStore.Vector("public",new float[]{1,0,0})));when(index.coverage("embed-v2")).thenReturn(new AiIndexStore.Coverage(10,10));
         assertEquals("NOT_INDEXED",service().semantic("Shop",20).fallbackReason(),"query dimension differs from stored vectors");
+        env.withProperty("shop.ai.embed-index-key","embed");when(index.coverage("embed")).thenReturn(new AiIndexStore.Coverage(20001,20001));
+        assertEquals("NOT_INDEXED",service().semantic("Shop",20).fallbackReason(),"more indexed rows than can be ranked in memory");
     }
 }

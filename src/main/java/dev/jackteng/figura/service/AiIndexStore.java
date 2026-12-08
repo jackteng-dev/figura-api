@@ -72,7 +72,7 @@ public class AiIndexStore {
         String from=" FROM product_embedding e JOIN catalog_product p ON p.id=e.product_id AND p.status='PUBLISHED' WHERE BINARY e.model=?";
         var next=db.queryForMap("SELECT COUNT(*) n,MAX(e.updated_at) t,BIT_XOR(CRC32(e.product_id)) x,SUM(CRC32(e.product_id)) y"+from,model);
         if(!model.equals(stampModel)||!next.equals(stamp)) {
-            var loaded=db.query("SELECT e.product_id,e.dim,e.vector"+from+" ORDER BY e.product_id LIMIT 20000",(r,n)->{var v=AiVectors.decode(r.getBytes(3));if(v.length!=r.getInt(2))throw new IllegalArgumentException("Invalid vector dimension");return new Vector(r.getString(1),v);},model);
+            var loaded=db.query("SELECT e.product_id,e.dim,e.vector"+from+" ORDER BY e.product_id LIMIT "+MAX_VECTORS,(r,n)->{var v=AiVectors.decode(r.getBytes(3));if(v.length!=r.getInt(2))throw new IllegalArgumentException("Invalid vector dimension");return new Vector(r.getString(1),v);},model);
             cache=List.copyOf(loaded);stamp=next;stampModel=model;
         }return cache;
     }
@@ -90,15 +90,10 @@ public class AiIndexStore {
     public List<Image> images(){return db.query("SELECT s.* FROM product_image_signature s JOIN product_image_cover c ON c.product_id=s.product_id AND c.image_id=s.image_id JOIN catalog_product p ON p.id=s.product_id AND p.status='PUBLISHED' WHERE s.algo_version=? ORDER BY s.product_id LIMIT 20000",(r,n)->new Image(r.getString("product_id"),r.getString("image_id"),AiImageSignature.decode(r.getLong("dhash"),r.getBytes("histogram"))),AiImageSignature.VERSION);}
     public long publishedCount(){return db.queryForObject("SELECT COUNT(*) FROM catalog_product WHERE status='PUBLISHED'",Long.class);}
     public record Coverage(long indexed,long published) {}
-    private Coverage coverage;private String coverageModel;private long coverageAt;
-    /** Indexed published products under exactly this key vs all published products; cached 30 s (searches are frequent, counts change slowly). */
-    public synchronized Coverage coverage(String model){
-        long now=System.nanoTime();
-        if(coverage==null||!model.equals(coverageModel)||now-coverageAt>30_000_000_000L){
-            coverage=new Coverage(db.queryForObject("SELECT COUNT(*) FROM product_embedding e JOIN catalog_product p ON p.id=e.product_id AND p.status='PUBLISHED' WHERE BINARY e.model=?",Long.class,model),publishedCount());
-            coverageModel=model;coverageAt=now;
-        }
-        return coverage;
+    /** Indexed published products under exactly this key vs all published products. Two COUNTs per call, no cache: never stale. */
+    public Coverage coverage(String model){
+        return new Coverage(db.queryForObject("SELECT COUNT(*) FROM product_embedding e JOIN catalog_product p ON p.id=e.product_id AND p.status='PUBLISHED' WHERE BINARY e.model=?",Long.class,model),publishedCount());
     }
+    public static final int MAX_VECTORS=20000;
     public Map<String,Long> counts(String model){return Map.of("productEmbeddings",db.queryForObject("SELECT COUNT(*) FROM product_embedding e JOIN catalog_product p ON p.id=e.product_id AND p.status='PUBLISHED' WHERE BINARY e.model=?",Long.class,model),"policyChunks",db.queryForObject("SELECT COUNT(*) FROM ai_knowledge_chunk c JOIN site_page p ON p.slug=c.slug AND p.kind='POLICY' AND p.published_revision=c.revision WHERE BINARY c.model=?",Long.class,model),"imageSignatures",db.queryForObject("SELECT COUNT(*) FROM product_image_signature s JOIN product_image_cover c ON c.image_id=s.image_id AND c.product_id=s.product_id JOIN catalog_product p ON p.id=s.product_id AND p.status='PUBLISHED' WHERE s.algo_version=?",Long.class,AiImageSignature.VERSION));}
 }

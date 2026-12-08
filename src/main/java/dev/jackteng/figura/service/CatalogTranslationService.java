@@ -83,20 +83,23 @@ public class CatalogTranslationService {
     }
     public boolean hasTitle(String id,String lang) {return !locale(lang).equals("zh-Hant")&&translation("PRODUCT",id,lang).title()!=null;}
     @Transactional(isolation=Isolation.READ_COMMITTED) public Applied product(String id,String lang,ProductWrite in,CustomUserDetails actor) {
-        return save("PRODUCT",id,lang,in.requestId(),in.expectedVersion(),text(in.title(),120),text(in.description(),8000),text(in.specNote(),2000),null,actor);
+        return save("PRODUCT",id,lang,in.requestId(),in.expectedVersion(),text(in.title(),120),text(in.description(),8000),text(in.specNote(),2000),null,in.expectedSourceSha256(),actor);
     }
     @Transactional(isolation=Isolation.READ_COMMITTED) public Applied master(String id,String lang,MasterWrite in,CustomUserDetails actor) {
-        return save("MASTER",id,lang,in.requestId(),in.expectedVersion(),null,null,null,text(in.name(),100),actor);
+        return save("MASTER",id,lang,in.requestId(),in.expectedVersion(),null,null,null,text(in.name(),100),in.expectedSourceName(),actor);
     }
-    private Applied save(String type,String id,String lang,String request,int expected,String title,String description,String specNote,String name,CustomUserDetails actor) {
+    private Applied save(String type,String id,String lang,String request,int expected,String title,String description,String specNote,String name,String expectedSource,CustomUserDetails actor) {
         writableLocale(lang);if(expected<0)throw fail(400,"版本不正確");
         support.authorize(actor,type.equals("PRODUCT")?"i18n.write":"i18n.write.masters");masters.lock();target(type,id,true);
-        String fp=support.hash(type,id,lang,expected,title,description,specNote,name);
+        // Absent expectedSource keeps the original fingerprint, so earlier request ids replay unchanged.
+        String fp=expectedSource==null?support.hash(type,id,lang,expected,title,description,specNote,name):support.hash(type,id,lang,expected,title,description,specNote,name,"SOURCE",expectedSource);
         var prior=db.queryForList("SELECT actor_id,fingerprint,result_json FROM catalog_translation_event WHERE request_id=?",request);
         if(!prior.isEmpty()) {
             var r=prior.get(0);if(((Number)r.get("actor_id")).intValue()!=actor.getId()||!fp.equals(r.get("fingerprint")))throw fail(409,"操作編號已用於不同內容");
             return new Applied(decode((String)r.get("result_json")),true);
         }
+        // Both target rows are locked above (masters.lock + target FOR UPDATE), so the Chinese source cannot change before commit.
+        if(expectedSource!=null&&!expectedSource.equals(currentSource(type,id)))throw fail(409,"SOURCE_CHANGED");
         var before=translation(type,id,lang);if(before.version()!=expected)throw fail(409,"譯文版本已變更，請重新載入");
         if(expected==Integer.MAX_VALUE)throw fail(409,"版本已達上限");
         if(type.equals("PRODUCT"))db.update("INSERT INTO product_translation(product_id,locale,title,description,spec_note,version,updated_by) VALUES(?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE title=VALUES(title),description=VALUES(description),spec_note=VALUES(spec_note),version=VALUES(version),updated_by=VALUES(updated_by),updated_at=CURRENT_TIMESTAMP(6)",id,lang,title,description,specNote,expected+1,actor.getId());
@@ -108,6 +111,15 @@ public class CatalogTranslationService {
         try {append(request,actor.getId(),type,id,lang,expected,fp,after);}
         catch(DuplicateKeyException e) {throw fail(409,"操作編號已用於不同內容");}
         return new Applied(after,false);
+    }
+    /** Product: SHA-256 of the compact JSON ["title","description","specNote"] (null as ""); master: its exact name. */
+    String currentSource(String type,String id){
+        if(type.equals("PRODUCT")){
+            var r=db.queryForMap("SELECT title,description,spec_note FROM catalog_product WHERE id=?",id);
+            try{return ImageDecoder.sha(new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsBytes(java.util.Arrays.asList(java.util.Objects.toString(r.get("title"),""),java.util.Objects.toString(r.get("description"),""),java.util.Objects.toString(r.get("spec_note"),""))));}
+            catch(com.fasterxml.jackson.core.JsonProcessingException e){throw new IllegalStateException(e);}
+        }
+        return db.queryForObject("SELECT name FROM "+masterTable(id,false)+" WHERE id=?",String.class,id);
     }
     private Translation decode(String value) {
         var r=(Map<?,?>)support.decode(value);return new Translation((String)r.get("locale"),(String)r.get("title"),(String)r.get("description"),(String)r.get("specNote"),(String)r.get("name"),((Number)r.get("version")).intValue());
