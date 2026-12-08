@@ -21,6 +21,7 @@ public class AiAdminService {
     private static void uuid(String id){try{if(!UUID.fromString(id).toString().equals(id))throw new IllegalArgumentException();}catch(RuntimeException e){throw ReviewService.fail(400,"操作編號不正確");}}
     private String encode(Object value){try{return json.writeValueAsString(value);}catch(Exception e){throw new IllegalStateException("Cannot encode AI data");}}
     private JsonNode node(Object value){try{return AiModelOutput.parse(json,value.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));}catch(Exception e){throw new IllegalStateException("Invalid stored AI data");}}
+    private String providerName(AiSettings.Role role){try{return settings.provider(role);}catch(RuntimeException e){return "INVALID";}}
     public record Draft(String id,String requestId,int actorId,String actorUsername,String productId,JsonNode output,String model,Object createdAt) {}
     private Draft draft(Map<String,Object> r){return new Draft((String)r.get("id"),(String)r.get("request_id"),((Number)r.get("actor_id")).intValue(),(String)r.get("username"),(String)r.get("product_id"),node(r.get("output")),(String)r.get("model"),r.get("created_at"));}
     /** Store calendar: relative dates in staff questions ("last 30 days") resolve against today in Taipei. */
@@ -47,7 +48,7 @@ public class AiAdminService {
             return Map.of("items",db.queryForList(DRAFT_SELECT+where+" ORDER BY d.created_at DESC,d.id DESC LIMIT 20 OFFSET ?",params.toArray()).stream().map(this::draft).toList(),"page",page,"pageSize",20,"total",db.queryForObject("SELECT COUNT(*) FROM ai_product_draft d"+where,Long.class,args));});
     }
     public Map<String,Object> status(CustomUserDetails actor) {
-        return tx.execute(s->{authorize(actor,"ai.status.read");return Map.of("enabled",settings.enabled(),"supportEnabled",settings.supportEnabled(),"imageSearchEnabled",settings.imageSearchEnabled(),"indexWorkerEnabled",settings.indexWorkerEnabled(),"embedModel",settings.embedModel(),"chatModel",settings.chatModel(),"loopback",settings.loopback(),"circuitOpen",provider.circuitOpen(),"coverage",index.counts(settings.embedModel()));});
+        return tx.execute(s->{authorize(actor,"ai.status.read");var status=new java.util.LinkedHashMap<String,Object>();status.put("enabled",settings.enabled());status.put("supportEnabled",settings.supportEnabled());status.put("imageSearchEnabled",settings.imageSearchEnabled());status.put("indexWorkerEnabled",settings.indexWorkerEnabled());status.put("embedModel",settings.embedModel());status.put("chatModel",settings.chatModel());status.put("embedIndexKey",settings.embedIndexKey());status.put("chatProvider",providerName(AiSettings.Role.CHAT));status.put("embedProvider",providerName(AiSettings.Role.EMBED));status.put("loopback",settings.loopback());status.put("circuitOpen",provider.circuitOpen());status.put("coverage",index.counts(settings.embedIndexKey()));status.put("publishedProducts",index.publishedCount());return status;});
     }
     public record OpsResult(String tool,Map<String,Object> params,Object data,String summary,String note) {}
     private OpsResult unmapped(){return new OpsResult(null,Map.of(),null,null,"無法對應到可用報表");}

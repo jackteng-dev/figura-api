@@ -24,8 +24,11 @@ public class AiPublicService {
         List<String> ids;
         try {
             if(settings.embedModel().isBlank())return keyword(q,limit,"UNAVAILABLE");
-            var vectors=index.vectors(settings.embedModel());if(vectors.isEmpty())return keyword(q,limit,"NOT_INDEXED");
+            var vectors=index.vectors(settings.embedIndexKey());if(vectors.isEmpty())return keyword(q,limit,"NOT_INDEXED");
+            // A model/backend switch rebuilds vectors gradually; do not rank on a partial index.
+            if(vectors.size()<Math.ceil(index.publishedCount()*settings.semanticMinCoverage()))return keyword(q,limit,"NOT_INDEXED");
             var vector=provider.embed(List.of(q)).get(0);
+            if(vector.length!=vectors.get(0).value().length)return keyword(q,limit,"NOT_INDEXED");
             ids=vectors.stream().map(v->new Scored(v.id(),AiVectors.cosine(vector,v.value()))).filter(v->v.score()>=settings.semanticMinScore()).sorted(Comparator.comparingDouble(Scored::score).reversed().thenComparing(Scored::id)).limit(limit).map(Scored::id).toList();
         } catch(RuntimeException e){return keyword(q,limit,"UNAVAILABLE");}
         return new SearchResult("SEMANTIC",null,List.copyOf(catalog.publicViews(ids).values()));
@@ -39,7 +42,7 @@ public class AiPublicService {
         String q=text(question,2,500);
         if(!settings.enabled()||!settings.supportEnabled()||settings.embedModel().isBlank()||settings.chatModel().isBlank())return support(false,null,List.of());
         try {
-            var all=index.chunks(settings.embedModel());if(all.isEmpty())return support(false,null,List.of());
+            var all=index.chunks(settings.embedIndexKey());if(all.isEmpty())return support(false,null,List.of());
             var vector=provider.embed(List.of(q)).get(0);
             var offered=all.stream().map(c->new RankedChunk(c,AiVectors.cosine(vector,c.vector()))).filter(c->c.score()>=.45).sorted(Comparator.comparingDouble(RankedChunk::score).reversed().thenComparing(c->c.chunk().id())).limit(4).map(RankedChunk::chunk).toList();
             if(offered.isEmpty())return support(false,null,List.of());

@@ -13,7 +13,7 @@ public class AiIndexJob {
         if(!settings.indexWorkerEnabled())return;
         if(settings.enabled()&&!settings.embedModel().isBlank()) {
             try {
-                String model=settings.embedModel();var products=index.pendingProducts(model);
+                String model=settings.embedIndexKey();var products=index.pendingProducts(model);
                 for(int i=0;i<products.size();i+=16){var batch=products.subList(i,Math.min(i+16,products.size()));var vectors=provider.embed(batch.stream().map(AiIndexStore.Product::text).toList());for(int n=0;n<batch.size();n++)index.saveProduct(batch.get(n),model,vectors.get(n));}
                 index.cleanChunks();
                 record Work(AiIndexStore.Policy policy,int ordinal,String text) {}
