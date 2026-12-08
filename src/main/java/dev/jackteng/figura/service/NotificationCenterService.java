@@ -127,7 +127,7 @@ public class NotificationCenterService {
     public Map<String,Object> pushConfig(){String pub=env.getProperty("shop.push.web.public-key",""),priv=env.getProperty("shop.push.web.private-key","");
         // Subscription capability is exposed only when Web Push is explicitly configured (VAPID public key is public by design).
         if(!cipher.available()||!env.getProperty("shop.push.web.enabled",Boolean.class,false)||pub.isBlank()||priv.isBlank())return Map.of("enabled",false);
-        return Map.of("enabled",true,"publicKey",pub);
+        return Map.of("enabled",true,"publicKey",pub,"delivery","real".equalsIgnoreCase(env.getProperty("shop.push.provider","mock").trim())?"REAL":"MOCK");
     }
     @Transactional public List<Map<String,Object>> deliveries(CustomUserDetails actor,int page,int size){
         if(staff.lockActor(actor.getId())==null||staff.lockPermission(actor.getId(),"push.deliveries.list").isEmpty())throw fail(403,"員工或授權已失效");

@@ -1,5 +1,21 @@
 # Figura（原 ELPSY Shop） 後端交接
 
+## 2026-12-08：V3 最終功能補齊（`feat/v3-final-activation`）
+
+- **完整交接**：`docs/commerce-v3/COMMERCE_V3_FINAL_ACTIVATION_HANDOFF.md`；Server Claude 提示詞：`SERVER_CLAUDE_FINAL_ACTIVATION_PROMPT.md`。
+- **AI**：新增 OpenAI 相容 Provider（llama.cpp `/v1`）與依角色的 Router，保留 Ollama；embed-index-key 加 BINARY 比對、涵蓋率門檻；斷路器依角色分開。以本機 llama.cpp b13054 直接載入 qwen3-8b、bge-m3 GGUF，瀏覽器 AI e2e 18/18（含英日查詢）。以圖搜圖評估：CLIP Top-1 99.6%，現行 32.6%（`IMAGE_SEARCH_EVALUATION.md`，導入待作者決定）。
+- **譯文**：`tools/catalog_i18n.py`（只走 API、dry-run、sourceSha 比對、UUIDv5 冪等、原文在鎖內核對）與 95 件商品＋17 個主檔的 en／ja 譯文；本機整合測試 16/16。
+- **匯率**：`FxAutoUpdater`（ExchangeRate-API＋CC0 currency-api 交叉核對，變動超過 5% 留給人工，沒有 migration）。
+- **推播**：`WebPushSender`（RFC 8291 測試向量）、`FcmSender`（HTTP v1）、`PushRouter`（mock 或 real）。
+- **安全**：`ClientIp`（只信任代理送來的單一值 header）；`legacy-direct` 擋住舊版購物車下單；JWT filter 對 null 使用者回 401；公開模型 OPTIONS 預檢放行。
+- **依賴**：Boot 3.2.12，並以同一系列修補版覆寫 Tomcat、Netty、Spring、Jackson；OSV 148 → 32 組，剩餘需升到 Boot 3.5（另行規劃）。
+- **CI**：OSV-Scanner、Dependabot。
+- **測試**：見交接文件第 12–13 節。Codex 唯讀審查兩輪（第一輪 1 P1／5 P2／2 P3，第二輪 9 P2／4 P3），全部修正。
+- **未完成**：
+  - 3D 生成：需要作者同意模型授權。
+  - App 端（直接預購、OIDC、FCM）與業務 e2e：Codex 進行中。
+  - 所有真機驗收。
+
 ## 2026-12-02：AI 固定不思考、正式機模型與伺服器交付文件（`feat/v3-integration`）
 
 - **變更**：`OllamaAiProvider` 的 chat 請求一律帶 `think:false`（作者決定不做開關）。依 API 實際提示詞比較：qwen3 8b 關閉思考準確度相當、快 5–10 倍；4b 關閉後明顯變差。`OllamaAiProviderTest` 斷言送出布林 false。
