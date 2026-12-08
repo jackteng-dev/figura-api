@@ -1,0 +1,87 @@
+package dev.jackteng.figura;
+
+import com.sun.net.httpserver.HttpServer;
+import dev.jackteng.figura.service.ExchangeRateService;
+import dev.jackteng.figura.service.FxAutoUpdater;
+import dev.jackteng.figura.service.FxAutoUpdater.Outcome;
+import org.junit.jupiter.api.*;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import java.math.BigDecimal;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
+import java.time.*;
+import java.util.*;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
+import static org.junit.jupiter.api.Assertions.*;
+
+/** Isolated DB only. Both FX sources are a loopback fake; no external request is made. */
+@EnabledIfEnvironmentVariable(named="SHOP_MYSQL_INTEGRATION",matches="true")
+@SpringBootTest(properties={"shop.fx.enabled=true","shop.fx.auto.enabled=true","shop.fx.auto.actor-username=shop_admin","shop.fx.auto.attempts=2","shop.fx.auto.timeout=2s","shop.fx.auto.cron=-"})
+@org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc(print=org.springframework.boot.test.autoconfigure.web.servlet.MockMvcPrint.NONE) @org.springframework.test.context.ActiveProfiles("demo")
+class FxAutoUpdaterIntegrationTest extends ShopIntegrationSupport {
+    static final HttpServer server;static final AtomicReference<String> primary=new AtomicReference<>(),secondary=new AtomicReference<>();static final AtomicInteger primaryStatus=new AtomicInteger(200),primaryCalls=new AtomicInteger();
+    static {
+        try{server=HttpServer.create(new InetSocketAddress("127.0.0.1",0),0);}catch(Exception e){throw new ExceptionInInitializerError(e);}
+        server.createContext("/er",x->{primaryCalls.incrementAndGet();byte[] b=primary.get().getBytes(StandardCharsets.UTF_8);x.sendResponseHeaders(primaryStatus.get(),b.length);x.getResponseBody().write(b);x.close();});
+        server.createContext("/cur",x->{byte[] b=secondary.get().getBytes(StandardCharsets.UTF_8);x.sendResponseHeaders(200,b.length);x.getResponseBody().write(b);x.close();});
+        server.start();
+    }
+    @DynamicPropertySource static void urls(DynamicPropertyRegistry r){
+        r.add("shop.fx.auto.url",()->"http://127.0.0.1:"+server.getAddress().getPort()+"/er");
+        r.add("shop.fx.auto.cross-check-url",()->"http://127.0.0.1:"+server.getAddress().getPort()+"/cur");
+    }
+    @AfterAll static void stop(){server.stop(0);}
+    @Autowired FxAutoUpdater updater;
+
+    private static String er(double usdPerTwd,double jpyPerTwd,Instant time){return "{\"result\":\"success\",\"base_code\":\"TWD\",\"time_last_update_unix\":"+time.getEpochSecond()+",\"rates\":{\"USD\":"+usdPerTwd+",\"JPY\":"+jpyPerTwd+"}}";}
+    private static String cur(double usdPerTwd,double jpyPerTwd){return "{\"date\":\""+LocalDate.now(ZoneOffset.UTC)+"\",\"twd\":{\"usd\":"+usdPerTwd+",\"jpy\":"+jpyPerTwd+"}}";}
+    private long rows(){return jdbc.queryForObject("SELECT COUNT(*) FROM exchange_rate",Long.class);}
+    private void baseline(String currency,String value)throws Exception{
+        var last=jdbc.queryForObject("SELECT MAX(effective_at) FROM exchange_rate WHERE currency=?",LocalDateTime.class,currency);
+        var now=jdbc.queryForObject("SELECT CURRENT_TIMESTAMP(6)",LocalDateTime.class).withNano(0).plusSeconds(1);
+        var at=(last!=null&&!last.isBefore(now)?last.plusSeconds(1):now);
+        // Wait until the baseline is in effect so automation compares against it.
+        ok(admin(),"POST","/admin/exchange-rates",new HashMap<>(Map.of("requestId",uuid(),"currency",currency,"twdPerUnit",new BigDecimal(value),"effectiveAt",at.atOffset(ZoneOffset.ofHours(8)).toString(),"note","合成基準匯率","confirmLargeChange",true)),200);
+        while(jdbc.queryForObject("SELECT CURRENT_TIMESTAMP(6)",LocalDateTime.class).isBefore(at))Thread.sleep(200);
+    }
+
+    @Test void appliesWithinBandIsIdempotentAndShowsSourcePublicly()throws Exception{
+        baseline("USD","33.000000");baseline("JPY","0.205000");
+        primary.set(er(0.0303,4.86,Instant.now().minusSeconds(3600)));secondary.set(cur(0.03031,4.861));
+        long before=rows();var run=updater.runOnce();
+        assertEquals(Outcome.APPLIED,run.outcome(),run.toString());assertEquals(before+2,rows());
+        var usd=jdbc.queryForMap("SELECT twd_per_unit,note,created_by FROM exchange_rate WHERE currency='USD' ORDER BY sequence_no DESC LIMIT 1");
+        assertEquals(new BigDecimal("33.003300"),((BigDecimal)usd.get("twd_per_unit")).setScale(6));
+        assertTrue(((String)usd.get("note")).startsWith(ExchangeRateService.AUTO_NOTE_PREFIX+"ExchangeRate-API (https://www.exchangerate-api.com)｜資料時間 "),usd.get("note").toString());
+        assertTrue(((String)usd.get("note")).contains("交叉核對 fawazahmed0 currency-api"));
+        assertEquals(jdbc.queryForObject("SELECT id FROM user WHERE username='shop_admin'",Integer.class),((Number)usd.get("created_by")).intValue());
+        var again=updater.runOnce();assertEquals(before+2,rows(),"same source data replays the same request ids");assertNotEquals(Outcome.APPLIED,again.outcome());
+        var pub=data(ok(guest(),"GET","/catalog/exchange-rates",null,200)).path("rates");
+        var usdView=new ArrayList<com.fasterxml.jackson.databind.JsonNode>();pub.forEach(r->{if(r.path("currency").asText().equals("USD"))usdView.add(r);});
+        assertEquals("ExchangeRate-API",usdView.get(0).path("source").asText());assertEquals("https://www.exchangerate-api.com",usdView.get(0).path("sourceUrl").asText());
+        assertFalse(pub.toString().contains("合成"),"staff notes are not public");
+        var admin=data(ok(admin(),"GET","/admin/exchange-rates?page=1&pageSize=5",null,200)).path("auto");
+        assertTrue(admin.path("enabled").asBoolean());assertEquals("er-api",admin.path("source").asText());assertFalse(admin.toString().contains("127.0.0.1"),"no URLs in status");
+    }
+    @Test void largeMoveMismatchStaleAndOutageWriteNothing()throws Exception{
+        baseline("USD","33.000000");baseline("JPY","0.205000");long before=rows();
+        primary.set(er(0.0250,4.86,Instant.now()));secondary.set(cur(0.0250,4.86));// USD 40 TWD: +21%
+        assertEquals(Outcome.LARGE_CHANGE_REVIEW,updater.runOnce().outcome());
+        assertEquals(1,jdbc.queryForObject("SELECT COUNT(*) FROM exchange_rate",Long.class)-before,"JPY within band is applied, USD is left for review");
+        before=rows();
+        primary.set(er(0.0303,4.86,Instant.now()));secondary.set(cur(0.0320,4.86));// sources disagree by >2%
+        assertEquals(Outcome.CROSS_CHECK_MISMATCH,updater.runOnce().outcome());assertEquals(before,rows());
+        primary.set(er(0.0303,4.86,Instant.now().minus(Duration.ofDays(5))));
+        assertEquals(Outcome.STALE,updater.runOnce().outcome());assertEquals(before,rows());
+        primaryStatus.set(503);primaryCalls.set(0);
+        assertEquals(Outcome.FETCH_FAILED,updater.runOnce().outcome());assertEquals(before,rows());assertEquals(2,primaryCalls.get(),"retried up to the configured attempts");
+        primaryStatus.set(200);
+        primary.set(er(0.0303,0.000001,Instant.now()));// JPY implausible (unit mix-up)
+        assertEquals(Outcome.FETCH_FAILED,updater.runOnce().outcome());assertEquals(before,rows());
+    }
+}
