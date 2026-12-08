@@ -85,7 +85,7 @@
 | 建議順序 | 開關 | 說明 |
 | --- | --- | --- |
 | 1 | `shop.promotions.enabled`、`shop.loyalty.enabled` | 優惠與點數；開啟後若要回到舊版需先結束活動（見 SERVER_HANDOFF） |
-| 2 | `shop.stock.enabled`、`shop.finance.enabled`、`shop.imports.enabled` | 後台營運功能 |
+| 2 | `shop.stock.enabled`、`shop.finance.enabled`、`shop.imports.enabled`＋`shop.imports.worker-enabled` | 後台營運功能。匯入確認後由背景工作處理，**只開 `imports.enabled` 不開 worker，工作會一直停在佇列**（2026-12-08 業務 e2e 發現） |
 | 3 | `shop.reviews.enabled`、`shop.recommendations.job-enabled` | 評價、推薦 |
 | 4 | `shop.i18n.enabled`、`shop.fx.enabled` | 多語系內容、參考匯率（需先輸入譯文與匯率） |
 | 5 | `shop.customer-mfa.enabled`（需 `MFA_ENCRYPTION_KEY`）、`shop.security.login-alerts.enabled` | 顧客 MFA、新裝置提醒 |

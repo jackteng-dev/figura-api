@@ -44,7 +44,7 @@
    - 建立沒有任何角色的 `fx_auto` 員工紀錄。
    - 設定 `SHOP_FX_ENABLED=true`、`SHOP_FX_AUTO_ENABLED=true`、`SHOP_FX_AUTO_ACTOR_USERNAME=fx_auto`。
    - 確認 `auto.lastRun` 為 APPLIED 或 UNCHANGED，且公開 API 的 `source` 正確。
-4. **其餘 V3 開關**：照 DEPLOYMENT §5 的順序，依序開啟 promotions、loyalty、stock、finance、imports、reviews、recommendations job、customer-mfa、login-alerts、privacy（先確認舊會員預設不同意行銷）、risk（先建立規則）、models。
+4. **其餘 V3 開關**：照 DEPLOYMENT §5 的順序，依序開啟 promotions、loyalty、stock、finance、imports（同時開 `SHOP_IMPORTS_WORKER_ENABLED`，否則匯入不會被處理）、reviews、recommendations job、customer-mfa、login-alerts、privacy（先確認舊會員預設不同意行銷）、risk（先建立規則）、models。
 5. **登入 IP 限流**：
    - 先確認反向代理會用自己看到的對端位址覆寫單一值 header（例如 `X-Real-IP`）。
    - 設定 `SHOP_SECURITY_CLIENT_IP_HEADER`，從外部登入一次，確認登入裝置頁顯示的是外部 IP 的遮罩。

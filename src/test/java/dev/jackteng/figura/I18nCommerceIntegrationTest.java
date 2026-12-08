@@ -68,6 +68,14 @@ class I18nCommerceIntegrationTest extends FinanceIntegrationSupport {
         ok(a,"PUT",path+"/ja",body,200);assertTrue(data(ok(a,"PUT",path+"/ja",body,200)).path("replayed").asBoolean());
         var changed=new HashMap<String,Object>(body);changed.put("requestId",uuid());ok(a,"PUT",path+"/ja",changed,409);changed.put("requestId",body.get("requestId"));changed.put("name","different");ok(a,"PUT",path+"/ja",changed,409);
     }
+    @Test void keywordSearchIgnoresOneCharacterSegmentsThatNgramCannotIndex()throws Exception {
+        var a=admin();var f=fixture(a,0);String title=data(ok(null,"GET","/catalog/products/"+f.product(),null,200)).path("title").asText();
+        // ngram 最短 2 字：「-0」「 Ver.2」的 1 字片段若被列為必要詞，整個查詢會落空。
+        for(String q:List.of(title,title+"-0",title+" .2")){
+            var found=data(ok(null,"GET","/catalog/products?q="+java.net.URLEncoder.encode(q,java.nio.charset.StandardCharsets.UTF_8),null,200));
+            assertEquals(1,found.path("total").asInt(),q);assertEquals(f.product(),found.path("items").get(0).path("id").asText());
+        }
+    }
     @Test void publicFieldFallbackSearchAndFacetsMatchOnlyRequestedLocaleIncludingMobile()throws Exception {
         var a=admin();var f=fixture(a,1);String term="Translated"+uuid().replace("-","");ok(a,"PUT",path(f)+"/en",product(term,0),200);
         var detail=data(ok(null,"GET","/catalog/products/"+f.product()+"?locale=en",null,200));assertEquals(term,detail.path("title").asText());assertEquals("合成商品",detail.path("description").asText());assertEquals("zh-Hant",detail.path("contentLocale").asText());assertTrue(detail.path("translatedFields").toString().contains("title"));
