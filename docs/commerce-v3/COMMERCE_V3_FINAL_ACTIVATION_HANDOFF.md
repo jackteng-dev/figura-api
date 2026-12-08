@@ -167,6 +167,10 @@ PR 編號與 CI 結果見第 13 節（開 PR 後填入）。
     - e2e 的下載等待、QR 遮罩、付款未結清訂單清理。
   - P3：直接預購未確認操作的數量還原、Web 推播頁的 REAL 說明、匯出逐列斷言。
   - 記錄未改：離線登出時無法補做推播裝置撤銷（登出後沒有身分可用）。
+  - 之後 Codex 對修正做了 4 輪唯讀複核：8 → 4 → 2 → 1 項。剩下的項目都已修正：
+    - App FCM token 輪替：序列化、先記錄 token、退役標記、避免重試迴圈。
+    - e2e 代理檢查最後改用 Vite 自己的 `loadEnv` 解析每個 mode。
+  - 最後一輪修正沒有再送 Codex 複核；最終狀態為三個 PR 的 CI 全過，業務 e2e 70／0／1。
 - 譯文工具本機整合：16/16。
 - 匯率：`FxAutoUpdaterTest` 3 項、`FxAutoUpdaterIntegrationTest` 2 項。
 - 推播：`push/config` 新增 `fcmEnabled`（`enabled` 仍只代表 Web Push，App 依 `fcmEnabled` 判斷）；`PushSendersTest` 9 項（含 RFC 8291 測試向量）、`NotificationOidcCommerceIntegrationTest` 19 項。
