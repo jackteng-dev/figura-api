@@ -153,20 +153,20 @@ PR 編號與 CI 結果見第 13 節（開 PR 後填入）。
 
 （下方數字為本輪實際執行結果；未執行的項目會標明。）
 
-- API 全套（Boot 3.2.12＋修補版覆寫，本機隔離 DB）：`mvn test` **778 項，0 失敗、0 錯誤、24 略過**（略過的是需要額外環境的 opt-in 測試：ImageIntegration 17、SandboxSeeder 2、Redis 2、各 1 的 fixture 類，不是本輪新增）。
+- API 全套（Boot 3.2.12＋修補版覆寫，本機隔離 DB）：`mvn test` **779 項，0 失敗、0 錯誤、24 略過**（含本輪最後補上的 `push/config.fcmEnabled` 測試）（略過的是需要額外環境的 opt-in 測試：ImageIntegration 17、SandboxSeeder 2、Redis 2、各 1 的 fixture 類，不是本輪新增）。
 - AI：單元與整合測試共 64 項通過；llama.cpp 真模型 smoke 通過；瀏覽器 AI e2e 18/18（llama.cpp 後端）。
 - 譯文工具本機整合：16/16。
 - 匯率：`FxAutoUpdaterTest` 3 項、`FxAutoUpdaterIntegrationTest` 2 項。
-- 推播：`PushSendersTest` 9 項（含 RFC 8291 測試向量）、`NotificationOidcCommerceIntegrationTest` 19 項。
+- 推播：`push/config` 新增 `fcmEnabled`（`enabled` 仍只代表 Web Push，App 依 `fcmEnabled` 判斷）；`PushSendersTest` 9 項（含 RFC 8291 測試向量）、`NotificationOidcCommerceIntegrationTest` 19 項。
 - 安全：`ClientIpTest` 4 項、`LegacyDirectOrderDisabledIntegrationTest` 2 項。
 - Web：build（vue-tsc）通過、`npm test` 94/94、i18n audit 模板 0。
-- App（i18n 分支）：analyze 無問題、test 271 通過、2 項略過（既有 opt-in）、Web build 通過。
+- App（合併 i18n、直接預購、OIDC、FCM 後）：analyze 無問題、test 291 通過、2 項略過（既有 opt-in）、Web build 通過。
 
 ## 13. PR 與 CI（開 PR 後更新）
 
 | Repo | PR | CI |
 |---|---|---|
-| figura-api | （待開） | |
-| figura-web | （待開） | |
-| figura-web（package-lock） | （待開） | |
-| figura-app | （待開） | |
+| figura-api | #36 | 第一次 verify 失敗（推播設定測試沒跟著更新），已修正後重跑；OSV 通過 |
+| figura-web | #41 | verify、OSV 通過 |
+| figura-web（package-lock） | #42 | verify 通過；合併前需要 contract switch |
+| figura-app | #25 | 執行中 |
