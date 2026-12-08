@@ -158,6 +158,15 @@ PR 編號與 CI 結果見第 13 節（開 PR 後填入）。
 - 業務 e2e（figura-web `scripts/e2e/v3_business_e2e.mjs`，16 個業務流程，本機隔離環境）：**70 PASS／0 FAIL／1 SKIP**。SKIP 的是個資實際匿名化（7 天冷靜期，已驗證提早執行回 409）。
   - 實跑時修正的 API 問題：關鍵字搜尋的查詢含標點後 1 字片段（如 `Ver.2`、`-0`）時整個查不到 → 只要求 2 字以上的片段（新增 `keywordSearchIgnoresOneCharacterSegmentsThatNgramCannotIndex`）。
   - 部署文件漏列 `shop.imports.worker-enabled` → 已補進 DEPLOYMENT §5 與 Server 提示詞。
+- **Codex 最終唯讀審查**（三個 repo）：0 P0、2 P1、9 P2、3 P3，全部已處理或記錄。
+  - P1：App OIDC 成功狀態應為 `LOGGED_IN`，已修正；e2e 改為先核對 `/api` 代理目標是 loopback。
+  - P2：
+    - 搜尋先做 NFC 正規化並保留附加符號，分解的假名不再被切開。
+    - App 的 LINK 流程不在冷啟動時續作。
+    - FCM token 更新只重新註冊仍啟用的裝置、先停用舊列，遇到未確認寫入時保存最新 token。
+    - e2e 的下載等待、QR 遮罩、付款未結清訂單清理。
+  - P3：直接預購未確認操作的數量還原、Web 推播頁的 REAL 說明、匯出逐列斷言。
+  - 記錄未改：離線登出時無法補做推播裝置撤銷（登出後沒有身分可用）。
 - 譯文工具本機整合：16/16。
 - 匯率：`FxAutoUpdaterTest` 3 項、`FxAutoUpdaterIntegrationTest` 2 項。
 - 推播：`push/config` 新增 `fcmEnabled`（`enabled` 仍只代表 Web Push，App 依 `fcmEnabled` 判斷）；`PushSendersTest` 9 項（含 RFC 8291 測試向量）、`NotificationOidcCommerceIntegrationTest` 19 項。
@@ -172,4 +181,4 @@ PR 編號與 CI 結果見第 13 節（開 PR 後填入）。
 | figura-api | #36 | 第一次 verify 失敗（推播設定測試沒跟著更新），已修正後重跑；OSV 通過 |
 | figura-web | #41 | verify、OSV 通過 |
 | figura-web（package-lock） | #42 | verify 通過；合併前需要 contract switch |
-| figura-app | #25 | 見 PR |
+| figura-app | #25 | verify、OSV 通過（Codex 審查修正後重跑） |
