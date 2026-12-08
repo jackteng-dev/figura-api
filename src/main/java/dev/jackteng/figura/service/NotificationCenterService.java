@@ -125,7 +125,7 @@ public class NotificationCenterService {
     @Transactional public void unregister(String owner,String id){customer(owner);if(db.update("UPDATE customer_push_device SET enabled=FALSE WHERE customer_id=? AND id=?",owner,id)==0)throw fail(404,"找不到推播裝置");}
     @Transactional public void deactivateAll(String owner){db.queryForList("SELECT id FROM customer WHERE id=? FOR UPDATE",owner);db.update("UPDATE customer_push_device SET enabled=FALSE WHERE customer_id=?",owner);}
     public Map<String,Object> pushConfig(){String pub=env.getProperty("shop.push.web.public-key",""),priv=env.getProperty("shop.push.web.private-key","");
-        // No real sender is implemented. This config only exposes subscription capability when explicitly configured.
+        // Subscription capability is exposed only when Web Push is explicitly configured (VAPID public key is public by design).
         if(!cipher.available()||!env.getProperty("shop.push.web.enabled",Boolean.class,false)||pub.isBlank()||priv.isBlank())return Map.of("enabled",false);
         return Map.of("enabled",true,"publicKey",pub);
     }
