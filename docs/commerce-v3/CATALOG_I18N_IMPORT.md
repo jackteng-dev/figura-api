@@ -22,17 +22,19 @@
 
 - 商品：以目前中文 `title`、`description`、`specNote` 計算 SHA-256（`sourceSha`）比對。沙盒、正式機、每天重置後 ID 都不同，同一份檔案都能用。
 - 主檔：以「類型＋中文名稱」完全一致比對。
-- 原文改過：回報 `SOURCE_CHANGED`，不寫入。請重新匯出原文並更新譯文。
+- 原文改過（匯入前就已不同）：目標商品顯示 `NO_TRANSLATION`，檔案中的那一筆回報 `UNMATCHED_INPUT`，結束碼為 1。只有確定可以略過時，才加 `--allow-unmatched`。
+- 匯入過程中原文被修改：每次寫入都帶 `expectedSourceSha256`（主檔帶 `expectedSourceName`），API 在鎖定該列後再比對一次，不一致就回 409 `SOURCE_CHANGED`，不會寫入。
 
 ## 安全與冪等
 
-- 非 loopback 一律要求 HTTPS。
+- 非 loopback 一律要求 HTTPS；拒絕任何重新導向，標頭不會被帶到其他網址。
 - 帳號從 `FIGURA_STAFF_USERNAME` 讀取；密碼從 `FIGURA_STAFF_PASSWORD` 或互動輸入；TOTP 從 `FIGURA_STAFF_TOTP` 或互動輸入。工具不會印出或寫入報告。帳號需要 `i18n.write`、`i18n.write.masters` 權限，且已綁定 MFA。
 - 預設是 dry-run，加 `--apply` 才會寫入。
 - `expectedVersion` 每次都即時讀取；遇到 409 只回報，不會自動改用新版本重試。
 - `requestId` 是 UUIDv5（目標＋語系＋內容＋版本）。中途斷線後重跑，送出的是同一個命令，不會重複寫入。
-- 已有員工譯文、且內容與檔案不同時，回報 `SKIP_EXISTING`，不覆蓋；確定要覆蓋時才加 `--overwrite-existing`。
-- 結束碼：`SOURCE_CHANGED`、`CONFLICT`、`WRITE_FAILED`、`INVALID`、`READ_FAILED`、`NOT_REVIEWED` 任一出現時為 1。
+- 只要已存在譯文紀錄（版本 > 0，包含員工刻意清空的情況），且內容與檔案不同，就回報 `SKIP_EXISTING`，不覆蓋；確定要覆蓋時才加 `--overwrite-existing`。
+- 寫入時發生傳輸錯誤、無法確定結果時，回報 `UNKNOWN` 並附上 requestId。用同一個指令重跑，會重送同一個命令，不會寫兩次。報告在每處理一個目標後、以及中途失敗時都會存檔。
+- 結束碼：`SOURCE_CHANGED`、`CONFLICT`、`WRITE_FAILED`、`UNKNOWN`、`INVALID`、`READ_FAILED`、`NOT_REVIEWED`、`UNMATCHED_INPUT` 任一出現，或執行沒有完成時，為 1。`--locales` 只接受 `en`、`ja`。
 
 ## Server Claude 操作步驟（沙盒 → 正式）
 
@@ -57,4 +59,4 @@
 
 ## 本機驗證結果（2026-12-08）
 
-`test_catalog_i18n_local.py`：11/11 通過。涵蓋員工 MFA 綁定、dry-run 只規劃不寫入、apply 寫入 en／ja、重跑結果為 SAME、員工手動修改不被覆蓋（SKIP_EXISTING）、中文原文改過時回報 SOURCE_CHANGED 且結束碼為 1、舊版本寫入回 409、公開 API 的 en／ja 回傳譯文與 `translatedFields`，最後封存測試商品。
+`test_catalog_i18n_local.py`：16/16 通過（Codex 複查修正後）。涵蓋員工 MFA 綁定、dry-run 只規劃不寫入、apply 寫入 en／ja、重跑結果為 SAME、員工手動修改不被覆蓋（SKIP_EXISTING）、中文原文改過時回報 SOURCE_CHANGED 且結束碼為 1、舊版本寫入回 409、公開 API 的 en／ja 回傳譯文與 `translatedFields`，最後封存測試商品。
