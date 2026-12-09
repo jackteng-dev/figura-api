@@ -30,9 +30,9 @@ class I18nRulesTest {
         String emoji="😀".repeat(60);assertEquals(120,emoji.length());assertEquals(emoji,CatalogTranslationService.text(emoji,120));assertThrows(RuntimeException.class,()->CatalogTranslationService.text(emoji+"x",120));
         try(var factory=Validation.buildDefaultValidatorFactory()) {
             var validator=factory.getValidator();String id=UUID.randomUUID().toString();
-            assertTrue(validator.validate(new ProductWrite(id,0,emoji,null,null)).isEmpty());
-            assertFalse(validator.validate(new ProductWrite(id,0,emoji+"x",null,null)).isEmpty());
-            assertFalse(validator.validate(new MasterWrite(id,0,"😀".repeat(51))).isEmpty());
+            assertTrue(validator.validate(new ProductWrite(id,0,emoji,null,null,null)).isEmpty());
+            assertFalse(validator.validate(new ProductWrite(id,0,emoji+"x",null,null,null)).isEmpty());
+            assertFalse(validator.validate(new MasterWrite(id,0,"😀".repeat(51),null)).isEmpty());
         }
     }
     @Test void roundingUsesDecimalHalfUpWithCurrencySpecificScale() {

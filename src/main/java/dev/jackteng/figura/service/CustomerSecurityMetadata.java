@@ -31,6 +31,6 @@ public final class CustomerSecurityMetadata {
     }
     public static jakarta.servlet.http.HttpServletRequest request(){return RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes a?a.getRequest():null;}
     public static String client(){var r=request();return summary(r==null?null:r.getHeader("User-Agent"));}
-    public static String ip(){var r=request();return maskIp(r==null?null:r.getRemoteAddr());}
+    public static String ip(){var r=request();return maskIp(r==null?null:dev.jackteng.figura.utils.ClientIp.of(r));}
     public static String realm(){var r=request();return r!=null&&r.getServletPath().startsWith("/api/mobile/")?"APP":"WEB";}
 }

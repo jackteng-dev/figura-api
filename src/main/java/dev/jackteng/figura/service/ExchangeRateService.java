@@ -19,10 +19,22 @@ public class ExchangeRateService {
     public static final Map<String,Integer> ROUNDING=Map.of("USD",2,"JPY",0);
     private final JdbcTemplate db;private final FinanceSupport support;private final boolean enabled;
     public ExchangeRateService(JdbcTemplate db,FinanceSupport support,@Value("${shop.fx.enabled:false}") boolean enabled) {this.db=db;this.support=support;this.enabled=enabled;}
-    public record Rate(String currency,BigDecimal twdPerUnit,OffsetDateTime effectiveAt,String rateId) {}
+    /** source: "MANUAL" or the automatic source name; sourceUrl only for automatic rows (public attribution). */
+    public record Rate(String currency,BigDecimal twdPerUnit,OffsetDateTime effectiveAt,String rateId,String source,String sourceUrl) {}
+    /** Prefix written by {@link FxAutoUpdater}; anything else is a staff-entered rate. */
+    public static final String AUTO_NOTE_PREFIX="自動更新｜來源 ";
+    static String[] source(String note){
+        if(note==null||!note.startsWith(AUTO_NOTE_PREFIX))return new String[]{"MANUAL",null};
+        String rest=note.substring(AUTO_NOTE_PREFIX.length());int open=rest.indexOf(" (");int close=open<0?-1:rest.indexOf(')',open);
+        if(open<=0||close<0)return new String[]{"MANUAL",null};
+        return new String[]{rest.substring(0,open),rest.substring(open+2,close)};
+    }
     public record PublicRates(String base,List<Rate> rates,String notice,Map<String,Integer> rounding) {}
     public record History(String id,String currency,BigDecimal twdPerUnit,OffsetDateTime effectiveAt,String note,int createdBy,OffsetDateTime createdAt,BigDecimal previousTwdPerUnit,boolean scheduled) {}
-    public record AdminRates(List<Rate> current,Page<History> history) {}
+    /** auto: automatic-update settings and last run of this instance (null until the controller adds it). */
+    public record AdminRates(List<Rate> current,Page<History> history,FxAutoUpdater.Status auto) {
+        public AdminRates withAuto(FxAutoUpdater.Status status){return new AdminRates(current,history,status);}
+    }
     public record Applied(History rate,boolean replayed) {}
     static BigDecimal rate(BigDecimal value) {
         // Contract: at most six significant fractional places; storage allows eight, never rounds input.
@@ -42,7 +54,7 @@ public class ExchangeRateService {
             return normalized;
         } catch(DateTimeException e) {throw fail(400,"生效時間超過支援範圍");}
     }
-    private Rate publicRate(Map<String,Object> r) {return new Rate((String)r.get("currency"),(BigDecimal)r.get("twd_per_unit"),local(r.get("effective_at")).atOffset(TAIPEI),(String)r.get("id"));}
+    private Rate publicRate(Map<String,Object> r) {var src=source((String)r.get("note"));return new Rate((String)r.get("currency"),(BigDecimal)r.get("twd_per_unit"),local(r.get("effective_at")).atOffset(TAIPEI),(String)r.get("id"),src[0],src[1]);}
     private History history(Map<String,Object> r,LocalDateTime now) {return new History((String)r.get("id"),(String)r.get("currency"),(BigDecimal)r.get("twd_per_unit"),local(r.get("effective_at")).atOffset(TAIPEI),(String)r.get("note"),((Number)r.get("created_by")).intValue(),local(r.get("created_at")).atOffset(TAIPEI),(BigDecimal)r.get("previous_twd_per_unit"),local(r.get("effective_at")).isAfter(now));}
     private LocalDateTime now() {return db.queryForObject("SELECT CURRENT_TIMESTAMP(6)",LocalDateTime.class);}
     private List<Rate> current(LocalDateTime now) {
@@ -54,11 +66,13 @@ public class ExchangeRateService {
     @Transactional(readOnly=true) public AdminRates admin(int page,int size) {
         if(page<1||page>100000||size<1||size>50)throw fail(400,"分頁範圍不正確");
         LocalDateTime now=now();
-        return new AdminRates(current(now),new Page<>(db.queryForList("SELECT * FROM exchange_rate ORDER BY created_at DESC,currency,sequence_no DESC,id DESC LIMIT ? OFFSET ?",size,(page-1)*size).stream().map(r->history(r,now)).toList(),page,size,db.queryForObject("SELECT COUNT(*) FROM exchange_rate",Long.class)));
+        return new AdminRates(current(now),new Page<>(db.queryForList("SELECT * FROM exchange_rate ORDER BY created_at DESC,currency,sequence_no DESC,id DESC LIMIT ? OFFSET ?",size,(page-1)*size).stream().map(r->history(r,now)).toList(),page,size,db.queryForObject("SELECT COUNT(*) FROM exchange_rate",Long.class)),null);
     }
     @Transactional(isolation=Isolation.READ_COMMITTED) public Applied save(RateWrite in,CustomUserDetails actor) {
         support.authorize(actor,"fx.write");if(!ROUNDING.containsKey(in.currency()))throw fail(400,"不支援的參考幣別");
         BigDecimal value=rate(in.twdPerUnit());String note=CatalogTranslationService.text(in.note(),2000);if(note==null)throw fail(400,"原因不可空白");
+        // The automatic prefix is what makes a public "source" label; staff notes may not imitate it.
+        if(note.startsWith(AUTO_NOTE_PREFIX))throw fail(400,"原因不可使用自動更新的前置文字");
         LocalDateTime supplied=effective(in.effectiveAt());
         // Both currencies' permanent guard rows exist from V44. Cross-currency UUID races use UNIQUE.
         db.queryForObject("SELECT currency FROM exchange_rate_guard WHERE currency=? FOR UPDATE",String.class,in.currency());
@@ -79,6 +93,31 @@ public class ExchangeRateService {
         try {append(id,in.currency(),value,effective,note,actor.getId(),in.requestId(),fp,old,sequence);}
         catch(DuplicateKeyException e) {throw fail(409,"操作編號已用於不同內容");}
         return new Applied(history(db.queryForMap("SELECT * FROM exchange_rate WHERE id=?",id),now),false);
+    }
+    public enum AutoResult { APPLIED, REPLAYED, UNCHANGED, LARGE_CHANGE_REVIEW }
+    /**
+     * Scheduled-source write path (no HTTP actor). Same guard lock, request-id replay and append as
+     * {@link #save}; a change above {@code maxChange} is never applied automatically and is left for
+     * a person to confirm in the admin page.
+     */
+    @Transactional(isolation=Isolation.READ_COMMITTED) public AutoResult autoAppend(String currency,BigDecimal raw,String note,int actor,String requestId,BigDecimal maxChange) {
+        if(!ROUNDING.containsKey(currency))throw fail(400,"不支援的參考幣別");
+        BigDecimal value=rate(raw);
+        db.queryForObject("SELECT currency FROM exchange_rate_guard WHERE currency=? FOR UPDATE",String.class,currency);
+        if(!db.queryForList("SELECT id FROM exchange_rate WHERE request_id=?",requestId).isEmpty())return AutoResult.REPLAYED;
+        LocalDateTime now=now();
+        var previous=db.queryForList("SELECT * FROM exchange_rate WHERE currency=? AND effective_at<=? ORDER BY effective_at DESC,sequence_no DESC,id DESC LIMIT 1",currency,now);
+        var latest=db.queryForList("SELECT * FROM exchange_rate WHERE currency=? ORDER BY effective_at DESC,sequence_no DESC,id DESC LIMIT 1",currency);
+        // A manually scheduled future rate wins: automation never inserts before it.
+        if(!latest.isEmpty()&&local(latest.get(0).get("effective_at")).isAfter(now))return AutoResult.UNCHANGED;
+        BigDecimal old=previous.isEmpty()?null:(BigDecimal)previous.get(0).get("twd_per_unit");
+        if(old!=null&&old.compareTo(value)==0)return AutoResult.UNCHANGED;
+        if(old!=null&&value.subtract(old).abs().compareTo(old.multiply(maxChange))>0)return AutoResult.LARGE_CHANGE_REVIEW;
+        long sequence=latest.isEmpty()?1:((Number)latest.get(0).get("sequence_no")).longValue()+1;
+        String fp=support.hash(currency,value.toPlainString(),null,note,false);
+        try {append(UUID.randomUUID().toString(),currency,value,now,note,actor,requestId,fp,old,sequence);}
+        catch(DuplicateKeyException e) {return AutoResult.REPLAYED;}
+        return AutoResult.APPLIED;
     }
     /** The immutable rate row is also its audit: actor, previous/new values, reason and command fingerprint. */
     public void append(String id,String currency,BigDecimal value,LocalDateTime effective,String note,int actor,String request,String fp,BigDecimal previous,long sequence) {

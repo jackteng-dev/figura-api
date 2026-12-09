@@ -16,7 +16,10 @@ public final class LocalOllama implements AutoCloseable {
     public volatile Function<JsonNode,String> chat;
     public volatile Function<String,float[]> embedding=LocalOllama::hashVector;
     public volatile Runnable beforeEmbed=()->{};
-    public volatile long delayMs;public volatile int status=200;public volatile boolean oversized,slowBody;
+    public volatile long delayMs;public volatile int status=200;public volatile boolean oversized,slowBody,reverseEmbeddings;
+    /** OpenAI-compatible replies: text prepended to content (e.g. an empty Qwen3 think block). */
+    public volatile String chatPrefix="";
+    public final List<String> authorizations=new CopyOnWriteArrayList<>();
     public LocalOllama() throws Exception {
         server=HttpServer.create(new InetSocketAddress("127.0.0.1",0),0);server.setExecutor(executor);
         reset();server.createContext("/api/",exchange->{
@@ -30,10 +33,32 @@ public final class LocalOllama implements AutoCloseable {
                 exchange.sendResponseHeaders(status,bytes.length);
                 if(slowBody){exchange.getResponseBody().write(bytes,0,1);exchange.getResponseBody().flush();Thread.sleep(2000);exchange.getResponseBody().write(bytes,1,bytes.length-1);}else exchange.getResponseBody().write(bytes);
             }catch(Exception ignored){ /* Client cancellation is expected in timeout tests. */ }finally{exchange.close();}
+        });server.createContext("/v1/",exchange->{
+            try {
+                JsonNode request=json.readTree(exchange.getRequestBody());Object response;
+                authorizations.add(Objects.toString(exchange.getRequestHeaders().getFirst("Authorization"),""));
+                if(exchange.getRequestURI().getPath().equals("/v1/embeddings")) {
+                    embeds.add(request);beforeEmbed.run();var rows=new ArrayList<Map<String,Object>>();int i=0;
+                    for(var text:request.path("input"))rows.add(Map.of("object","embedding","index",i++,"embedding",embedding.apply(text.asText())));
+                    if(reverseEmbeddings)Collections.reverse(rows);
+                    response=Map.of("object","list","data",rows);
+                }else {
+                    chats.add(request);
+                    // Present the request to the shared chat function in Ollama shape (format + raw user JSON).
+                    var adapted=json.createObjectNode();var schema=request.path("response_format").path("json_schema").path("schema");
+                    adapted.set("format",schema.isMissingNode()?json.createObjectNode().set("properties",json.createObjectNode()):schema);
+                    var messages=json.createArrayNode();for(var m:request.path("messages")){var copy=m.deepCopy();if(copy.isObject())((com.fasterxml.jackson.databind.node.ObjectNode)copy).put("content",m.path("content").asText().replaceFirst("\\n/no_think$",""));messages.add(copy);}
+                    adapted.set("messages",messages);
+                    response=Map.of("choices",List.of(Map.of("index",0,"message",Map.of("role","assistant","content",chatPrefix+chat.apply(adapted)))));
+                }
+                if(delayMs>0)Thread.sleep(delayMs);
+                byte[] bytes=oversized?new byte[1048577]:json.writeValueAsBytes(response);
+                exchange.sendResponseHeaders(status,bytes.length);exchange.getResponseBody().write(bytes);
+            }catch(Exception ignored){ /* Client cancellation is expected in timeout tests. */ }finally{exchange.close();}
         });server.start();
     }
     public String url(){return "http://127.0.0.1:"+server.getAddress().getPort();}
-    public void reset(){chats.clear();embeds.clear();delayMs=0;status=200;oversized=false;slowBody=false;embedding=LocalOllama::hashVector;beforeEmbed=()->{};chat=r->{
+    public void reset(){chats.clear();embeds.clear();authorizations.clear();chatPrefix="";reverseEmbeddings=false;delayMs=0;status=200;oversized=false;slowBody=false;embedding=LocalOllama::hashVector;beforeEmbed=()->{};chat=r->{
         var properties=r.path("format").path("properties");
         if(properties.has("summary"))return "{\"summary\":\"合成摘要，數字以報表為準\"}";
         if(properties.has("tool"))return "{\"tool\":\"sales\",\"params\":{\"from\":\"2026-01-01\",\"to\":\"2026-02-01\"}}";

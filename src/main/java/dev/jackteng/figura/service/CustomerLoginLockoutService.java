@@ -41,7 +41,7 @@ public class CustomerLoginLockoutService {
     public void before(String raw){
         if(enabled()&&Boolean.TRUE.equals(redis.hasKey(identifierKey(raw)+":locked")))throw new Locked();
         if(env.getProperty("shop.security.login-ip-limit.enabled",Boolean.class,false)){
-            var r=CustomerSecurityMetadata.request();String ip=r==null?"Unknown":r.getRemoteAddr();
+            var r=CustomerSecurityMetadata.request();String ip=r==null?"Unknown":dev.jackteng.figura.utils.ClientIp.of(r);
             Long n=redis.execute(IP,List.of("shop:customer:login-ip:"+hmac(ip)));
             if(n==null||n>100)throw new Locked();
         }

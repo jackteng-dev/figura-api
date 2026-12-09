@@ -71,6 +71,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             try { customer = customers.authenticate(JwtUtil.extractCookieToken(request, CustomerSessionService.ACCESS_COOKIE)); }
             catch (ResponseStatusException e) { error(response, 401, "顧客登入狀態無效"); return; }
             catch (RuntimeException e) { error(response, 503, "登入服務暫時無法使用"); return; }
+            if (customer == null) { error(response, 401, "顧客登入狀態無效"); return; }
             String method=request.getMethod();
             boolean allowed=customerRouteAllowed(path,method);
             if (!allowed) {
@@ -85,6 +86,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         try { user = sessions.authenticate(JwtUtil.extractCookieToken(request, "accessToken")); }
         catch (ResponseStatusException e) { error(response, 401, "登入狀態無效"); return; }
         catch (RuntimeException e) { error(response, 503, "登入服務暫時無法使用"); return; }
+        if (user == null) { error(response, 401, "登入狀態無效"); return; }
         if ((path.startsWith("/api/role/") && !"GET".equals(request.getMethod()))
                 || Set.of("/api/admin/register","/api/admin/stopAccount","/api/admin/user/update").contains(path)) {
             error(response,410,"舊存取管理寫入已停用，請使用新版管理 API"); return;
@@ -121,7 +123,8 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         try { chain.doFilter(request, response); } finally { SecurityContextHolder.clearContext(); }
     }
     public static boolean modelPublicRoute(String path,String method) {
-        return ("GET".equals(method)||"HEAD".equals(method)) && new AntPathMatcher().match(
+        // OPTIONS: credential-free CORS preflight for Range reads (AR viewers); never carries a session.
+        return ("GET".equals(method)||"HEAD".equals(method)||"OPTIONS".equals(method)) && new AntPathMatcher().match(
             path.startsWith("/api/mobile/")?"/api/mobile/catalog/products/*/model/*":"/api/catalog/products/*/model/*",path);
     }
     public static boolean mobileCatalogRoute(String path,String method) {

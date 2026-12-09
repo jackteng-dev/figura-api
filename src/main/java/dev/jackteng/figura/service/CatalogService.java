@@ -139,8 +139,10 @@ public class CatalogService {
         if(!q.isEmpty()){
             boolean translated=!translations.publicLocale(locale).equals("zh-Hant");if(translated)w.append(" AND (");
             // ngram 斷詞最短 2 字；1 字或含特殊符號時改用 LIKE（商品數量有限，仍可接受）
-            String term=q.replaceAll("[+\\-<>()~*\"@]"," ").trim();
-            if(term.codePointCount(0,term.length())>=2){w.append(translated?"MATCH(p.search_text) AGAINST(:q IN BOOLEAN MODE)":" AND MATCH(p.search_text) AGAINST(:q IN BOOLEAN MODE)");args.addValue("q",Arrays.stream(term.split("\\s+")).filter(x->!x.isEmpty()).map(x->"+\""+x+"\"").reduce((a,b)->a+" "+b).orElse(term));}
+            // 標點一律當分隔；ngram 不索引 1 字片段（例如「Ver.2」的 2），要求它會讓整個查詢落空，因此只要求 2 字以上的片段。
+            // NFC 先合併分解的假名濁點（カ＋゙ → ガ），並保留其餘附加符號，避免把字切開。
+            var terms=Arrays.stream(java.text.Normalizer.normalize(q,java.text.Normalizer.Form.NFC).replaceAll("[^\\p{L}\\p{N}\\p{M}]+"," ").trim().split("\\s+")).filter(x->x.codePointCount(0,x.length())>=2).toList();
+            if(!terms.isEmpty()){w.append(translated?"MATCH(p.search_text) AGAINST(:q IN BOOLEAN MODE)":" AND MATCH(p.search_text) AGAINST(:q IN BOOLEAN MODE)");args.addValue("q",String.join(" ",terms.stream().map(x->"+\""+x+"\"").toList()));}
             else {w.append(translated?"p.search_text LIKE :like":" AND p.search_text LIKE :like");args.addValue("like","%"+q.replace("\\","\\\\").replace("%","\\%").replace("_","\\_")+"%");}
             if(translated){
                 w.append(" OR EXISTS(SELECT 1 FROM product_translation t WHERE t.product_id=p.id AND t.locale=:locale AND t.title LIKE :translatedLike))");

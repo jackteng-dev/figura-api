@@ -125,9 +125,13 @@ public class NotificationCenterService {
     @Transactional public void unregister(String owner,String id){customer(owner);if(db.update("UPDATE customer_push_device SET enabled=FALSE WHERE customer_id=? AND id=?",owner,id)==0)throw fail(404,"找不到推播裝置");}
     @Transactional public void deactivateAll(String owner){db.queryForList("SELECT id FROM customer WHERE id=? FOR UPDATE",owner);db.update("UPDATE customer_push_device SET enabled=FALSE WHERE customer_id=?",owner);}
     public Map<String,Object> pushConfig(){String pub=env.getProperty("shop.push.web.public-key",""),priv=env.getProperty("shop.push.web.private-key","");
-        // No real sender is implemented. This config only exposes subscription capability when explicitly configured.
-        if(!cipher.available()||!env.getProperty("shop.push.web.enabled",Boolean.class,false)||pub.isBlank()||priv.isBlank())return Map.of("enabled",false);
-        return Map.of("enabled",true,"publicKey",pub);
+        // `enabled` keeps its original meaning (Web Push subscription available; the VAPID public key is public by design).
+        // `fcmEnabled` lets the Android App offer FCM registration independently of Web Push.
+        boolean web=cipher.available()&&env.getProperty("shop.push.web.enabled",Boolean.class,false)&&!pub.isBlank()&&!priv.isBlank();
+        boolean fcm=cipher.available()&&env.getProperty("shop.push.fcm.enabled",Boolean.class,false);
+        if(!web&&!fcm)return Map.of("enabled",false);
+        var out=new LinkedHashMap<String,Object>();out.put("enabled",web);if(web)out.put("publicKey",pub);out.put("fcmEnabled",fcm);
+        out.put("delivery","real".equalsIgnoreCase(env.getProperty("shop.push.provider","mock").trim())?"REAL":"MOCK");return out;
     }
     @Transactional public List<Map<String,Object>> deliveries(CustomUserDetails actor,int page,int size){
         if(staff.lockActor(actor.getId())==null||staff.lockPermission(actor.getId(),"push.deliveries.list").isEmpty())throw fail(403,"員工或授權已失效");

@@ -1,0 +1,19 @@
+name: OSV-Scanner
+# Free dependency vulnerability scan (OSV.dev). Pull requests fail only on vulnerabilities the PR
+# introduces compared with its base; the weekly run reports everything to code scanning.
+on:
+  pull_request:
+  schedule:
+    - cron: '30 18 * * 0'   # Monday 02:30 Asia/Taipei
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+  security-events: write
+jobs:
+  scan-pr:
+    if: github.event_name == 'pull_request'
+    uses: google/osv-scanner-action/.github/workflows/osv-scanner-reusable-pr.yml@32d3cd482bdadfb38b186c0ad1b031902d55d932 # v2.7.1
+  scan-scheduled:
+    if: github.event_name != 'pull_request'
+    uses: google/osv-scanner-action/.github/workflows/osv-scanner-reusable.yml@32d3cd482bdadfb38b186c0ad1b031902d55d932 # v2.7.1

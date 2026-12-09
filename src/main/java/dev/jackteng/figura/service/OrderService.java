@@ -41,6 +41,8 @@ public class OrderService {
    // Return current state; a cancelled/expired replay never creates a new reservation.
    expireLocked(prior);return new Applied(view(require(orders.find(customer,prior.getId()))),true);
   }
+  // 舊版購物車下單（不計運費、不套優惠）：新版 Web／App 都走統一結帳；關閉後與直接下單一樣只允許重送既有操作
+  if(!legacyDirect)throw new ResponseStatusException(HttpStatus.GONE,"此下單方式已停用，請重新整理後由結帳頁下單");
   var version=shopping.cartVersion(customer);if(version==null||version.intValue()!=input.cartVersion().intValue())throw conflict("購物車已變更，請重新核對");
   var cart=shopping.items(customer);if(cart.isEmpty())throw conflict("購物車是空的");
   return create(customer,input.requestId(),input.cartVersion(),input.addressId(),input.addressVersion(),input.expectedSubtotalTwd(),cart.stream().map(i->new Want(i.getProductId(),i.getSkuId(),i.getQuantity())).toList(),true,0,0);

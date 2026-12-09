@@ -40,7 +40,7 @@ class AiCommerceIntegrationTest extends FinanceIntegrationSupport {
     @SpyBean CommerceReportService commerceReports;
     @MockBean ImageObjectStore objects;
     private final List<String> policySlugs=new ArrayList<>();private final Set<String> rateKeys=new HashSet<>();private final List<AiIndexStore.Cover> ownCovers=new ArrayList<>();
-    @BeforeEach void resetFake(){fake.reset();org.springframework.test.util.ReflectionTestUtils.setField(provider,"breaker",new AiCircuitBreaker());doReturn(List.of()).when(index).pendingProducts(anyString());doReturn(List.of()).when(index).policies();doReturn(List.of()).when(index).pendingCovers();}
+    @BeforeEach void resetFake(){fake.reset();org.springframework.test.util.ReflectionTestUtils.setField(provider,"breakers",new java.util.EnumMap<>(java.util.Map.of(AiSettings.Role.CHAT,new AiCircuitBreaker(),AiSettings.Role.EMBED,new AiCircuitBreaker())));doReturn(List.of()).when(index).pendingProducts(anyString());doReturn(List.of()).when(index).policies();doReturn(List.of()).when(index).pendingCovers();}
     @AfterEach void cleanupAi(){
         reset(index,authorization,objects,opsReports,commerceReports);for(String slug:policySlugs){jdbc.update("DELETE FROM ai_knowledge_chunk WHERE slug=?",slug);jdbc.update("DELETE FROM site_page WHERE slug=?",slug);}
         for(String id:products){jdbc.update("DELETE FROM product_embedding WHERE product_id=?",id);jdbc.update("DELETE FROM product_image_signature WHERE product_id=?",id);}
