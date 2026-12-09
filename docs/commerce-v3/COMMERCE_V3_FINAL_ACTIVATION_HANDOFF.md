@@ -192,7 +192,7 @@
 
 四個 PR 都是 OPEN、可合併，沒有任何 PR 被合併，也沒有部署。
 
-表中是最後一個程式變更的 commit。API #36、Web #41、App #25 之後各有一個只改文件的收尾 commit（本交接、HANDOFF），PR 的實際 head 以 GitHub 為準。
+收尾後的 PR head（2026-12-09，CI 全部通過）：API #36 `dbebb22`、Web #41 `6955432`、App #25 `85fda9e`；這三個都是只改文件的收尾 commit。表中「最新 commit」是收尾前的 head（API `7097010` 本身也只改文件，最後一個程式變更是 `030cf21`）。
 
 ## 14. CLIP、3D、第三方登入、推播的狀態分類
 
@@ -208,7 +208,7 @@
 **未修正。** 正式機必須維持 `SHOP_PUSH_PROVIDER=mock`、`SHOP_PUSH_FCM_ENABLED=false`、不設定 VAPID，直到下列問題修正並以作者本人的裝置與瀏覽器驗收。
 
 - **App（FCM）離線登出**：App 登出時會嘗試 `DELETE push-devices/{id}` 並刪除 Firebase token，離線或伺服器無法連線時兩者都可能失敗；App 仍會清除本機登入與裝置紀錄。伺服器上的裝置仍是啟用、Firebase token 仍有效，舊帳號的通知會繼續送到這支手機（可能被下一位使用者看到）。登出後 App 已沒有身分可以補做。
-- **Web Push 登出（連線正常也一樣）**：2026-12-09 收尾時確認，Web 的登出只呼叫 `POST /auth/logout` 並清除前端狀態，**不會**刪除推播裝置，也不會取消瀏覽器訂閱（只有在「推播裝置」頁按移除才會）。共用電腦或瀏覽器時，登出後仍會收到舊帳號的通知。
+- **Web Push 登出（連線正常也一樣）**：2026-12-09 收尾時確認，Web 的登出只呼叫 `POST /auth/logout` 並清除前端狀態，**不會**刪除推播裝置，也不會取消瀏覽器訂閱。在「推播裝置」頁按移除只會停用伺服器上的裝置，同樣不會取消瀏覽器訂閱（`unsubscribe()` 只在註冊衝突時呼叫）。共用電腦或瀏覽器時，登出後仍會收到舊帳號的通知。
 - 根因：`customer_push_device` 沒有綁定登入 session 或 login device；伺服器端登出與 refresh token 撤銷都不會停用推播裝置。
 - 修正方向（需新里程碑，含新 Flyway migration，不在本輪）：推播裝置綁定登入 session／login device，登出、session 撤銷、refresh 失效時由伺服器在同一交易停用；送出前核對 session 仍有效；Web 登出時取消瀏覽器訂閱；App 另保存待撤銷紀錄供下次啟動補做。修正後兩種推播都要重新驗收。
 
