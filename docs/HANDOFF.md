@@ -1,5 +1,17 @@
 # Figura（原 ELPSY Shop） 後端交接
 
+## 2026-12-15：可信任代理支援 CIDR（`fix/client-ip-cidr`）
+
+- **修改**：`shop.security.client-ip.trusted-proxies` 除了精確 IP，也接受 CIDR（IPv4／IPv6，例如 `172.16.0.0/12`），因為 gateway 每次被 CD 重建都可能換 IP。
+  - IPv4-mapped 對端以 IPv4 比對。
+  - 設定錯誤時啟動失敗：非 IP、前綴超出範圍、`/0`、主機位元不為 0。
+  - 其餘行為不變：只接受單一值的 IP literal；拒絕把 XFF 設為 header；預設 loopback。
+- **測試**：
+  - `ClientIpTest` 9/9；
+  - `mvn package` 785 項、0 失敗、24 略過。第一輪 `I18nCommerceIntegrationTest` 一項關鍵字搜尋因 MySQL 剛重啟偶發失敗，單獨重跑及完整重跑都通過，和本修改無關。
+  - 和 Web `fix/gateway-real-client-ip` 的本機端到端 15/15：登入限流、登入紀錄、OIDC 限流、AI 限流，涵蓋 IPv4 與 IPv6。
+- **部署**：一般程式變更，不需要 contract switch。設定沒有改之前行為不變。啟用順序見 figura-web `docs/REAL_CLIENT_IP.md`：Caddy 改完之後，才設定 `shop.security.client-ip.header`。
+
 ## 2026-12-08：V3 最終功能補齊（`feat/v3-final-activation`）
 
 - **完整交接**：`docs/commerce-v3/COMMERCE_V3_FINAL_ACTIVATION_HANDOFF.md`；Server Claude 提示詞：`SERVER_CLAUDE_FINAL_ACTIVATION_PROMPT.md`。
