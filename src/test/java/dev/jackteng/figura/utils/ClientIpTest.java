@@ -31,4 +31,42 @@ class ClientIpTest {
         assertEquals("203.0.113.9",ip.resolve(req("10.0.0.5","203.0.113.9")));
         assertEquals("127.0.0.1",ip.resolve(req("127.0.0.1","203.0.113.9")));
     }
+    private static ClientIp cidr(String list){return new ClientIp(new MockEnvironment().withProperty("shop.security.client-ip.header","X-Real-IP").withProperty("shop.security.client-ip.trusted-proxies",list));}
+    @Test void cidrRangesTrustPeersInsideOnly(){
+        var ip=cidr("172.16.0.0/12");
+        assertEquals("203.0.113.7",ip.resolve(req("172.31.9.3","203.0.113.7")),"gateway backend IP inside 172.16.0.0/12");
+        assertEquals("203.0.113.7",ip.resolve(req("172.16.0.1","203.0.113.7")),"first address of the range");
+        assertEquals("203.0.113.7",ip.resolve(req("172.31.255.254","203.0.113.7")),"last address of the range");
+        assertEquals("172.32.0.1",ip.resolve(req("172.32.0.1","203.0.113.7")),"just above the range");
+        assertEquals("172.15.255.255",ip.resolve(req("172.15.255.255","203.0.113.7")),"just below the range");
+        assertEquals("127.0.0.1",ip.resolve(req("127.0.0.1","203.0.113.7")),"a custom list replaces the loopback default");
+    }
+    @Test void ipv6RangesAndIpv4MappedPeers(){
+        var ip=cidr("172.16.0.0/12,fd00::/8");
+        assertEquals("203.0.113.7",ip.resolve(req("fd12:3456::5","203.0.113.7")));
+        assertEquals("fe80::1",ip.resolve(req("fe80::1","203.0.113.7")),"outside the IPv6 range");
+        assertEquals("203.0.113.7",ip.resolve(req("::ffff:172.20.0.4","203.0.113.7")),"IPv4-mapped peer is matched as IPv4");
+        assertEquals("::ffff:8.8.8.8",ip.resolve(req("::ffff:8.8.8.8","203.0.113.7")),"mapped peer outside the range keeps the peer");
+        assertEquals("2001:db8:0:0:0:0:0:7",ip.resolve(req("172.20.0.4","2001:db8::7")),"IPv6 client value passes, normalized");
+    }
+    @Test void cidrStillRequiresOneValidLiteral(){
+        var ip=cidr("172.16.0.0/12");
+        assertEquals("172.20.0.4",ip.resolve(req("172.20.0.4","203.0.113.7","198.51.100.1")),"multiple X-Real-IP headers are ignored");
+        assertEquals("172.20.0.4",ip.resolve(req("172.20.0.4","unknown")));
+        assertEquals("172.20.0.4",ip.resolve(req("172.20.0.4","1.2.3.4, 5.6.7.8")));
+        assertEquals("172.20.0.4",ip.resolve(req("172.20.0.4","2001:db8::7%eth0")),"zone ids are not literals here");
+        assertEquals("172.20.0.4",ip.resolve(req("172.20.0.4")),"XFF alone never counts");
+    }
+    @Test void ipv6SpellingsCollapseToOneKey(){
+        var ip=cidr("172.16.0.0/12");
+        var a=ip.resolve(req("172.20.0.4","2001:DB8::7"));
+        assertEquals(a,ip.resolve(req("172.20.0.4","2001:db8:0:0:0:0:0:7")));
+        assertEquals(a,ip.resolve(req("172.20.0.4","2001:0db8::0007")));
+        assertEquals("203.0.113.7",ip.resolve(req("172.20.0.4","::ffff:203.0.113.7")),"a mapped client value counts as the IPv4 address");
+    }
+    @Test void invalidTrustedProxyEntriesFailStartup(){
+        for(var bad:new String[]{"172.16.0.0/33","fd00::/129","172.16.0.1/12","0.0.0.0/0","::/0","proxy.local","172.16.0.0/","172.16.0.0/x","10.0.0.0/-1"})
+            assertThrows(IllegalStateException.class,()->cidr(bad),bad);
+        assertDoesNotThrow(()->cidr(" 10.0.0.5 , 172.16.0.0/12 ,fd00::/8,::1"));
+    }
 }

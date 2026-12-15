@@ -14,8 +14,18 @@
 ## 登入 IP 限流的正確啟用方式
 
 1. 確認實際的反向代理會用「自己看到的對端位址」覆寫一個單一值 header。nginx 例如 `proxy_set_header X-Real-IP $remote_addr;`；若前面還有 Cloudflare，要以 `real_ip_header CF-Connecting-IP` 搭配 Cloudflare IP 範圍還原，或只接受來自 Cloudflare 的連線後轉送 `CF-Connecting-IP`。
-2. 設定 `SHOP_SECURITY_CLIENT_IP_HEADER=X-Real-IP`；代理不在本機時，再設定 `SHOP_SECURITY_CLIENT_IP_TRUSTED_PROXIES`。
+2. 設定 `SHOP_SECURITY_CLIENT_IP_HEADER=X-Real-IP`；代理不在本機時，再設定 `SHOP_SECURITY_CLIENT_IP_TRUSTED_PROXIES`。可以寫精確 IP，也可以寫 CIDR（IPv4／IPv6，例如 `172.16.0.0/12`），因為 gateway 每次被 CD 重建都可能換 IP。設定錯誤會讓啟動失敗，而不是悄悄信任所有人或沒有人：非 IP、前綴超出範圍、`/0`、主機位元不為 0（例如 `172.16.0.1/12`）都會擋下。
 3. 從外部連線登入一次，在顧客「登入裝置」頁確認顯示的是外部 IP 的遮罩，而不是 127.0.0.x。
 4. 確認無誤後，才開啟 `SHOP_SECURITY_LOGIN_IP_LIMIT_ENABLED=true`。
 
-測試：`ClientIpTest`（4 項）、`LegacyDirectOrderDisabledIntegrationTest`（2 項，含切換前操作的重送）。
+測試：`ClientIpTest`（9 項，含 CIDR 內外邊界、IPv6 範圍、IPv4-mapped、多個同名標頭、非法值、IPv6 寫法正規化成同一個 key、非法設定）、`LegacyDirectOrderDisabledIntegrationTest`（2 項，含切換前操作的重送）。
+
+## 正式機的實際代理路徑（2026-12-15）
+
+正式機的路徑是 tailscaled serve → 私人 Caddy → gateway nginx → api，所以要三層各自只信任上一層：
+
+- Caddy 覆寫 `X-Real-IP {client_ip}`；
+- gateway 只接受 172.16.0.0/12 對端的 `X-Real-IP`，並以 `$remote_addr` 覆寫後送給 API；
+- API 設定 `shop.security.client-ip.header=X-Real-IP`、`trusted-proxies=172.16.0.0/12`。
+
+部署順序、受保護路徑與 contract switch，見 figura-web `docs/REAL_CLIENT_IP.md`。重點：Caddy 改完之後，才能設定 API 的 header。
