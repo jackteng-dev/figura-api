@@ -167,7 +167,9 @@ public class FxAutoUpdater {
                 if(response.statusCode()!=200)throw new IllegalStateException("HTTP "+response.statusCode());
                 if(body.length>512*1024)throw new InvalidPayload("response too large");   // answered, but not a rate file
                 JsonNode root;
-                try{root=json.readTree(body);}catch(java.io.IOException e){throw new InvalidPayload("malformed JSON");}
+                // Whole body must be exactly one JSON value: trailing content (e.g. a truncated second object) is malformed.
+                try{root=json.reader().with(com.fasterxml.jackson.databind.DeserializationFeature.FAIL_ON_TRAILING_TOKENS).readTree(body);}
+                catch(java.io.IOException e){throw new InvalidPayload("malformed JSON");}
                 if(root==null||!root.isObject())throw new InvalidPayload("malformed JSON");
                 // Any conversion failure inside an answered payload (e.g. out-of-range time or number) is malformed data.
                 try{return parse(source,root);}catch(InvalidPayload e){throw e;}catch(RuntimeException e){throw new InvalidPayload("malformed value");}

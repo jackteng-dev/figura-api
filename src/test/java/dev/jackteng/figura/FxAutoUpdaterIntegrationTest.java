@@ -145,6 +145,11 @@ class FxAutoUpdaterIntegrationTest extends ShopIntegrationSupport {
         long before=rows();
         primary.set("<html>maintenance</html>");primaryCalls.set(0);
         var run=updater.runOnce();assertEquals(Outcome.INVALID_DATA,run.outcome(),run.toString());assertEquals(1,primaryCalls.get(),"not retried");
+        // Trailing content after a valid object (both sources).
+        primary.set(er(0.0303,4.86,Instant.now().minusSeconds(3600))+" {");primaryCalls.set(0);
+        run=updater.runOnce();assertEquals(Outcome.INVALID_DATA,run.outcome(),run.toString());assertEquals(1,primaryCalls.get());
+        primary.set(er(0.0303,4.86,Instant.now().minusSeconds(3600)));secondary.set(cur(0.03031,4.861)+" {");
+        run=updater.runOnce();assertEquals(Outcome.INVALID_DATA,run.outcome(),run.toString());assertEquals(before,rows());
         // Out-of-range values inside a well-formed answer are malformed data, too.
         primary.set("{\"result\":\"success\",\"base_code\":\"TWD\",\"time_last_update_unix\":9223372036854775807,\"rates\":{\"USD\":0.0303,\"JPY\":4.86}}");
         primaryCalls.set(0);run=updater.runOnce();assertEquals(Outcome.INVALID_DATA,run.outcome(),run.toString());assertEquals(1,primaryCalls.get());
