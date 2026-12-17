@@ -1,5 +1,16 @@
 # Figura（原 ELPSY Shop） 後端交接
 
+## 2026-12-17：推播隱私稽核與補強（第 E 項，`feat/push-privacy-audit`）
+
+- **稽核**：推播內容只有固定標題、通用內文、站內連結與 tag（無個資）；端點 AES-GCM 加密；匯出含裝置清單（不含端點欄位）；FCM 金鑰只讀檔案路徑；沙盒 mock。詳見 `docs/commerce-v3/OAUTH_PUSH_SETUP.md`「推播隱私」。
+- **補強**：
+  - 停用即清除加密端點：解除註冊、撤銷全部登入、FCM／Web Push 回報失效、登出列出的裝置。舊資料由 `PrivacyService.expireExports` 每輪清 500 筆，不受開關影響。
+  - 登出（web／mobile）可帶 `pushDeviceIds`：只有仍有效的 session 才能停用本人的裝置，而且先停用裝置再撤銷 session，失敗時可以重試。
+  - 刪除帳號時清除 `notification_command` 的重送快照。
+  - 行銷推播一律需要 `marketing_push=1`。
+- **測試**：`NotificationOidcCommerceIntegrationTest` 新增 4 項、`PrivacyRiskIntegrationTest` 新增快照清除斷言；`mvn package` 789 項、0 失敗、4 略過。Codex 三輪：3 P2＋1 P3、2 P2 全部修正，第三輪無發現。
+- **部署順序**：本 API 先部署，App（`feat/push-logout-device`）之後才發佈。Web 無此限制。無 migration、未動 `src/main/resources/`。
+
 ## 2026-12-15：可信任代理支援 CIDR（`fix/client-ip-cidr`）
 
 - **修改**：`shop.security.client-ip.trusted-proxies` 除了精確 IP，也接受 CIDR（IPv4／IPv6，例如 `172.16.0.0/12`），因為 gateway 每次被 CD 重建都可能換 IP。
