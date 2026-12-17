@@ -1,5 +1,15 @@
 # Figura（原 ELPSY Shop） 後端交接
 
+## 2026-12-17：維護唯讀模式（第 B 項，`feat/maintenance-read-only`）
+
+- **內容**：`MaintenanceMode`（記憶體狀態，不寫 DB、不重啟）＋`MaintenanceFilter`（Spring Security 之前，寫入請求 503 `MAINTENANCE_READ_ONLY`＋`Retry-After`）＋`SchedulingConfig` 包裝所有 `@Scheduled`（17 個工作，唯讀時略過）＋管理埠 actuator `maintenance`（`GET /actuator/maintenance/status`、`POST /actuator/maintenance/read-only`）。
+- **開關**：`shop.maintenance.read-only.enabled`（無時限）、`SHOP_MAINTENANCE_READ_ONLY_AT_START`（預設 45 分鐘後自動解除）、`max-ttl-minutes` 240。
+- **啟動**：唯讀啟動時 Flyway 只 validate、不 migrate（有待套用或驗證失敗就拒絕啟動）；`DemoAccountInitializer` 略過、`--sandbox.seed.dir` 拒絕；兩者與排程一樣計入 workers。
+- **會寫入的 GET** 一併擋下：OIDC callback、CSV 匯出／報表、推薦碼。
+- **說明**：`docs/commerce-v3/MAINTENANCE_READ_ONLY.md`（CD 使用順序、工作清單、限制）。
+- **測試**：`MaintenanceModeTest`（含 classpath 掃描 JOBS 完全相同）、`ManagementDefaultsTest`、`DemoMigrationGuardTest`、`MaintenanceIntegrationTest`、`MaintenanceManagementPortIntegrationTest`（實際 HTTP）；`mvn package` 799 項、0 失敗、4 略過。Codex 三輪：2 P1／4 P2／2 P3 全部修正，第三輪無發現。
+- **部署**：無 migration、未動 `src/main/resources/`；預設關閉，部署後行為不變。Web／App 橫幅另開 PR。
+
 ## 2026-12-15：可信任代理支援 CIDR（`fix/client-ip-cidr`）
 
 - **修改**：`shop.security.client-ip.trusted-proxies` 除了精確 IP，也接受 CIDR（IPv4／IPv6，例如 `172.16.0.0/12`），因為 gateway 每次被 CD 重建都可能換 IP。
