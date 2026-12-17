@@ -84,6 +84,8 @@ public class PrivacyService {
     /** PROMOTION email/push gate. Only enforced while the privacy feature is on (otherwise consent cannot be recorded). */
     public boolean marketingAllowed(String owner,String channel){
         var rows=db.queryForList("SELECT marketing_email,marketing_push FROM customer_marketing_consent WHERE customer_id=?",owner);
+        // Marketing push: only to customers who recorded marketing_push=1, whether or not the privacy feature is on.
+        if(channel.equals("PUSH"))return !rows.isEmpty()&&NotificationCenterService.bool(rows.get(0).get("marketing_push"));
         // A recorded choice is always honoured, even if the privacy feature is later switched off.
         // Without a record: required while the feature is on; legacy behaviour (preferences only) while it is off.
         if(rows.isEmpty())return !enabled;

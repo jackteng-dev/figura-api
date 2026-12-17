@@ -177,4 +177,47 @@ class NotificationOidcCommerceIntegrationTest extends FinanceIntegrationSupport 
         doReturn(List.of()).when(authorization).lockPermission(Integer.parseInt(admin.id()),"identities.read");ok(admin,"GET","/admin/customers/"+c.id()+"/identities",null,403);
         doReturn(List.of()).when(authorization).lockPermission(Integer.parseInt(admin.id()),"push.deliveries.list");ok(admin,"GET","/admin/push-deliveries",null,403);
     }
+
+    // ---------------------------------------------------------------- item E: push token lifecycle and marketing consent
+    private String ciphertext(String device){return jdbc.queryForObject("SELECT endpoint_ciphertext FROM customer_push_device WHERE id=?",String.class,device);}
+    private boolean enabled(String device){return Boolean.TRUE.equals(jdbc.queryForObject("SELECT enabled FROM customer_push_device WHERE id=?",Boolean.class,device));}
+
+    @Test void logoutDisablesOnlyTheCallersListedDevicesAndDropsTheirEndpoints()throws Exception{
+        var c=customer();var other=customer();
+        String mine=device(c,uuid()).path("id").asText(),kept=device(c,uuid()).path("id").asText(),foreign=device(other,uuid()).path("id").asText();
+        assertFalse(ciphertext(mine).isEmpty());
+        ok(c,"POST","/customer/auth/logout",Map.of("pushDeviceIds",List.of(mine,foreign,"not-a-uuid")),200);
+        assertFalse(enabled(mine));assertEquals("",ciphertext(mine),"a logged-out browser's token is unusable, not just skipped");
+        assertTrue(enabled(kept),"devices not listed by this browser stay active");
+        assertTrue(enabled(foreign));assertFalse(ciphertext(foreign).isEmpty(),"another customer's device is never touched");
+        // Old clients send no body: logout still works and changes no device.
+        var d=customer();String untouched=device(d,uuid()).path("id").asText();
+        ok(d,"POST","/customer/auth/logout",null,200);assertTrue(enabled(untouched));
+    }
+    @Test void disablingAlwaysDropsTheEncryptedEndpointAndReRegisteringRestoresIt()throws Exception{
+        var c=customer();String suffix=uuid();String id=data(ok(c,"POST","/customer/push-devices",deviceInput(uuid(),suffix),200)).path("id").asText();
+        ok(c,"DELETE","/customer/push-devices/"+id,null,200);
+        assertFalse(enabled(id));assertEquals("",ciphertext(id));
+        assertEquals(id,data(ok(c,"POST","/customer/push-devices",deviceInput(uuid(),suffix),200)).path("id").asText(),"same token: same device row");
+        assertTrue(enabled(id));assertFalse(ciphertext(id).isEmpty());
+        customerSessions.revokeAll(c.id());
+        assertFalse(enabled(id));assertEquals("",ciphertext(id),"revoke-all (password reset) also drops the endpoint");
+    }
+    @Test void promotionPushNeedsRecordedMarketingPushConsent()throws Exception{
+        var c=customer();var f=fixture(admin(),1);String d=device(c,uuid()).path("id").asText();
+        jdbc.update("INSERT INTO customer_notification_channel(customer_id,category,channel,enabled) VALUES(?,'PROMOTION','PUSH',TRUE)",c.id());
+        // An outbox needs exactly one parent; the PROMOTION_ event kind decides the category before product_id does.
+        java.util.function.Supplier<String> promo=()->{String id=uuid();jdbc.update("INSERT INTO notification_outbox(id,event_kind,source_id,product_id,recipient_ref,payload,created_at) VALUES(?,'PROMOTION_STARTED',?,?,?,'{}',?)",id,uuid(),f.product(),c.id(),databaseNow());return id;};
+        String first=promo.get();assertTrue(dispatcher.expandOne(first));
+        assertEquals(0,count("SELECT COUNT(*) FROM push_delivery WHERE outbox_id=?",first),"channel preference alone is not marketing consent");
+        jdbc.update("INSERT INTO customer_marketing_consent(customer_id,marketing_email,marketing_push) VALUES(?,FALSE,FALSE)",c.id());
+        String second=promo.get();dispatcher.expandOne(second);assertEquals(0,count("SELECT COUNT(*) FROM push_delivery WHERE outbox_id=?",second));
+        jdbc.update("UPDATE customer_marketing_consent SET marketing_push=TRUE WHERE customer_id=?",c.id());
+        String third=promo.get();dispatcher.expandOne(third);assertEquals(1,count("SELECT COUNT(*) FROM push_delivery WHERE outbox_id=? AND device_id=?",third,d));
+        // Withdrawn before sending: the pending delivery is skipped, not sent.
+        jdbc.update("UPDATE customer_marketing_consent SET marketing_push=FALSE WHERE customer_id=?",c.id());
+        String id=delivery(third,d);assertTrue(dispatcher.runOne(id));
+        assertEquals("SKIPPED",jdbc.queryForObject("SELECT status FROM push_delivery WHERE id=?",String.class,id));
+        assertEquals(0,count("SELECT COUNT(*) FROM mock_push_receipt WHERE delivery_key=?",id));
+    }
 }

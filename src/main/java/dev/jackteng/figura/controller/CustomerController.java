@@ -38,7 +38,7 @@ public class CustomerController {
     @PostMapping("/customer/auth/refresh")
     public Result<Void> refresh(HttpServletRequest request,HttpServletResponse response){sessions.refresh(JwtUtil.extractCookieToken(request,CustomerSessionService.REFRESH_COOKIE),response);return Result.success();}
     @PostMapping("/customer/auth/logout")
-    public Result<Void> logout(HttpServletRequest request,HttpServletResponse response){sessions.logout(JwtUtil.extractCookieToken(request,CustomerSessionService.REFRESH_COOKIE),response);return Result.success();}
+    public Result<Void> logout(HttpServletRequest request,HttpServletResponse response,@RequestBody(required=false) @jakarta.validation.Valid dev.jackteng.figura.dto.MobileAuthPayloads.WebLogout body){sessions.logout(JwtUtil.extractCookieToken(request,CustomerSessionService.REFRESH_COOKIE),response,body==null?null:body.pushDeviceIds());return Result.success();}
     @GetMapping({"/customer/me","/mobile/customer/me"})
     public Result<CustomerPayloads.View> me(@AuthenticationPrincipal CustomerPrincipal current){return Result.success(sessions.ownProfile(current.id()));}
 }

@@ -176,8 +176,11 @@ public class CustomerSessionService {
         if(!Long.valueOf(1).equals(result))throw unauthorized();if(accountSecurity!=null)accountSecurity.refresh(customer.getId(),"APP",(String)old.get("deviceId"));return tokens(customer,next);
         });
     }
-    public void mobileLogout(String token) {
+    public void mobileLogout(String token) { mobileLogout(token,null); }
+    /** Also disables the caller's own listed push devices: after logout this app install receives no pushes for the account. */
+    public void mobileLogout(String token,java.util.List<String> pushDeviceIds) {
         var claims=verified(token,"refresh","customer_app");
+        if(notificationCenter!=null)notificationCenter.deactivate((String)claims.get("id"),pushDeviceIds);
         redis.execute(REVOKE,List.of(key(claims)),claims.get("jti"));
     }
     private Map<String,Object> mobileClaims(Customer customer,String device) {
@@ -196,8 +199,14 @@ public class CustomerSessionService {
         if(!Long.valueOf(1).equals(result))throw unauthorized();if(accountSecurity!=null)accountSecurity.refresh(customer.getId(),"WEB",(String)old.get("deviceId"));writeCookies(response,next);
         return null;});
     }
-    public void logout(String token,HttpServletResponse response) {
-        try { var claims=verified(token,"refresh");redis.execute(REVOKE,List.of(key(claims)),claims.get("jti")); }
+    public void logout(String token,HttpServletResponse response) { logout(token,response,null); }
+    /** Devices are disabled only for a verified refresh token, and only the token owner's own devices. */
+    public void logout(String token,HttpServletResponse response,java.util.List<String> pushDeviceIds) {
+        try {
+            var claims=verified(token,"refresh");
+            if(notificationCenter!=null)notificationCenter.deactivate((String)claims.get("id"),pushDeviceIds);
+            redis.execute(REVOKE,List.of(key(claims)),claims.get("jti"));
+        }
         catch(ResponseStatusException ignored) { /* 不接受其他 realm；仍清本入口 Cookie。 */ }
         finally { jwt.clearJwtCookie(response,ACCESS_COOKIE);jwt.clearJwtCookie(response,REFRESH_COOKIE); }
     }
