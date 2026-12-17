@@ -30,7 +30,7 @@ public final class LocalOidcIssuer implements AutoCloseable {
             if(code==null||!OidcTokens.pkce(form.get("code_verifier")).equals(code.get("code_challenge"))||!Objects.equals(form.get("redirect_uri"),code.get("redirect_uri"))||!"local-client".equals(form.get("client_id"))||!"local-secret".equals(form.get("client_secret"))){reply(x,400,Map.of("error","invalid_grant"));return;}
             String mode=code.getOrDefault("mode","");
             String token=JWT.create().withKeyId(kid).withIssuer(mode.equals("issuer")?"https://invalid.example":issuer()).withAudience(mode.equals("audience")?"wrong":"local-client").withSubject(code.get("subject"))
-                .withIssuedAt(mode.equals("expired")?Instant.now().minusSeconds(600):Instant.now()).withExpiresAt(mode.equals("expired")?Instant.now().minusSeconds(300):Instant.now().plusSeconds(300)).withClaim("nonce",mode.equals("nonce")?"wrong":code.get("nonce")).withClaim("email",code.get("email")).withClaim("email_verified",true)
+                .withIssuedAt(mode.equals("expired")?Instant.now().minusSeconds(600):Instant.now()).withExpiresAt(mode.equals("expired")?Instant.now().minusSeconds(300):Instant.now().plusSeconds(300)).withClaim("nonce",mode.equals("nonce")?"wrong":code.get("nonce")).withClaim("email",code.get("email")).withClaim("email_verified",!"false".equals(code.get("email_verified")))
                 .sign(Algorithm.RSA256((RSAPublicKey)keys.getPublic(),(RSAPrivateKey)keys.getPrivate()));
             if(mode.equals("signature")){String[] parts=token.split("\\.");byte[] sig=Base64.getUrlDecoder().decode(parts[2]);sig[0]^=1;token=parts[0]+"."+parts[1]+"."+Base64.getUrlEncoder().withoutPadding().encodeToString(sig);}
             reply(x,200,Map.of("id_token",token));

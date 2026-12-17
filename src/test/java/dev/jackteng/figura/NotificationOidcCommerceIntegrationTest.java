@@ -177,4 +177,17 @@ class NotificationOidcCommerceIntegrationTest extends FinanceIntegrationSupport 
         doReturn(List.of()).when(authorization).lockPermission(Integer.parseInt(admin.id()),"identities.read");ok(admin,"GET","/admin/customers/"+c.id()+"/identities",null,403);
         doReturn(List.of()).when(authorization).lockPermission(Integer.parseInt(admin.id()),"push.deliveries.list");ok(admin,"GET","/admin/push-deliveries",null,403);
     }
+    /** Item F: an email the provider has not verified is never returned for prefill and never stored on a link. */
+    @Test void unverifiedProviderEmailIsIgnored()throws Exception{
+        var c=customer();
+        var login=start(guest(),"LOGIN",uuid());
+        var code=issuer.authorize(login.path("authorizationUrl").asText()+"&email_verified=false",uuid(),email(c));
+        var result=data(callback(null,code,200));
+        assertEquals("UNLINKED",result.path("status").asText());assertTrue(result.path("email").isNull()||result.path("email").isMissingNode(),"no prefill from an unverified email");
+        reauth(c);var link=start(c,"LINK",uuid());String subject=uuid();
+        var linkCode=issuer.authorize(link.path("authorizationUrl").asText()+"&email_verified=false",subject,email(c));
+        assertEquals("LINKED",data(callback(null,linkCode,200)).path("status").asText());
+        assertNull(jdbc.queryForObject("SELECT email FROM customer_identity WHERE customer_id=? AND subject=?",String.class,c.id(),subject));
+        assertFalse(jdbc.queryForObject("SELECT email_verified FROM customer_identity WHERE customer_id=? AND subject=?",Boolean.class,c.id(),subject));
+    }
 }
