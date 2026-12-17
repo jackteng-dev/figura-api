@@ -1,5 +1,11 @@
 # Figura（原 ELPSY Shop） 後端交接
 
+## 2026-12-17：3D／AR 稽核與自製示範模型（第 G 項，`feat/demo-3d-model`）
+
+- **稽核**：只接受 GLB，依內容驗證（拒絕外部 uri、Draco、meshopt、KTX2），上限 15 MiB；公開下載使用 `model/gltf-binary`＋`nosniff`；清理 worker 受 `shop.models.write-enabled` 控制（#44 後也受維護唯讀控制）；Web viewer 不從外部 CDN 載入，CSP 只需同源加 `blob:`。不支援 USDZ（iOS 需付費 Apple 帳號）。詳見 `docs/commerce-v3/COMMERCE_V3_3D_WORKFLOW.md` 第 G 項。
+- **示範模型**：`tools/models/figura-demo-figure.glb`（`make_demo_glb.py` 自製、CC0、38 KB、實際比例 0.18 m、每次產生的檔案相同），`DemoModelAssetTest` 驗證。
+- **待辦**：#43 合併後，再讓沙盒 seeder 自動附加此模型。
+
 ## 2026-12-15：可信任代理支援 CIDR（`fix/client-ip-cidr`）
 
 - **修改**：`shop.security.client-ip.trusted-proxies` 除了精確 IP，也接受 CIDR（IPv4／IPv6，例如 `172.16.0.0/12`），因為 gateway 每次被 CD 重建都可能換 IP。
