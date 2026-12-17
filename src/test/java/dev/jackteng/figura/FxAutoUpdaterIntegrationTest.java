@@ -23,7 +23,9 @@ import static org.junit.jupiter.api.Assertions.*;
 @EnabledIfEnvironmentVariable(named="SHOP_MYSQL_INTEGRATION",matches="true")
 @SpringBootTest(properties={"shop.fx.enabled=true","shop.fx.auto.enabled=true","shop.fx.auto.actor-username=shop_admin","shop.fx.auto.attempts=2","shop.fx.auto.timeout=2s","shop.fx.auto.cron=-",
     // Baselines below are staff (manual) rates; the manual hold is tested separately by enabling it at run time.
-    "shop.fx.auto.manual-hold=0s"})
+    "shop.fx.auto.manual-hold=0s",
+    // The loopback fakes speak the ExchangeRate-API format first; plain HTTP to loopback must be allowed explicitly.
+    "shop.fx.auto.source=er-api","shop.fx.auto.allow-loopback-http=true"})
 @org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc(print=org.springframework.boot.test.autoconfigure.web.servlet.MockMvcPrint.NONE) @org.springframework.test.context.ActiveProfiles("demo")
 class FxAutoUpdaterIntegrationTest extends ShopIntegrationSupport {
     static final HttpServer server;static final AtomicReference<String> primary=new AtomicReference<>(),secondary=new AtomicReference<>();static final AtomicInteger primaryStatus=new AtomicInteger(200),primaryCalls=new AtomicInteger();
@@ -84,8 +86,9 @@ class FxAutoUpdaterIntegrationTest extends ShopIntegrationSupport {
         primaryStatus.set(503);primaryCalls.set(0);
         assertEquals(Outcome.FETCH_FAILED,updater.runOnce().outcome());assertEquals(before,rows());assertEquals(2,primaryCalls.get(),"retried up to the configured attempts");
         primaryStatus.set(200);
-        primary.set(er(0.0303,0.000001,Instant.now()));// JPY implausible (unit mix-up)
-        assertEquals(Outcome.FETCH_FAILED,updater.runOnce().outcome());assertEquals(before,rows());
+        primary.set(er(0.0303,0.000001,Instant.now()));// JPY implausible (unit mix-up): malformed data, not an outage
+        primaryCalls.set(0);assertEquals(Outcome.INVALID_DATA,updater.runOnce().outcome());assertEquals(before,rows());
+        assertEquals(1,primaryCalls.get(),"a malformed answer is not retried");
     }
     /** Item D: a rate staff entered recently always wins; automation leaves it in place and says so. */
     @Test void recentManualRateIsNeverReplacedAutomatically()throws Exception{
@@ -105,5 +108,32 @@ class FxAutoUpdaterIntegrationTest extends ShopIntegrationSupport {
     @Test void alertOutcomesAreTheOnesThatNeedAPerson(){
         assertTrue(FxAutoUpdater.ALERT.containsAll(java.util.EnumSet.of(Outcome.FETCH_FAILED,Outcome.STALE,Outcome.CROSS_CHECK_MISMATCH,Outcome.LARGE_CHANGE_REVIEW,Outcome.INVALID_DATA,Outcome.NO_ACTOR)));
         assertFalse(FxAutoUpdater.ALERT.contains(Outcome.APPLIED));assertFalse(FxAutoUpdater.ALERT.contains(Outcome.MANUAL_HOLD));assertFalse(FxAutoUpdater.ALERT.contains(Outcome.UNCHANGED));
+    }
+    private void withProperty(String key,String value,Runnable body){
+        var source=new org.springframework.core.env.MapPropertySource("test-"+key,Map.of(key,value));environment.getPropertySources().addFirst(source);
+        try{body.run();}finally{environment.getPropertySources().remove("test-"+key);}
+    }
+    @Test void manualPriorityIsForeverByDefaultButLargeMovesStillAlert()throws Exception{
+        baseline("USD","32.000000");baseline("JPY","0.200000");
+        withProperty("shop.fx.auto.manual-hold","forever",()->{
+            primary.set(er(0.03122,4.99,Instant.now().minusSeconds(3600)));secondary.set(cur(0.03123,4.991));
+            long before=rows();assertEquals(Outcome.MANUAL_HOLD,updater.runOnce().outcome());assertEquals(before,rows());
+            // 36 vs 32 (+12.5%): refused AND reported, even though the manual rate would have held anyway.
+            primary.set(er(1/36.0,1/0.2,Instant.now().minusSeconds(3600)));secondary.set(cur(1/36.0,1/0.2));
+            var run=updater.runOnce();assertEquals(Outcome.LARGE_CHANGE_REVIEW,run.outcome(),run.toString());assertEquals(before,rows());
+            assertTrue(FxAutoUpdater.ALERT.contains(run.outcome()));
+        });
+    }
+    @Test void malformedCrossCheckIsAnAnomalyNotAnOutage()throws Exception{
+        baseline("USD","33.000000");baseline("JPY","0.205000");
+        primary.set(er(0.0303,4.86,Instant.now().minusSeconds(3600)));
+        secondary.set("{\"date\":\""+LocalDate.now(ZoneOffset.UTC)+"\",\"twd\":{\"usd\":0.0303}}");   // JPY missing
+        long before=rows();var run=updater.runOnce();
+        assertEquals(Outcome.INVALID_DATA,run.outcome(),run.toString());assertEquals(before,rows(),"nothing written");
+    }
+    @Test void plainHttpNeedsTheExplicitLoopbackTestSwitch(){
+        withProperty("shop.fx.auto.allow-loopback-http","false",()->{
+            var run=updater.runOnce();assertEquals(Outcome.FETCH_FAILED,run.outcome());assertTrue(run.detail().contains("https required"),run.detail());
+        });
     }
 }

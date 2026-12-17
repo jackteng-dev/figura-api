@@ -43,6 +43,13 @@ public class FxAutoUpdater {
     static final Map<String,String> HOME=Map.of("er-api","https://www.exchangerate-api.com","currency-api","https://github.com/fawazahmed0/exchange-api");
     private static final UUID NS=UUID.fromString("a4f1f0f2-6f3b-4f0c-8f60-1d2e3c4b5a69");
 
+    /**
+     * Published rates come from the CC0 source. ExchangeRate-API's terms forbid redistributing its rates (our public
+     * API shows them), so it is used only as the internal cross-check unless an operator explicitly selects it.
+     */
+    static final String DEFAULT_SOURCE="currency-api";
+    /** A response that arrived but is malformed (missing currency, wrong base, implausible): never an outage. */
+    static final class InvalidPayload extends IllegalStateException { InvalidPayload(String m){super(m);} }
     public record Quote(String source,Map<String,BigDecimal> twdPerUnit,Instant dataTime) {}
     public enum Outcome { DISABLED, APPLIED, UNCHANGED, FETCH_FAILED, STALE, CROSS_CHECK_MISMATCH, LARGE_CHANGE_REVIEW, NO_ACTOR, INVALID_DATA, MANUAL_HOLD }
     /** Outcomes where nothing (or not everything) was written and a person should look: logged at WARN with a fixed marker. */
@@ -56,7 +63,7 @@ public class FxAutoUpdater {
     public Run lastRun(){return last;}
     public record Status(boolean enabled,String source,String crossCheckSource,String maxChange,String cron,Run lastRun,String manualHold) {}
     /** Settings shown to staff; never URLs with credentials (none are used) or the actor id. */
-    public Status status(){return new Status(enabled(),prop("source","er-api"),prop("cross-check-source",prop("source","er-api").equals("er-api")?"currency-api":"er-api"),prop("max-change","0.05"),prop("cron","0 40 9 * * *"),last,prop("manual-hold","7d"));}
+    public Status status(){return new Status(enabled(),prop("source",DEFAULT_SOURCE),prop("cross-check-source",prop("source",DEFAULT_SOURCE).equals("er-api")?"currency-api":"er-api"),prop("max-change","0.05"),prop("cron","0 40 9 * * *"),last,prop("manual-hold","forever"));}
 
     private String prop(String key,String fallback){return env.getProperty("shop.fx.auto."+key,fallback).trim();}
     boolean enabled(){return Boolean.parseBoolean(env.getProperty("shop.fx.enabled","false"))&&Boolean.parseBoolean(prop("enabled","false"));}
@@ -76,7 +83,7 @@ public class FxAutoUpdater {
     }
 
     private Run attempt(){
-        String source=prop("source","er-api");
+        String source=prop("source",DEFAULT_SOURCE);
         if(!DEFAULT_URL.containsKey(source))return new Run(Instant.now(),Outcome.INVALID_DATA,Map.of(),"unknown source");
         String actorName=prop("actor-username","");
         var actor=actorName.isEmpty()?List.<Integer>of():db.queryForList("SELECT id FROM user WHERE username=?",Integer.class,actorName);
@@ -85,6 +92,7 @@ public class FxAutoUpdater {
         // shop.fx.auto.source-url (preferred) or the older shop.fx.auto.url; HTTPS only. The server's SNI egress lets the
         // API connect to the original host name, so no proxy setting is needed.
         try{quote=fetch(source,prop("source-url",prop("url",DEFAULT_URL.get(source))));}
+        catch(InvalidPayload e){return new Run(Instant.now(),Outcome.INVALID_DATA,Map.of(),source+": "+e.getMessage());}
         catch(RuntimeException e){return new Run(Instant.now(),Outcome.FETCH_FAILED,Map.of(),source+": "+e.getMessage());}
         Duration maxAge=org.springframework.boot.convert.DurationStyle.detectAndParse(prop("max-age","48h"));
         if(quote.dataTime().isBefore(Instant.now().minus(maxAge)))return new Run(Instant.now(),Outcome.STALE,Map.of(),"source data time "+quote.dataTime());
@@ -102,14 +110,19 @@ public class FxAutoUpdater {
                     diffs.add(c+" "+diff.movePointRight(2).setScale(2,RoundingMode.HALF_UP)+"%");
                 }
                 crossNote="｜交叉核對 "+LABEL.get(check)+" 差異 "+String.join("、",diffs);
+            }catch(InvalidPayload e){
+                // The second source answered with malformed data: that is an anomaly, not an outage. Write nothing.
+                return new Run(Instant.now(),Outcome.INVALID_DATA,Map.of(),"cross-check "+check+": "+e.getMessage());
             }catch(RuntimeException e){
-                // A missing second opinion does not block the update unless explicitly required.
+                // A missing second opinion (outage) does not block the update unless explicitly required.
                 if(Boolean.parseBoolean(prop("cross-check-required","false")))return new Run(Instant.now(),Outcome.FETCH_FAILED,Map.of(),"cross-check "+check+": "+e.getMessage());
                 crossNote="｜交叉核對來源暫時無法取得";
             }
         }
         BigDecimal maxChange=new BigDecimal(prop("max-change","0.05"));
-        Duration manualHold=org.springframework.boot.convert.DurationStyle.detectAndParse(prop("manual-hold","7d"));
+        // "forever" (default): a current manual rate is never replaced automatically; a duration limits that window.
+        String holdSetting=prop("manual-hold","forever");
+        Duration manualHold=holdSetting.equalsIgnoreCase("forever")?null:org.springframework.boot.convert.DurationStyle.detectAndParse(holdSetting);
         var per=new LinkedHashMap<String,String>();boolean review=false,applied=false,held=false;
         for(var e:new TreeMap<>(quote.twdPerUnit()).entrySet()){
             String note=ExchangeRateService.AUTO_NOTE_PREFIX+LABEL.get(source)+" ("+HOME.get(source)+")｜資料時間 "+quote.dataTime()+crossNote;
@@ -126,7 +139,9 @@ public class FxAutoUpdater {
 
     Quote fetch(String source,String url){
         URI uri=URI.create(url);
-        if(!"https".equals(uri.getScheme())&&!List.of("127.0.0.1","localhost").contains(uri.getHost()))throw new IllegalArgumentException("https required");
+        // HTTPS only. Plain-HTTP loopback exists solely for tests and must be enabled explicitly.
+        boolean loopbackTest=Boolean.parseBoolean(prop("allow-loopback-http","false"))&&List.of("127.0.0.1","localhost").contains(uri.getHost());
+        if(!"https".equals(uri.getScheme())&&!loopbackTest)throw new IllegalArgumentException("https required");
         int attempts=Math.max(1,Math.min(5,Integer.parseInt(prop("attempts","3"))));
         Duration timeout=org.springframework.boot.convert.DurationStyle.detectAndParse(prop("timeout","10s"));
         RuntimeException failure=null;
@@ -137,6 +152,7 @@ public class FxAutoUpdater {
                 if(response.statusCode()!=200)throw new IllegalStateException("HTTP "+response.statusCode());
                 if(body.length>512*1024)throw new IllegalStateException("response too large");
                 return parse(source,json.readTree(body));
+            }catch(InvalidPayload e){throw e;   // a malformed answer does not improve by retrying
             }catch(InterruptedException e){Thread.currentThread().interrupt();throw new IllegalStateException("interrupted");}
             catch(Exception e){failure=e instanceof RuntimeException r?r:new IllegalStateException(e.getClass().getSimpleName());}
             if(i+1<attempts)try{Thread.sleep(2000L*(i+1));}catch(InterruptedException e){Thread.currentThread().interrupt();break;}
@@ -149,29 +165,29 @@ public class FxAutoUpdater {
         JsonNode usd,jpy;Instant time;
         switch(source){
             case "er-api" -> {
-                if(!"success".equals(root.path("result").asText())||!"TWD".equals(root.path("base_code").asText()))throw new IllegalStateException("unexpected payload");
+                if(!"success".equals(root.path("result").asText())||!"TWD".equals(root.path("base_code").asText()))throw new InvalidPayload("unexpected payload");
                 usd=root.path("rates").path("USD");jpy=root.path("rates").path("JPY");
-                if(!root.path("time_last_update_unix").canConvertToLong())throw new IllegalStateException("no data time");
+                if(!root.path("time_last_update_unix").canConvertToLong())throw new InvalidPayload("no data time");
                 time=Instant.ofEpochSecond(root.path("time_last_update_unix").asLong());
             }
             case "currency-api" -> {
                 usd=root.path("twd").path("usd");jpy=root.path("twd").path("jpy");
-                try{time=LocalDate.parse(root.path("date").asText()).atStartOfDay().toInstant(ZoneOffset.UTC);}catch(Exception e){throw new IllegalStateException("no data time");}
+                try{time=LocalDate.parse(root.path("date").asText()).atStartOfDay().toInstant(ZoneOffset.UTC);}catch(Exception e){throw new InvalidPayload("no data time");}
             }
-            default -> throw new IllegalStateException("unknown source");
+            default -> throw new InvalidPayload("unknown source");
         }
         var out=new LinkedHashMap<String,BigDecimal>();
         out.put("USD",invert(usd,new BigDecimal("10"),new BigDecimal("100")));
         out.put("JPY",invert(jpy,new BigDecimal("0.05"),new BigDecimal("1")));
-        if(time.isAfter(Instant.now().plus(Duration.ofHours(1))))throw new IllegalStateException("data time in the future");
+        if(time.isAfter(Instant.now().plus(Duration.ofHours(1))))throw new InvalidPayload("data time in the future");
         return new Quote(source,out,time);
     }
     /** Plausibility band guards against unit or base mix-ups (e.g. TWD per JPY must be well below 1). */
     private static BigDecimal invert(JsonNode perTwd,BigDecimal min,BigDecimal max){
-        if(!perTwd.isNumber())throw new IllegalStateException("missing rate");
-        BigDecimal v=perTwd.decimalValue();if(v.signum()<=0)throw new IllegalStateException("non-positive rate");
+        if(!perTwd.isNumber())throw new InvalidPayload("missing rate");
+        BigDecimal v=perTwd.decimalValue();if(v.signum()<=0)throw new InvalidPayload("non-positive rate");
         BigDecimal twdPerUnit=BigDecimal.ONE.divide(v,MathContext.DECIMAL64).setScale(6,RoundingMode.HALF_UP);
-        if(twdPerUnit.compareTo(min)<0||twdPerUnit.compareTo(max)>0)throw new IllegalStateException("implausible rate "+twdPerUnit);
+        if(twdPerUnit.compareTo(min)<0||twdPerUnit.compareTo(max)>0)throw new InvalidPayload("implausible rate "+twdPerUnit);
         return twdPerUnit;
     }
 }

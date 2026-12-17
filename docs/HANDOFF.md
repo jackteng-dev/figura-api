@@ -4,12 +4,14 @@
 
 - **稽核**：既有 `FxAutoUpdater` 已有：免費來源（ExchangeRate-API 公開存取＋CC0 currency-api 交叉核對）、只接受 HTTPS、資料過期／交叉核對不符／變動超過門檻／缺幣別或數值不合理就拒寫、不插在預排的手動匯率前。
 - **補強**：
-  - 手動匯率在 `shop.fx.auto.manual-hold`（預設 7 天）內不會被自動取代（`MANUAL_HOLD`）；
+  - 手動匯率預設永遠優先（`shop.fx.auto.manual-hold=forever`，可設為一段時間）；偏差過大時，即使在保留中也會告警；
+  - 公開匯率改以 CC0 的 currency-api 為預設來源，ExchangeRate-API 只作內部交叉核對（其條款禁止轉散布）；
+  - 回應格式錯誤記為 `INVALID_DATA` 並告警，不重試；以 HTTP 連 loopback 需明確設定 `allow-loopback-http`（只給測試用）；
   - 異常結果以 WARN `FX_AUTO_ALERT` 記錄，供告警比對；
   - 新增 `shop.fx.auto.source-url`，舊的 `url` 仍可用。
   - 伺服器以 SNI egress 提供連線，不需 proxy 設定。
-- **測試**：`FxAutoUpdaterIntegrationTest` 4 項（新增手動保留、告警分類）、`I18nCommerceIntegrationTest` 15 項。
-- **部署**：無 migration、未動 `src/main/resources/`；預設關閉。啟用時注意手動基準匯率會讓自動更新保留 7 天。
+- **測試**：`FxAutoUpdaterIntegrationTest` 7 項（新增：手動保留、永遠優先但大幅變動仍告警、核對來源格式錯誤、HTTP 需明確允許）、`I18nCommerceIntegrationTest` 15 項。Codex 第一輪 4 P2＋1 P3 已修。
+- **部署**：無 migration、未動 `src/main/resources/`；預設關閉。**注意**預設來源由 `er-api` 改為 `currency-api`；伺服器若已明確設定 `SHOP_FX_AUTO_SOURCE=er-api`，請改回預設。
 
 ## 2026-12-15：可信任代理支援 CIDR（`fix/client-ip-cidr`）
 
