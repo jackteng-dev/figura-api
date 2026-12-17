@@ -39,6 +39,11 @@ public class FxAutoUpdater {
     static final Map<String,String> DEFAULT_URL=Map.of(
         "er-api","https://open.er-api.com/v6/latest/TWD",
         "currency-api","https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/twd.json");
+    /**
+     * currency-api's documented fallback (Cloudflare Pages) when jsDelivr is unreachable; same data and format.
+     * Only for an outage of the primary URL, never for a malformed answer. Set shop.fx.auto.fallback-url= (empty) to disable.
+     */
+    static final Map<String,String> FALLBACK_URL=Map.of("currency-api","https://latest.currency-api.pages.dev/v1/currencies/twd.json");
     static final Map<String,String> LABEL=Map.of("er-api","ExchangeRate-API","currency-api","fawazahmed0 currency-api");
     static final Map<String,String> HOME=Map.of("er-api","https://www.exchangerate-api.com","currency-api","https://github.com/fawazahmed0/exchange-api");
     private static final UUID NS=UUID.fromString("a4f1f0f2-6f3b-4f0c-8f60-1d2e3c4b5a69");
@@ -91,7 +96,7 @@ public class FxAutoUpdater {
         Quote quote;
         // shop.fx.auto.source-url (preferred) or the older shop.fx.auto.url; HTTPS only. The server's SNI egress lets the
         // API connect to the original host name, so no proxy setting is needed.
-        try{quote=fetch(source,prop("source-url",prop("url",DEFAULT_URL.get(source))));}
+        try{quote=fetchWithFallback(source,prop("source-url",prop("url",DEFAULT_URL.get(source))),prop("fallback-url",FALLBACK_URL.getOrDefault(source,"")));}
         catch(InvalidPayload e){return new Run(Instant.now(),Outcome.INVALID_DATA,Map.of(),source+": "+e.getMessage());}
         catch(RuntimeException e){return new Run(Instant.now(),Outcome.FETCH_FAILED,Map.of(),source+": "+e.getMessage());}
         Duration maxAge=org.springframework.boot.convert.DurationStyle.detectAndParse(prop("max-age","48h"));
@@ -100,7 +105,7 @@ public class FxAutoUpdater {
         String crossNote="";
         if(!check.isEmpty()&&!check.equals(source)&&DEFAULT_URL.containsKey(check)){
             try{
-                var other=fetch(check,prop("cross-check-url",DEFAULT_URL.get(check)));
+                var other=fetchWithFallback(check,prop("cross-check-url",DEFAULT_URL.get(check)),prop("cross-check-fallback-url",FALLBACK_URL.getOrDefault(check,"")));
                 BigDecimal tolerance=new BigDecimal(prop("cross-check-tolerance","0.02"));
                 var diffs=new ArrayList<String>();
                 for(var c:quote.twdPerUnit().keySet()){
@@ -137,6 +142,16 @@ public class FxAutoUpdater {
         return new Run(Instant.now(),outcome,per,LABEL.get(source)+" @ "+quote.dataTime());
     }
 
+    /** Primary URL first; on an outage (not malformed data) the source's fallback URL, when configured. */
+    Quote fetchWithFallback(String source,String url,String fallback){
+        try{return fetch(source,url);}
+        catch(InvalidPayload e){throw e;}
+        catch(RuntimeException e){
+            if(fallback==null||fallback.isBlank()||fallback.equals(url))throw e;
+            log.info("FX source {} unavailable at its primary URL, trying its fallback",source);
+            return fetch(source,fallback);
+        }
+    }
     Quote fetch(String source,String url){
         URI uri=URI.create(url);
         // HTTPS only. Plain-HTTP loopback exists solely for tests and must be enabled explicitly.
@@ -151,7 +166,10 @@ public class FxAutoUpdater {
                 byte[] body;try(var in=response.body()){body=in.readNBytes(512*1024+1);}
                 if(response.statusCode()!=200)throw new IllegalStateException("HTTP "+response.statusCode());
                 if(body.length>512*1024)throw new IllegalStateException("response too large");
-                return parse(source,json.readTree(body));
+                JsonNode root;
+                try{root=json.readTree(body);}catch(java.io.IOException e){throw new InvalidPayload("malformed JSON");}
+                if(root==null||!root.isObject())throw new InvalidPayload("malformed JSON");
+                return parse(source,root);
             }catch(InvalidPayload e){throw e;   // a malformed answer does not improve by retrying
             }catch(InterruptedException e){Thread.currentThread().interrupt();throw new IllegalStateException("interrupted");}
             catch(Exception e){failure=e instanceof RuntimeException r?r:new IllegalStateException(e.getClass().getSimpleName());}

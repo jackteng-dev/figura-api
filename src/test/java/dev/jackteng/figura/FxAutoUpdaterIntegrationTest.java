@@ -25,14 +25,18 @@ import static org.junit.jupiter.api.Assertions.*;
     // Baselines below are staff (manual) rates; the manual hold is tested separately by enabling it at run time.
     "shop.fx.auto.manual-hold=0s",
     // The loopback fakes speak the ExchangeRate-API format first; plain HTTP to loopback must be allowed explicitly.
-    "shop.fx.auto.source=er-api","shop.fx.auto.allow-loopback-http=true"})
+    "shop.fx.auto.source=er-api","shop.fx.auto.allow-loopback-http=true",
+    // Never reach the real currency-api fallback host from tests; the fallback test sets a loopback one.
+    "shop.fx.auto.fallback-url=","shop.fx.auto.cross-check-fallback-url="})
 @org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc(print=org.springframework.boot.test.autoconfigure.web.servlet.MockMvcPrint.NONE) @org.springframework.test.context.ActiveProfiles("demo")
 class FxAutoUpdaterIntegrationTest extends ShopIntegrationSupport {
     static final HttpServer server;static final AtomicReference<String> primary=new AtomicReference<>(),secondary=new AtomicReference<>();static final AtomicInteger primaryStatus=new AtomicInteger(200),primaryCalls=new AtomicInteger();
+    static final AtomicReference<String> fallback=new AtomicReference<>();static final java.util.concurrent.atomic.AtomicBoolean secondaryDown=new java.util.concurrent.atomic.AtomicBoolean();
     static {
         try{server=HttpServer.create(new InetSocketAddress("127.0.0.1",0),0);}catch(Exception e){throw new ExceptionInInitializerError(e);}
         server.createContext("/er",x->{primaryCalls.incrementAndGet();byte[] b=primary.get().getBytes(StandardCharsets.UTF_8);x.sendResponseHeaders(primaryStatus.get(),b.length);x.getResponseBody().write(b);x.close();});
-        server.createContext("/cur",x->{byte[] b=secondary.get().getBytes(StandardCharsets.UTF_8);x.sendResponseHeaders(200,b.length);x.getResponseBody().write(b);x.close();});
+        server.createContext("/cur-fallback",x->{byte[] b=fallback.get().getBytes(StandardCharsets.UTF_8);x.sendResponseHeaders(200,b.length);x.getResponseBody().write(b);x.close();});
+        server.createContext("/cur",x->{if(secondaryDown.get()){x.sendResponseHeaders(503,-1);x.close();return;}byte[] b=secondary.get().getBytes(StandardCharsets.UTF_8);x.sendResponseHeaders(200,b.length);x.getResponseBody().write(b);x.close();});
         server.start();
     }
     @DynamicPropertySource static void urls(DynamicPropertyRegistry r){
@@ -135,5 +139,24 @@ class FxAutoUpdaterIntegrationTest extends ShopIntegrationSupport {
         withProperty("shop.fx.auto.allow-loopback-http","false",()->{
             var run=updater.runOnce();assertEquals(Outcome.FETCH_FAILED,run.outcome());assertTrue(run.detail().contains("https required"),run.detail());
         });
+    }
+    @Test void malformedJsonIsInvalidDataForBothSources()throws Exception{
+        baseline("USD","33.000000");baseline("JPY","0.205000");
+        long before=rows();
+        primary.set("<html>maintenance</html>");primaryCalls.set(0);
+        var run=updater.runOnce();assertEquals(Outcome.INVALID_DATA,run.outcome(),run.toString());assertEquals(1,primaryCalls.get(),"not retried");
+        primary.set(er(0.0303,4.86,Instant.now().minusSeconds(3600)));secondary.set("{\"date\":");   // truncated
+        run=updater.runOnce();assertEquals(Outcome.INVALID_DATA,run.outcome(),run.toString());assertEquals(before,rows());
+    }
+    @Test void currencyApiOutageUsesItsFallbackHost()throws Exception{
+        baseline("USD","33.000000");baseline("JPY","0.205000");
+        primary.set(er(0.0303,4.86,Instant.now().minusSeconds(3600)));fallback.set(cur(0.03031,4.861));
+        secondaryDown.set(true);
+        try{
+            withProperty("shop.fx.auto.cross-check-fallback-url","http://127.0.0.1:"+server.getAddress().getPort()+"/cur-fallback",()->{
+                var run=updater.runOnce();assertEquals(Outcome.APPLIED,run.outcome(),run.toString());
+                assertTrue(jdbc.queryForObject("SELECT note FROM exchange_rate WHERE currency='USD' ORDER BY sequence_no DESC LIMIT 1",String.class).contains("交叉核對"),"the fallback answered the cross-check");
+            });
+        }finally{secondaryDown.set(false);}
     }
 }

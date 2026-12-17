@@ -17,6 +17,20 @@
 
 兩個來源同日的實測差異約 0.06%（USD 32.988 對 33.008，JPY 0.20557 對 0.20541）。
 
+## 連線主機（egress 白名單用）
+
+預設設定下，API 只會以 HTTPS（443）連下列主機：
+
+| 用途 | 主機 | 完整網址 |
+| --- | --- | --- |
+| 主要來源 currency-api | `cdn.jsdelivr.net` | `https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/twd.json` |
+| 主要來源的備援（jsDelivr 連不上時） | `latest.currency-api.pages.dev` | `https://latest.currency-api.pages.dev/v1/currencies/twd.json` |
+| 交叉核對 ExchangeRate-API | `open.er-api.com` | `https://open.er-api.com/v6/latest/TWD` |
+
+- 只有在**連不上**（逾時、連線錯誤、非 200）時才改用備援網址；回應了但格式錯誤時記為 `INVALID_DATA`，不改用備援網址。
+- HTTP 客戶端會跟隨重新導向，但不會從 HTTPS 降級到 HTTP。若來源把請求導到清單外的主機，egress 會擋下，結果視為連不上，主要來源會再改試備援網址。
+- 若以 `SHOP_FX_AUTO_SOURCE_URL`／`SHOP_FX_AUTO_CROSS_CHECK_URL`／`…_FALLBACK_URL` 改了網址，白名單也要跟著調整。
+
 ## 運作方式
 
 - `FxAutoUpdater` 依 `shop.fx.auto.cron` 排程（預設台北時間每天 09:40）。`shop.fx.enabled` 與 `shop.fx.auto.enabled` **都為 true** 才會執行。
@@ -54,6 +68,8 @@
 | `SHOP_FX_AUTO_SOURCE` | `currency-api` | `currency-api`（CC0，預設）或 `er-api`（條款限制轉散布，見上） |
 | `SHOP_FX_AUTO_SOURCE_URL` | 依來源的預設網址 | 只接受 HTTPS；舊名稱 `SHOP_FX_AUTO_URL` 仍可用，兩者都設時以 `SOURCE_URL` 為準 |
 | `SHOP_FX_AUTO_MANUAL_HOLD` | `forever` | 目前的手動匯率不會被自動更新取代；設為一段時間（例如 `7d`）時，超過後才恢復自動更新；`0s` 代表不保留 |
+| `SHOP_FX_AUTO_FALLBACK_URL` | currency-api：`https://latest.currency-api.pages.dev/v1/currencies/twd.json`；er-api：無 | 主要來源連不上時改用；設為空字串關閉 |
+| `SHOP_FX_AUTO_CROSS_CHECK_FALLBACK_URL` | 同上規則（依交叉核對來源） | 交叉核對來源連不上時改用；設為空字串關閉 |
 | `SHOP_FX_AUTO_ALLOW_LOOPBACK_HTTP` | false | 只給測試使用：允許以 HTTP 連 `127.0.0.1`／`localhost` 的假來源。正式機不要設定 |
 | `SHOP_FX_AUTO_CROSS_CHECK_SOURCE` | 另一個來源 | 設為空字串可關閉交叉核對 |
 | `SHOP_FX_AUTO_CROSS_CHECK_REQUIRED` | false | true 時交叉核對來源抓不到也不寫入 |
