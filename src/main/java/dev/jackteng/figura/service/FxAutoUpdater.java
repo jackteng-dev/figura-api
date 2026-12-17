@@ -165,11 +165,12 @@ public class FxAutoUpdater {
                 var response=http.send(HttpRequest.newBuilder(uri).timeout(timeout).header("Accept","application/json").header("User-Agent","figura-fx/1").GET().build(),HttpResponse.BodyHandlers.ofInputStream());
                 byte[] body;try(var in=response.body()){body=in.readNBytes(512*1024+1);}
                 if(response.statusCode()!=200)throw new IllegalStateException("HTTP "+response.statusCode());
-                if(body.length>512*1024)throw new IllegalStateException("response too large");
+                if(body.length>512*1024)throw new InvalidPayload("response too large");   // answered, but not a rate file
                 JsonNode root;
                 try{root=json.readTree(body);}catch(java.io.IOException e){throw new InvalidPayload("malformed JSON");}
                 if(root==null||!root.isObject())throw new InvalidPayload("malformed JSON");
-                return parse(source,root);
+                // Any conversion failure inside an answered payload (e.g. out-of-range time or number) is malformed data.
+                try{return parse(source,root);}catch(InvalidPayload e){throw e;}catch(RuntimeException e){throw new InvalidPayload("malformed value");}
             }catch(InvalidPayload e){throw e;   // a malformed answer does not improve by retrying
             }catch(InterruptedException e){Thread.currentThread().interrupt();throw new IllegalStateException("interrupted");}
             catch(Exception e){failure=e instanceof RuntimeException r?r:new IllegalStateException(e.getClass().getSimpleName());}

@@ -28,7 +28,7 @@
 | 交叉核對 ExchangeRate-API | `open.er-api.com` | `https://open.er-api.com/v6/latest/TWD` |
 
 - 只有在**連不上**（逾時、連線錯誤、非 200）時才改用備援網址；回應了但格式錯誤時記為 `INVALID_DATA`，不改用備援網址。
-- HTTP 客戶端會跟隨重新導向，但不會從 HTTPS 降級到 HTTP。若來源把請求導到清單外的主機，egress 會擋下，結果視為連不上，主要來源會再改試備援網址。
+- 2026-12-17 實測：三個預設網址都直接回 200，沒有重新導向。HTTP 客戶端會跟隨重新導向，但不會從 HTTPS 降級到 HTTP。若來源把請求導到清單外的主機，egress 會擋下，結果視為連不上，主要來源會再改試備援網址。
 - 若以 `SHOP_FX_AUTO_SOURCE_URL`／`SHOP_FX_AUTO_CROSS_CHECK_URL`／`…_FALLBACK_URL` 改了網址，白名單也要跟著調整。
 
 ## 運作方式
@@ -44,7 +44,7 @@
   - 已有員工預排、尚未生效的匯率：自動更新不會插在它前面。
   - **手動匯率優先**（第 D 項）：目前生效的是員工輸入的匯率時，自動更新不會取代它（`MANUAL_HOLD`）。`manual-hold` 預設 `forever`（永遠）；設為一段時間（例如 `7d`）時，手動匯率生效超過該時間後，自動更新才會恢復。
   - 偏差檢查在保留判斷之前，所以即使是保留中的幣別，與目前匯率差異超過 `max-change` 仍會回報 `LARGE_CHANGE_REVIEW` 並告警。
-  - 來源或交叉核對來源**回應了但格式錯誤**（缺幣別、基準幣別不對、數值不合理、沒有資料時間）時，記為 `INVALID_DATA` 並告警，不重試、不寫入；只有**連不上**交叉核對來源時，才依 `cross-check-required` 決定是否略過。
+  - 來源或交叉核對來源**回應了但格式錯誤**（JSON 解析失敗、回應超過 512 KiB、缺幣別、基準幣別不對、數值或時間超出範圍、沒有資料時間）時，記為 `INVALID_DATA` 並告警，不重試、不寫入；只有**連不上**交叉核對來源時，才依 `cross-check-required` 決定是否略過。
 - **告警**：`FETCH_FAILED`、`STALE`、`CROSS_CHECK_MISMATCH`、`LARGE_CHANGE_REVIEW`、`INVALID_DATA`、`NO_ACTOR` 會以 WARN 記錄固定標記 `FX_AUTO_ALERT outcome=…`，供伺服器的 `homelab-alert` 比對（例如連續 24 小時 `FETCH_FAILED` 就告警）。`APPLIED`、`UNCHANGED`、`MANUAL_HOLD` 只記 INFO。
 - **連線**：正式後端沒有外網。伺服器以 SNI 白名單 egress 提供來源主機（`open.er-api.com`、`cdn.jsdelivr.net`），API 照常以 HTTPS 連原網址，不需要 proxy 設定；只需要來源網址可以設定（`source-url`）。
 - 寫入走既有的 `exchange_rate`（不可修改，本身就是稽核）：
