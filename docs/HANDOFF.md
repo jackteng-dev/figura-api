@@ -10,7 +10,8 @@
   - 異常結果以 WARN `FX_AUTO_ALERT` 記錄，供告警比對；
   - 新增 `shop.fx.auto.source-url`，舊的 `url` 仍可用。
   - 伺服器以 SNI egress 提供連線，不需 proxy 設定。
-- **測試**：`FxAutoUpdaterIntegrationTest` 7 項（新增：手動保留、永遠優先但大幅變動仍告警、核對來源格式錯誤、HTTP 需明確允許）、`I18nCommerceIntegrationTest` 15 項。Codex 第一輪 4 P2＋1 P3 已修。
+- **連線主機**：`cdn.jsdelivr.net`（主要）、`latest.currency-api.pages.dev`（主要來源連不上時的備援）、`open.er-api.com`（交叉核對）；2026-12-17 實測都沒有重新導向。
+- **測試**：`FxAutoUpdaterIntegrationTest` 9 項（手動保留、永遠優先但大幅變動仍告警、核對來源格式錯誤、HTTP 需明確允許、JSON／過大／超出範圍／尾端多餘內容都視為資料錯誤、備援主機）、`I18nCommerceIntegrationTest` 15 項；`mvn package` 792 項、0 失敗、4 略過。Codex 五輪，第五輪無發現。
 - **部署**：無 migration、未動 `src/main/resources/`；預設關閉。**注意**預設來源由 `er-api` 改為 `currency-api`；伺服器若已明確設定 `SHOP_FX_AUTO_SOURCE=er-api`，請改回預設。
 
 ## 2026-12-15：可信任代理支援 CIDR（`fix/client-ip-cidr`）
