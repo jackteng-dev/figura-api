@@ -1,5 +1,16 @@
 # Figura（原 ELPSY Shop） 後端交接
 
+## 2026-12-17：自動匯率補強（第 D 項，`feat/fx-auto-hardening`）
+
+- **稽核**：既有 `FxAutoUpdater` 已有：免費來源（ExchangeRate-API 公開存取＋CC0 currency-api 交叉核對）、只接受 HTTPS、資料過期／交叉核對不符／變動超過門檻／缺幣別或數值不合理就拒寫、不插在預排的手動匯率前。
+- **補強**：
+  - 手動匯率在 `shop.fx.auto.manual-hold`（預設 7 天）內不會被自動取代（`MANUAL_HOLD`）；
+  - 異常結果以 WARN `FX_AUTO_ALERT` 記錄，供告警比對；
+  - 新增 `shop.fx.auto.source-url`，舊的 `url` 仍可用。
+  - 伺服器以 SNI egress 提供連線，不需 proxy 設定。
+- **測試**：`FxAutoUpdaterIntegrationTest` 4 項（新增手動保留、告警分類）、`I18nCommerceIntegrationTest` 15 項。
+- **部署**：無 migration、未動 `src/main/resources/`；預設關閉。啟用時注意手動基準匯率會讓自動更新保留 7 天。
+
 ## 2026-12-15：可信任代理支援 CIDR（`fix/client-ip-cidr`）
 
 - **修改**：`shop.security.client-ip.trusted-proxies` 除了精確 IP，也接受 CIDR（IPv4／IPv6，例如 `172.16.0.0/12`），因為 gateway 每次被 CD 重建都可能換 IP。

@@ -9,6 +9,10 @@
 | 臺灣銀行牌告匯率 CSV | 免費 | 公開資訊 | 有 | 網站有機器人驗證頁（Challenge Validation）。伺服器自動抓取會被擋，也不應繞過，**不採用** |
 | ExchangeRate-API Open Access（`open.er-api.com/v6/latest/TWD`） | 免費、免金鑰、不需信用卡 | 須標示來源；每日更新；回應附 `time_last_update_utc`、`terms_of_use` | 有 | **主要來源** |
 | fawazahmed0 exchange-api（jsDelivr） | 免費、免金鑰 | CC0 | 有 | **交叉核對來源** |
+
+條款：
+- ExchangeRate-API Open Access：<https://www.exchangerate-api.com/docs/free>。免費開放存取，須標示來源，每日更新，不得高頻輪詢。本系統每天抓一次，前台公開 API 的 `source`／`sourceUrl` 會顯示來源名稱與網址。
+- fawazahmed0 exchange-api：<https://github.com/fawazahmed0/exchange-api>（CC0-1.0，公眾領域），經 jsDelivr CDN 提供。
 | ECB／Frankfurter | 免費 | ECB 公開 | 沒有 TWD | 不適用 |
 
 兩個來源同日的實測差異約 0.06%（USD 32.988 對 33.008，JPY 0.20557 對 0.20541）。
@@ -24,6 +28,9 @@
   - 與交叉核對來源差異超過 2%（`CROSS_CHECK_MISMATCH`）。
   - 與目前匯率差異超過 `max-change`，預設 5%（`LARGE_CHANGE_REVIEW`）。這種情況留給員工在 `/admin/exchange-rates` 以既有的「大幅變動確認」手動設定。
   - 已有員工預排、尚未生效的匯率：自動更新不會插在它前面。
+  - **手動匯率優先**（第 D 項）：目前生效的是員工輸入的匯率，而且生效未滿 `manual-hold`（預設 7 天）時，自動更新不會取代它（`MANUAL_HOLD`）。超過保留期後，才恢復自動更新。
+- **告警**：`FETCH_FAILED`、`STALE`、`CROSS_CHECK_MISMATCH`、`LARGE_CHANGE_REVIEW`、`INVALID_DATA`、`NO_ACTOR` 會以 WARN 記錄固定標記 `FX_AUTO_ALERT outcome=…`，供伺服器的 `homelab-alert` 比對（例如連續 24 小時 `FETCH_FAILED` 就告警）。`APPLIED`、`UNCHANGED`、`MANUAL_HOLD` 只記 INFO。
+- **連線**：正式後端沒有外網。伺服器以 SNI 白名單 egress 提供來源主機（`open.er-api.com`、`cdn.jsdelivr.net`），API 照常以 HTTPS 連原網址，不需要 proxy 設定；只需要來源網址可以設定（`source-url`）。
 - 寫入走既有的 `exchange_rate`（不可修改，本身就是稽核）：
   - 同一個 guard row 鎖。
   - `requestId` 是 UUIDv3（來源＋幣別＋資料時間＋數值）。重啟或多台同時執行，也只會寫入一次。
@@ -43,6 +50,8 @@
 |---|---|---|
 | `SHOP_FX_AUTO_ENABLED` | false | 需同時開啟 `SHOP_FX_ENABLED` |
 | `SHOP_FX_AUTO_SOURCE` | `er-api` | `er-api` 或 `currency-api` |
+| `SHOP_FX_AUTO_SOURCE_URL` | 依來源的預設網址 | 只接受 HTTPS；舊名稱 `SHOP_FX_AUTO_URL` 仍可用，兩者都設時以 `SOURCE_URL` 為準 |
+| `SHOP_FX_AUTO_MANUAL_HOLD` | 7d | 員工手動匯率生效後，這段時間內不會被自動更新取代；`0s` 代表不保留 |
 | `SHOP_FX_AUTO_CROSS_CHECK_SOURCE` | 另一個來源 | 設為空字串可關閉交叉核對 |
 | `SHOP_FX_AUTO_CROSS_CHECK_REQUIRED` | false | true 時交叉核對來源抓不到也不寫入 |
 | `SHOP_FX_AUTO_CROSS_CHECK_TOLERANCE` | 0.02 | 兩個來源的容許差異 |
@@ -56,7 +65,7 @@
 
 ## 啟用步驟（Server Claude）
 
-1. 先在 `/admin/exchange-rates` 以人工設定一筆 USD、JPY 基準匯率。否則第一次自動寫入沒有比較基準，會直接寫入來源值。
+1. 先在 `/admin/exchange-rates` 以人工設定一筆 USD、JPY 基準匯率。否則第一次自動寫入沒有比較基準，會直接寫入來源值。注意手動保留期：基準匯率生效後 7 天內，自動更新會回報 `MANUAL_HOLD`、不寫入。要立即驗證，可以暫時把 `SHOP_FX_AUTO_MANUAL_HOLD` 設短。
 2. 建立 `fx_auto` 員工紀錄：不指派角色，密碼設為隨機值且不保存。
 3. 先在沙盒設定 `SHOP_FX_AUTO_ENABLED=true`、`SHOP_FX_AUTO_ACTOR_USERNAME=fx_auto`，重啟後到 `/admin/exchange-rates` 看 `auto.lastRun`。預設排程每天執行一次；要立即驗證，可暫時把 `SHOP_FX_AUTO_CRON` 設為幾分鐘後的時間，觀察後再改回來。
 4. 確認寫入的是 `APPLIED` 或 `UNCHANGED`、公開 API 的 `source` 欄位正確，再到正式機重複。

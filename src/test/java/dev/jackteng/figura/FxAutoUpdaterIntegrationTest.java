@@ -21,7 +21,9 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /** Isolated DB only. Both FX sources are a loopback fake; no external request is made. */
 @EnabledIfEnvironmentVariable(named="SHOP_MYSQL_INTEGRATION",matches="true")
-@SpringBootTest(properties={"shop.fx.enabled=true","shop.fx.auto.enabled=true","shop.fx.auto.actor-username=shop_admin","shop.fx.auto.attempts=2","shop.fx.auto.timeout=2s","shop.fx.auto.cron=-"})
+@SpringBootTest(properties={"shop.fx.enabled=true","shop.fx.auto.enabled=true","shop.fx.auto.actor-username=shop_admin","shop.fx.auto.attempts=2","shop.fx.auto.timeout=2s","shop.fx.auto.cron=-",
+    // Baselines below are staff (manual) rates; the manual hold is tested separately by enabling it at run time.
+    "shop.fx.auto.manual-hold=0s"})
 @org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc(print=org.springframework.boot.test.autoconfigure.web.servlet.MockMvcPrint.NONE) @org.springframework.test.context.ActiveProfiles("demo")
 class FxAutoUpdaterIntegrationTest extends ShopIntegrationSupport {
     static final HttpServer server;static final AtomicReference<String> primary=new AtomicReference<>(),secondary=new AtomicReference<>();static final AtomicInteger primaryStatus=new AtomicInteger(200),primaryCalls=new AtomicInteger();
@@ -37,6 +39,7 @@ class FxAutoUpdaterIntegrationTest extends ShopIntegrationSupport {
     }
     @AfterAll static void stop(){server.stop(0);}
     @Autowired FxAutoUpdater updater;
+    @Autowired org.springframework.core.env.ConfigurableEnvironment environment;
 
     private static String er(double usdPerTwd,double jpyPerTwd,Instant time){return "{\"result\":\"success\",\"base_code\":\"TWD\",\"time_last_update_unix\":"+time.getEpochSecond()+",\"rates\":{\"USD\":"+usdPerTwd+",\"JPY\":"+jpyPerTwd+"}}";}
     private static String cur(double usdPerTwd,double jpyPerTwd){return "{\"date\":\""+LocalDate.now(ZoneOffset.UTC)+"\",\"twd\":{\"usd\":"+usdPerTwd+",\"jpy\":"+jpyPerTwd+"}}";}
@@ -83,5 +86,24 @@ class FxAutoUpdaterIntegrationTest extends ShopIntegrationSupport {
         primaryStatus.set(200);
         primary.set(er(0.0303,0.000001,Instant.now()));// JPY implausible (unit mix-up)
         assertEquals(Outcome.FETCH_FAILED,updater.runOnce().outcome());assertEquals(before,rows());
+    }
+    /** Item D: a rate staff entered recently always wins; automation leaves it in place and says so. */
+    @Test void recentManualRateIsNeverReplacedAutomatically()throws Exception{
+        baseline("USD","32.000000");baseline("JPY","0.200000");
+        var hold=new org.springframework.core.env.MapPropertySource("manual-hold-on",Map.of("shop.fx.auto.manual-hold","7d"));
+        environment.getPropertySources().addFirst(hold);
+        try{
+            primary.set(er(0.03122,4.99,Instant.now().minusSeconds(3600)));secondary.set(cur(0.03123,4.991));
+            long before=rows();var run=updater.runOnce();
+            assertEquals(Outcome.MANUAL_HOLD,run.outcome(),run.toString());assertEquals(before,rows(),"nothing written over a recent manual rate");
+            assertTrue(run.perCurrency().get("USD").startsWith("MANUAL_HOLD"));
+            assertEquals("7d",updater.status().manualHold());
+        }finally{environment.getPropertySources().remove("manual-hold-on");}
+        // Hold off (0s): the same quote now applies.
+        assertEquals(Outcome.APPLIED,updater.runOnce().outcome());
+    }
+    @Test void alertOutcomesAreTheOnesThatNeedAPerson(){
+        assertTrue(FxAutoUpdater.ALERT.containsAll(java.util.EnumSet.of(Outcome.FETCH_FAILED,Outcome.STALE,Outcome.CROSS_CHECK_MISMATCH,Outcome.LARGE_CHANGE_REVIEW,Outcome.INVALID_DATA,Outcome.NO_ACTOR)));
+        assertFalse(FxAutoUpdater.ALERT.contains(Outcome.APPLIED));assertFalse(FxAutoUpdater.ALERT.contains(Outcome.MANUAL_HOLD));assertFalse(FxAutoUpdater.ALERT.contains(Outcome.UNCHANGED));
     }
 }

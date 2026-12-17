@@ -44,7 +44,9 @@ public class FxAutoUpdater {
     private static final UUID NS=UUID.fromString("a4f1f0f2-6f3b-4f0c-8f60-1d2e3c4b5a69");
 
     public record Quote(String source,Map<String,BigDecimal> twdPerUnit,Instant dataTime) {}
-    public enum Outcome { DISABLED, APPLIED, UNCHANGED, FETCH_FAILED, STALE, CROSS_CHECK_MISMATCH, LARGE_CHANGE_REVIEW, NO_ACTOR, INVALID_DATA }
+    public enum Outcome { DISABLED, APPLIED, UNCHANGED, FETCH_FAILED, STALE, CROSS_CHECK_MISMATCH, LARGE_CHANGE_REVIEW, NO_ACTOR, INVALID_DATA, MANUAL_HOLD }
+    /** Outcomes where nothing (or not everything) was written and a person should look: logged at WARN with a fixed marker. */
+    public static final Set<Outcome> ALERT=EnumSet.of(Outcome.FETCH_FAILED,Outcome.STALE,Outcome.CROSS_CHECK_MISMATCH,Outcome.LARGE_CHANGE_REVIEW,Outcome.NO_ACTOR,Outcome.INVALID_DATA);
     public record Run(Instant at,Outcome outcome,Map<String,String> perCurrency,String detail) {}
 
     private final Environment env;private final ExchangeRateService rates;private final JdbcTemplate db;private final ObjectMapper json;
@@ -52,9 +54,9 @@ public class FxAutoUpdater {
     private volatile Run last;
     public FxAutoUpdater(Environment env,ExchangeRateService rates,JdbcTemplate db,ObjectMapper json){this.env=env;this.rates=rates;this.db=db;this.json=json;}
     public Run lastRun(){return last;}
-    public record Status(boolean enabled,String source,String crossCheckSource,String maxChange,String cron,Run lastRun) {}
+    public record Status(boolean enabled,String source,String crossCheckSource,String maxChange,String cron,Run lastRun,String manualHold) {}
     /** Settings shown to staff; never URLs with credentials (none are used) or the actor id. */
-    public Status status(){return new Status(enabled(),prop("source","er-api"),prop("cross-check-source",prop("source","er-api").equals("er-api")?"currency-api":"er-api"),prop("max-change","0.05"),prop("cron","0 40 9 * * *"),last);}
+    public Status status(){return new Status(enabled(),prop("source","er-api"),prop("cross-check-source",prop("source","er-api").equals("er-api")?"currency-api":"er-api"),prop("max-change","0.05"),prop("cron","0 40 9 * * *"),last,prop("manual-hold","7d"));}
 
     private String prop(String key,String fallback){return env.getProperty("shop.fx.auto."+key,fallback).trim();}
     boolean enabled(){return Boolean.parseBoolean(env.getProperty("shop.fx.enabled","false"))&&Boolean.parseBoolean(prop("enabled","false"));}
@@ -67,7 +69,9 @@ public class FxAutoUpdater {
         try{run=enabled()?attempt():new Run(Instant.now(),Outcome.DISABLED,Map.of(),"shop.fx.enabled and shop.fx.auto.enabled must both be true");}
         catch(RuntimeException e){run=new Run(Instant.now(),Outcome.FETCH_FAILED,Map.of(),"unexpected: "+e.getClass().getSimpleName());}
         last=run;
-        log.info("FX auto update: {} {} {}",run.outcome(),run.perCurrency(),run.detail());
+        // Fixed marker for the server's log alerting (homelab-alert). Never contains URLs with credentials (none are used).
+        if(ALERT.contains(run.outcome()))log.warn("FX_AUTO_ALERT outcome={} perCurrency={} detail={}",run.outcome(),run.perCurrency(),run.detail());
+        else log.info("FX auto update: {} {} {}",run.outcome(),run.perCurrency(),run.detail());
         return run;
     }
 
@@ -78,7 +82,9 @@ public class FxAutoUpdater {
         var actor=actorName.isEmpty()?List.<Integer>of():db.queryForList("SELECT id FROM user WHERE username=?",Integer.class,actorName);
         if(actor.size()!=1)return new Run(Instant.now(),Outcome.NO_ACTOR,Map.of(),"shop.fx.auto.actor-username must name one existing staff record");
         Quote quote;
-        try{quote=fetch(source,prop("url",DEFAULT_URL.get(source)));}
+        // shop.fx.auto.source-url (preferred) or the older shop.fx.auto.url; HTTPS only. The server's SNI egress lets the
+        // API connect to the original host name, so no proxy setting is needed.
+        try{quote=fetch(source,prop("source-url",prop("url",DEFAULT_URL.get(source))));}
         catch(RuntimeException e){return new Run(Instant.now(),Outcome.FETCH_FAILED,Map.of(),source+": "+e.getMessage());}
         Duration maxAge=org.springframework.boot.convert.DurationStyle.detectAndParse(prop("max-age","48h"));
         if(quote.dataTime().isBefore(Instant.now().minus(maxAge)))return new Run(Instant.now(),Outcome.STALE,Map.of(),"source data time "+quote.dataTime());
@@ -103,16 +109,19 @@ public class FxAutoUpdater {
             }
         }
         BigDecimal maxChange=new BigDecimal(prop("max-change","0.05"));
-        var per=new LinkedHashMap<String,String>();boolean review=false,applied=false;
+        Duration manualHold=org.springframework.boot.convert.DurationStyle.detectAndParse(prop("manual-hold","7d"));
+        var per=new LinkedHashMap<String,String>();boolean review=false,applied=false,held=false;
         for(var e:new TreeMap<>(quote.twdPerUnit()).entrySet()){
             String note=ExchangeRateService.AUTO_NOTE_PREFIX+LABEL.get(source)+" ("+HOME.get(source)+")｜資料時間 "+quote.dataTime()+crossNote;
             if(note.length()>2000)note=note.substring(0,2000);
             String requestId=UUID.nameUUIDFromBytes((NS+"|"+source+"|"+e.getKey()+"|"+quote.dataTime()+"|"+e.getValue().toPlainString()).getBytes(StandardCharsets.UTF_8)).toString();
-            var result=rates.autoAppend(e.getKey(),e.getValue(),note,actor.get(0),requestId,maxChange);
+            var result=rates.autoAppend(e.getKey(),e.getValue(),note,actor.get(0),requestId,maxChange,manualHold);
             per.put(e.getKey(),result+" "+e.getValue().toPlainString());
             review|=result==ExchangeRateService.AutoResult.LARGE_CHANGE_REVIEW;applied|=result==ExchangeRateService.AutoResult.APPLIED;
+            held|=result==ExchangeRateService.AutoResult.MANUAL_HOLD;
         }
-        return new Run(Instant.now(),review?Outcome.LARGE_CHANGE_REVIEW:applied?Outcome.APPLIED:Outcome.UNCHANGED,per,LABEL.get(source)+" @ "+quote.dataTime());
+        Outcome outcome=review?Outcome.LARGE_CHANGE_REVIEW:applied?Outcome.APPLIED:held?Outcome.MANUAL_HOLD:Outcome.UNCHANGED;
+        return new Run(Instant.now(),outcome,per,LABEL.get(source)+" @ "+quote.dataTime());
     }
 
     Quote fetch(String source,String url){
