@@ -82,9 +82,10 @@ class SandboxSeederV3DemoIntegrationTest extends FinanceIntegrationSupport {
         var i=demo.imports(actor);
         assertEquals(1,i.completed());assertEquals(11,quantity(skus.get(0)));assertEquals(11,quantity(skus.get(1)));assertEquals(10,quantity(skus.get(2)));
 
-        // Risk: R1–R3 as REVIEW and one OPEN NEW_ACCOUNT_HIGH_VALUE event from a pending demo order (4 × NT$6,000).
+        // Risk: R1–R3 as REVIEW (R1 disabled) and one OPEN NEW_ACCOUNT_HIGH_VALUE event from a pending demo order (4 × NT$6,000).
         var r=demo.risk(actor,List.of(buyer.id()),unsupported);
-        assertEquals(3,r.rules());assertTrue(r.openEvents()>=1);
+        assertEquals(3,r.rules());assertEquals(2,r.enabledRules());assertEquals(List.of("ORDER_VELOCITY"),r.disabledTypes());assertTrue(r.openEvents()>=1);
+        assertEquals(0,count("SELECT COUNT(*) FROM risk_rule WHERE public_message=? AND type='ORDER_VELOCITY' AND enabled=TRUE",names.riskMessage()),"R1 is created disabled");
         assertEquals(3,count("SELECT COUNT(*) FROM risk_rule WHERE public_message=? AND action='REVIEW'",names.riskMessage()));
         String order=jdbc.queryForObject("SELECT id FROM customer_order WHERE customer_id=?",String.class,buyer.id());
         assertEquals(1,count("SELECT COUNT(*) FROM risk_event e JOIN risk_rule r ON r.id=e.rule_id WHERE e.order_id=? AND r.type='NEW_ACCOUNT_HIGH_VALUE' AND e.status='OPEN'",order));

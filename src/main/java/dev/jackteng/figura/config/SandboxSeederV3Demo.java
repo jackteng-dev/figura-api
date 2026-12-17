@@ -65,7 +65,16 @@ public class SandboxSeederV3Demo {
     }
 
     public record Translations(int products, int masters, List<String> unmatched) {}
-    public record RiskRules(int rules, int openEvents) {}
+    /**
+     * {@code rules}: demo rules that exist (all REVIEW); {@code enabledRules}: of those, enabled;
+     * {@code disabledTypes}: demo rule types currently disabled (R1 is created disabled in the sandbox).
+     */
+    public record RiskRules(int rules, int enabledRules, List<String> disabledTypes, int openEvents) {}
+    /**
+     * Created disabled: sandbox visitors share one built-in member, so a per-member order-velocity rule would hold
+     * ordinary visitor orders for review during busy hours. Staff can enable it in the admin to demonstrate it.
+     */
+    static final Set<String> CREATED_DISABLED = Set.of("ORDER_VELOCITY");
     public record Stock(int sellableWarehouses, int splitSkus) {}
     public record Imports(int completed) {}
     public record Privacy(int pendingDeletions, int consentGranted) {}
@@ -205,14 +214,16 @@ public class SandboxSeederV3Demo {
     public RiskRules risk(CustomUserDetails actor, List<String> sampleCustomers, List<String> unsupported) {
         for (var e : RISK_RULES.entrySet()) {
             if (!db.queryForList("SELECT id FROM risk_rule WHERE type=? AND created_by=? AND public_message=?", e.getKey(), actor.getId(), names.riskMessage()).isEmpty()) continue;
-            risk.create(new RiskService.RuleWrite(uuid("risk-rule|" + e.getKey() + "|" + names.riskMessage()), null, e.getKey(), e.getValue(), "REVIEW", names.riskMessage(), true), actor);
+            risk.create(new RiskService.RuleWrite(uuid("risk-rule|" + e.getKey() + "|" + names.riskMessage()), null, e.getKey(), e.getValue(), "REVIEW", names.riskMessage(), !CREATED_DISABLED.contains(e.getKey())), actor);
         }
         if (sampleCustomers.isEmpty()) unsupported.add("riskRules: seed 沒有虛構示範買家，未建立示範風險事件");
         else riskOrder(sampleCustomers, unsupported);
-        int rules = db.queryForObject("SELECT COUNT(*) FROM risk_rule WHERE created_by=? AND public_message=? AND action='REVIEW' AND enabled=TRUE", Integer.class, actor.getId(), names.riskMessage());
+        int rules = db.queryForObject("SELECT COUNT(*) FROM risk_rule WHERE created_by=? AND public_message=? AND action='REVIEW'", Integer.class, actor.getId(), names.riskMessage());
+        int enabled = db.queryForObject("SELECT COUNT(*) FROM risk_rule WHERE created_by=? AND public_message=? AND action='REVIEW' AND enabled=TRUE", Integer.class, actor.getId(), names.riskMessage());
+        var disabled = db.queryForList("SELECT type FROM risk_rule WHERE created_by=? AND public_message=? AND action='REVIEW' AND enabled=FALSE ORDER BY type", String.class, actor.getId(), names.riskMessage());
         int open = db.queryForObject("SELECT COUNT(*) FROM risk_event e JOIN risk_rule r ON r.id=e.rule_id WHERE r.created_by=? AND r.public_message=? AND e.status='OPEN'", Integer.class, actor.getId(), names.riskMessage());
         if (open == 0) unsupported.add("riskRules: 目前沒有 OPEN 的示範風險事件（可能已被審核，或示範買家不符合 R2 條件）");
-        return new RiskRules(rules, open);
+        return new RiskRules(rules, enabled, List.copyOf(disabled), open);
     }
     /**
      * One pending order that NEW_ACCOUNT_HIGH_VALUE (≥ NT$20,000, account < 3 days) puts on review, so the shared admin

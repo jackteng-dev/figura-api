@@ -169,7 +169,7 @@ v2 完成並通過核對後才執行，**v2 的資料與驗收數字（95／95�
 ```json
 "v3":{"promotions":1,"couponCodes":1,"loyaltyGrants":2,"exchangeRates":2,"skipped":[],
       "translations":{"products":190,"masters":36,"unmatched":["BRAND Figura"]},
-      "riskRules":{"rules":3,"openEvents":1},"stock":{"sellableWarehouses":2,"splitSkus":3},
+      "riskRules":{"rules":3,"enabledRules":2,"disabledTypes":["ORDER_VELOCITY"],"openEvents":1},"stock":{"sellableWarehouses":2,"splitSkus":3},
       "imports":{"completed":1},"privacy":{"pendingDeletions":1,"consentGranted":0},
       "unsupported":["reviews: …"]}
 ```
@@ -178,7 +178,7 @@ v2 完成並通過核對後才執行，**v2 的資料與驗收數字（95／95�
 | key | 內容 | 開關 |
 | --- | --- | --- |
 | `translations` | `tools/i18n/demo-catalog-translations.json`（以 pom 打包進 jar 的 `sandbox-i18n/`）經 `CatalogTranslationService` 寫入 en／ja。商品以「標題完全相同的 AI 概念商品」配對，並以 `expectedSourceSha256` 核對中文原文；主檔以完全相同的名稱配對，並以 `expectedSourceName` 核對。只寫缺少的譯文，已有譯文（可能是員工修改過）不覆寫。`products`／`masters` 是相符項目目前的 en＋ja 譯文列數；配對不到或原文已變更的列在 `unmatched` | `shop.i18n.enabled` |
-| `riskRules` | R1 ORDER_VELOCITY（5 筆／60 分鐘）、R2 NEW_ACCOUNT_HIGH_VALUE（3 天／NT$20,000）、R3 SHARED_ADDRESS（3 人／30 天），全部 REVIEW，顧客訊息「訂單審核中，通過後即可付款」。另以第一位虛構示範買家（非內建會員）經購物車下一筆 ≥ NT$20,000 的待付款訂單，由 R2 產生 1 筆 OPEN 事件供後台審核 | `shop.risk.enabled` |
+| `riskRules` | R1 ORDER_VELOCITY（5 筆／60 分鐘）、R2 NEW_ACCOUNT_HIGH_VALUE（3 天／NT$20,000）、R3 SHARED_ADDRESS（3 人／30 天），全部 REVIEW。**R1 建立時停用**（沙盒訪客共用同一個內建示範會員，啟用會讓尖峰時段的訪客訂單都送審；員工可在後台啟用示範），停用狀態列在 `disabledTypes`；R2、R3 啟用。顧客訊息「訂單審核中，通過後即可付款」。另以第一位虛構示範買家（非內建會員）經購物車下一筆 ≥ NT$20,000 的待付款訂單，由 R2 產生 1 筆 OPEN 事件供後台審核 | `shop.risk.enabled` |
 | `stock` | 新增可售倉 `SANDBOX-B`「沙盒示範第二倉（虛構）」，從 MAIN 調撥 3 個 seed SKU 各 2 件（只挑 `FIGURA-AI-` 且沒有保留量的 SKU）；調撥不改變可售總量。員工停用的示範倉不會被重新啟用 | `shop.stock.enabled` |
 | `imports` | 一筆 `INVENTORY_ADJUST` 匯入 `sandbox-demo-import.csv`（前兩個 seed SKU 各 RESTOCK +1），上傳 → 確認 → 由 seeder 在系統帳號停用前同步執行 worker 完成 | `shop.imports.enabled` |
 | `privacy` | 註冊虛構帳號 `sandbox-privacy-demo@example.test`（密碼只在記憶體中使用一次，不保存不輸出），並送出 1 筆待審刪除申請（7 天冷靜期）。示範會員的行銷同意不變（預設 false），`consentGranted` 應為 0 | `shop.privacy.enabled` |

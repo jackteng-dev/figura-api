@@ -11,8 +11,8 @@
   - 評價：`ReviewService` 拒絕 AI_CONCEPT 商品，不建立，列在新 key `unsupported`（不影響 `skipped == []`）。
 - **原有 v3 五個 key 不變**；新增 key 只在開關開啟時出現。說明見 `docs/SANDBOX.md`。
 - **測試**：`SandboxSeederV3DemoIntegrationTest` 2/2（含 `legacy-direct=false`、重跑無新寫入）、`SandboxDemoTranslationsResourceTest`、`SandboxSeederV3IntegrationTest`；`mvn package` 788 項、0 失敗、4 略過。Codex 唯讀審查 6 個 P2，5 個已修、複審無發現。
-- **待作者決定**：R1（每會員 60 分鐘 5 筆）會讓共用內建示範會員的訪客在尖峰時段被送審，需決定啟用、預設停用或不建立。
-- **部署**：無 migration、未動 `src/main/resources/`；`pom.xml` 新增 resources 設定（若資料契約含 pom 需伺服器確認）。部署後伺服器才加新 key 的驗收檢查。
+- **R1 預設停用**（作者 2026-12-17 決定）：共用內建示範會員的訪客在尖峰時段會被 R1 送審，所以沙盒建立 R1 但 `enabled=false`；R2、R3 啟用，摘要 `riskRules.disabledTypes` 回報 `ORDER_VELOCITY`。
+- **部署**：無 migration、未動 `src/main/resources/`；`pom.xml` 新增 resources 設定（伺服器已確認 pom.xml 不在資料契約，不需要 contract switch）。部署後伺服器才加新 key 的驗收檢查。
 
 ## 2026-12-15：可信任代理支援 CIDR（`fix/client-ip-cidr`）
 
