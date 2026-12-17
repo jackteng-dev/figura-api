@@ -61,12 +61,12 @@ API 固定回「3D 模型僅供參考，實際商品以實物為準」；AI 模�
 
 | 要求 | 實作 |
 | --- | --- |
-| 格式白名單 | 只接受 **GLB**（glTF 2.0 二進位）。不支援 USDZ：iOS AR Quick Look 需要付費 Apple 帳號，已暫緩；網站在 iPhone／iPad 上不提供 AR，也不讓 model-viewer 自動產生 USDZ |
+| 格式白名單 | 只接受 **GLB**（glTF 2.0 二進位），不接受 USDZ 上傳。網站在 iPhone／iPad 上目前不提供 AR，也不讓 model-viewer 自動產生 USDZ，這是**產品選擇**（iOS 尚未驗收），不是技術限制：Safari 的網頁 Quick Look 不需要付費 Apple 帳號，model-viewer 也能自動產生 USDZ。之後要開放時，再驗收 iOS 實機 |
 | 依內容檢查，不信檔名或 MIME | `GlbValidator`：檔頭 magic 與版本、chunk 結構、UTF-8 JSON（拒絕重複鍵）、單一內嵌 buffer（拒絕外部 `uri`）、accessor 與 bufferView 範圍、節點／網格／材質／貼圖／動畫數量上限、解碼後大小上限；內嵌貼圖以 `ImageDecoder` 驗證；擴充只允許材質類白名單（**拒絕 Draco、meshopt、KTX2**） |
 | 大小上限 | `shop.models.max-bytes`，預設 15 MiB；每件商品最多 10 個版本 |
 | 公開下載 | 只提供啟用中的模型；`Content-Type: model/gltf-binary`、`X-Content-Type-Options: nosniff`、`Content-Disposition: inline`、ETag／Range；下載並行有上限，忙碌時回 503 |
 | 清理 worker 可暫停 | `ModelCleanupService.run` 受 `shop.models.write-enabled` 控制；figura-api#44 合併後，也受維護唯讀模式統一暫停 |
-| Web viewer 與 CSP | `@google/model-viewer` 以 npm 打包，按下「3D 檢視」才動態載入，不從 CDN 載入程式。因為拒絕 Draco、meshopt、KTX2，viewer 永遠不會向 gstatic 等外部主機下載解碼器。伺服器若設定 CSP，只需要同源加 `blob:`（model-viewer 以 blob URL 處理貼圖），不需要放寬到外部網域。Android 的 Scene Viewer AR 由裝置上的 Google 應用程式讀取模型網址 |
+| Web viewer 與 CSP | `@google/model-viewer` 以 npm 打包，按下「3D 檢視」才動態載入，不從 CDN 載入程式。因為拒絕 Draco、meshopt、KTX2，viewer 永遠不會向 gstatic 等外部主機下載解碼器。伺服器若設定 CSP，**不需要任何外部網域**，但需要：<br>• `script-src 'self' 'wasm-unsafe-eval'`：model-viewer 4.4 載入時，會初始化它內建的 meshopt WebAssembly 解碼器（即使模型沒用到）；<br>• 有貼圖的模型需要 `img-src`／`connect-src` 允許 `blob:`（model-viewer 以 blob URL 處理內嵌貼圖）；沒有貼圖的示範模型不需要。<br>Android 的 Scene Viewer AR 由裝置上的 Google 應用程式讀取模型網址 |
 
 ### 沙盒示範模型
 
@@ -74,7 +74,8 @@ API 固定回「3D 模型僅供參考，實際商品以實物為準」；AI 模�
   - 沒有貼圖、沒有外部資源、沒有擴充；
   - 約 38 KB、1504 個三角形；
   - 實際比例約高 0.18 m（公尺），可以用於 AR；
-  - 腳本每次產生的檔案都完全相同。
+  - 所有三角形都朝外（逆時針），單面材質從外面看都正確；
+  - 腳本每次產生的檔案都完全相同，可用 `python tools/models/make_demo_glb.py out.glb && cmp out.glb tools/models/figura-demo-figure.glb` 確認。CI 不執行 Python，所以 `DemoModelAssetTest` 只驗證已提交的檔案，也就是它能通過上傳驗證、宣告 CC0、沒有擴充。
 - 上傳時的模型來源請選 `SELF_MADE`，授權填 `CC0-1.0`，`aiGenerated=false`。
 - `DemoModelAssetTest` 確認它通過與員工上傳相同的驗證。
 - **seeder 自動附加**：沙盒 seeder 的 V3 示範資料在 figura-api#43（第 H 項）。該 PR 合併後，再在 seeder 加入「為幾件示範商品上傳並啟用此模型」，並受 `shop.models.write-enabled` 與模型公開開關控制。在那之前，可由後台手動上傳。

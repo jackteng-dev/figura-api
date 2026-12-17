@@ -4,7 +4,8 @@
 - Made entirely by this script from geometric primitives: no third-party assets, no textures, no network.
 - License: CC0-1.0 (dedicated to the public domain by the author of this repository).
 - Real scale in metres (glTF): about 0.18 m tall, so AR shows it at a plausible figure size.
-- Deterministic: the same script always writes byte-identical output (checked by the API test).
+- Deterministic: the same script always writes byte-identical output. Check with
+  `python tools/models/make_demo_glb.py out.glb && cmp out.glb tools/models/figura-demo-figure.glb`.
 - Only core glTF 2.0 (no compression extensions), so the viewer never needs an external decoder.
 
 Usage: python tools/models/make_demo_glb.py tools/models/figura-demo-figure.glb
@@ -42,7 +43,7 @@ def sphere(r, cy, rings=16, seg=32):
     for j in range(rings):
         for i in range(seg):
             a = j * (seg + 1) + i; b = a + seg + 1
-            idx += [a, b, a + 1, b, b + 1, a + 1]
+            idx += [a, a + 1, b, b, a + 1, b + 1]   # counter-clockwise seen from outside (front faces outward)
     return pos, nrm, idx
 
 # (name, geometry, base colour RGBA, metallic, roughness)
