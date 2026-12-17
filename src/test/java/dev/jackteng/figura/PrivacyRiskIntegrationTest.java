@@ -83,8 +83,11 @@ class PrivacyRiskIntegrationTest extends FinanceIntegrationSupport {
         assertTrue(text(blocked).contains("現貨訂單"));
         ok(c,"POST","/customer/orders/"+order.path("id").asText()+"/cancel",Map.of("expectedVersion",order.path("version").asInt()),200);
         jdbc.update("UPDATE customer SET birthday='1990-01-01',birthday_set_at=CURRENT_TIMESTAMP(6) WHERE id=?",c.id());
+        // Item E: a device-registration replay snapshot holding a personal label is scrubbed by the deletion.
+        String command=uuid();jdbc.update("INSERT INTO notification_command(customer_id,request_id,fingerprint,result_json) VALUES(?,?,?,?)",c.id(),command,"0".repeat(64),"{\"label\":\"王小明的手機\",\"endpoint\":\"******abcdef\"}");
         String execute=uuid();var done=data(ok(a,"POST","/admin/privacy/deletion-requests/"+id+"/execute",Map.of("requestId",execute,"expectedVersion",2,"confirm",true),200)).path("request");
         assertEquals("EXECUTED",done.path("status").asText());assertFalse(done.path("retentionUntil").isNull());
+        assertFalse(jdbc.queryForObject("SELECT result_json FROM notification_command WHERE customer_id=? AND request_id=?",String.class,c.id(),command).contains("王小明"));
         assertEquals(done,data(ok(a,"POST","/admin/privacy/deletion-requests/"+id+"/execute",Map.of("requestId",execute,"expectedVersion",2,"confirm",true),200)).path("request"));
         var row=jdbc.queryForMap("SELECT email,phone,display_name,enabled,password_hash FROM customer WHERE id=?",c.id());
         assertNull(jdbc.queryForObject("SELECT birthday FROM customer WHERE id=?",java.sql.Date.class,c.id()));

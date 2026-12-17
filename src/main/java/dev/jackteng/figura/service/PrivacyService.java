@@ -258,6 +258,8 @@ public class PrivacyService {
             if(exists(t))db.update("DELETE FROM "+t+" WHERE customer_id=?",customer);
         // Push devices may be referenced by delivery history: keep tombstones, drop the encrypted endpoint and label.
         db.update("UPDATE customer_push_device SET enabled=FALSE,endpoint_ciphertext='',endpoint_suffix='',label='',endpoint_hash=SHA2(CONCAT('deleted:',id),256) WHERE customer_id=?",customer);
+        // Replay snapshots of device/notification commands may hold the device label and masked endpoint.
+        db.update("UPDATE notification_command SET result_json=JSON_OBJECT('scrubbed',TRUE) WHERE customer_id=?",customer);
         db.update("UPDATE customer_marketing_consent SET marketing_email=FALSE,marketing_push=FALSE,version=version+1,updated_at=CURRENT_TIMESTAMP(6) WHERE customer_id=?",customer);
         db.update("DELETE FROM customer_privacy_export WHERE customer_id=?",customer);
         db.update("INSERT INTO customer_retention(customer_id,retention_until) VALUES(?,?) ON DUPLICATE KEY UPDATE retention_until=VALUES(retention_until)",customer,until);

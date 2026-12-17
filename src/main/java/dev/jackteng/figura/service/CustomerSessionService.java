@@ -180,8 +180,9 @@ public class CustomerSessionService {
     /** Also disables the caller's own listed push devices: after logout this app install receives no pushes for the account. */
     public void mobileLogout(String token,java.util.List<String> pushDeviceIds) {
         var claims=verified(token,"refresh","customer_app");
-        if(notificationCenter!=null)notificationCenter.deactivate((String)claims.get("id"),pushDeviceIds);
-        redis.execute(REVOKE,List.of(key(claims)),claims.get("jti"));
+        // Only a live session (the current jti, removed by this call) may change devices; a stale/rotated token may not.
+        Long revoked=redis.execute(REVOKE,List.of(key(claims)),claims.get("jti"));
+        if(revoked!=null&&revoked==1&&notificationCenter!=null)notificationCenter.deactivate((String)claims.get("id"),pushDeviceIds);
     }
     private Map<String,Object> mobileClaims(Customer customer,String device) {
         return Map.of("id",customer.getId(),"deviceId",device,"jti",UUID.randomUUID().toString(),"realm","customer_app");
@@ -204,8 +205,8 @@ public class CustomerSessionService {
     public void logout(String token,HttpServletResponse response,java.util.List<String> pushDeviceIds) {
         try {
             var claims=verified(token,"refresh");
-            if(notificationCenter!=null)notificationCenter.deactivate((String)claims.get("id"),pushDeviceIds);
-            redis.execute(REVOKE,List.of(key(claims)),claims.get("jti"));
+            Long revoked=redis.execute(REVOKE,List.of(key(claims)),claims.get("jti"));
+            if(revoked!=null&&revoked==1&&notificationCenter!=null)notificationCenter.deactivate((String)claims.get("id"),pushDeviceIds);
         }
         catch(ResponseStatusException ignored) { /* 不接受其他 realm；仍清本入口 Cookie。 */ }
         finally { jwt.clearJwtCookie(response,ACCESS_COOKIE);jwt.clearJwtCookie(response,REFRESH_COOKIE); }

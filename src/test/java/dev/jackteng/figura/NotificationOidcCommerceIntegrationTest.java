@@ -190,6 +190,11 @@ class NotificationOidcCommerceIntegrationTest extends FinanceIntegrationSupport 
         assertFalse(enabled(mine));assertEquals("",ciphertext(mine),"a logged-out browser's token is unusable, not just skipped");
         assertTrue(enabled(kept),"devices not listed by this browser stay active");
         assertTrue(enabled(foreign));assertFalse(ciphertext(foreign).isEmpty(),"another customer's device is never touched");
+        // A stale refresh token (already logged out) cannot disable devices.
+        var e=customer();String x=device(e,uuid()).path("id").asText(),y=device(e,uuid()).path("id").asText();
+        ok(e,"POST","/customer/auth/logout",Map.of("pushDeviceIds",List.of(x)),200);assertFalse(enabled(x));
+        ok(e,"POST","/customer/auth/logout",Map.of("pushDeviceIds",List.of(y)),200);
+        assertTrue(enabled(y),"replaying an old refresh token after logout changes nothing");
         // Old clients send no body: logout still works and changes no device.
         var d=customer();String untouched=device(d,uuid()).path("id").asText();
         ok(d,"POST","/customer/auth/logout",null,200);assertTrue(enabled(untouched));
@@ -202,6 +207,13 @@ class NotificationOidcCommerceIntegrationTest extends FinanceIntegrationSupport 
         assertTrue(enabled(id));assertFalse(ciphertext(id).isEmpty());
         customerSessions.revokeAll(c.id());
         assertFalse(enabled(id));assertEquals("",ciphertext(id),"revoke-all (password reset) also drops the endpoint");
+    }
+    @Test void legacyDisabledDevicesLoseTheirEndpointInBoundedBatches()throws Exception{
+        var c=customer();String d=device(c,uuid()).path("id").asText();
+        jdbc.update("UPDATE customer_push_device SET enabled=FALSE WHERE id=?",d);   // disabled by an older version: ciphertext kept
+        assertFalse(ciphertext(d).isEmpty());
+        for(int i=0;i<50&&!ciphertext(d).isEmpty();i++)center.scrubDisabledEndpoints(1000);
+        assertEquals("",ciphertext(d));
     }
     @Test void promotionPushNeedsRecordedMarketingPushConsent()throws Exception{
         var c=customer();var f=fixture(admin(),1);String d=device(c,uuid()).path("id").asText();
