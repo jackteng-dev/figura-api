@@ -128,7 +128,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             path.startsWith("/api/mobile/")?"/api/mobile/catalog/products/*/model/*":"/api/catalog/products/*/model/*",path);
     }
     public static boolean mobileCatalogRoute(String path,String method) {
-        return "GET".equals(method) && (Set.of("/api/mobile/catalog/products","/api/mobile/catalog/exchange-rates","/api/mobile/catalog/facets","/api/mobile/catalog/calendar","/api/mobile/catalog/calendar.ics","/api/mobile/catalog/home-sections").contains(path)
+        return "GET".equals(method) && (Set.of("/api/mobile/app-config","/api/mobile/catalog/products","/api/mobile/catalog/exchange-rates","/api/mobile/catalog/facets","/api/mobile/catalog/calendar","/api/mobile/catalog/calendar.ics","/api/mobile/catalog/home-sections").contains(path)
             || new AntPathMatcher().match("/api/mobile/catalog/products/*",path)
             || new AntPathMatcher().match("/api/mobile/catalog/products/*/recommendations",path));
     }

@@ -1,5 +1,12 @@
 # Figura（原 ELPSY Shop） 後端交接
 
+## 2026-12-17：App 最低支援版本（第 I 項，`feat/app-min-version`）
+
+- **內容**：`AppVersionPolicy` 過濾 `/api/mobile/*`：`X-App-Version-Code` 低於 `shop.app.min-version-code` 時回 426 `APP_UPDATE_REQUIRED`（附 `minVersionCode`、`updateUrl`）。以下不檢查：`/api/mobile/app-config`、OPTIONS 預檢、viewer 下載的 3D 模型檔（GET／HEAD）。沒有標頭時，只有 `shop.app.require-version-header=true` 才拒絕。`GET /api/mobile/app-config` 公開，網站不受影響。
+- **說明**：`docs/commerce-v3/APP_MIN_VERSION.md`（舊版 App 的行為與建議啟用順序）。
+- **測試**：`AppVersionPolicyTest` 4 項、`AppVersionIntegrationTest`；`mvn package` 790 項、0 失敗、4 略過。Codex 兩輪：5 P2＋1 P3 修正；App 端見 figura-app `feat/production-flavor-min-version`。
+- **部署**：預設關閉（min=0）；無 migration、未動 `src/main/resources/`。
+
 ## 2026-12-15：可信任代理支援 CIDR（`fix/client-ip-cidr`）
 
 - **修改**：`shop.security.client-ip.trusted-proxies` 除了精確 IP，也接受 CIDR（IPv4／IPv6，例如 `172.16.0.0/12`），因為 gateway 每次被 CD 重建都可能換 IP。
