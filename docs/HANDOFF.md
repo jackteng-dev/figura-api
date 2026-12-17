@@ -1,5 +1,19 @@
 # Figura（原 ELPSY Shop） 後端交接
 
+## 2026-12-17：沙盒 V3 收尾示範資料（第 H 項，`feat/sandbox-seeder-v3-demo-data`）
+
+- **內容**：Seeder v3 新增 `SandboxSeederV3Demo`，全部經既有 service、以 `sandbox-seeder` 系統帳號寫入，各自受功能開關控制（關閉時列入 `skipped`）。
+  - `translations`：`tools/i18n/demo-catalog-translations.json` 以 pom resources 打包到 `sandbox-i18n/`；以標題＋sourceSha 配對商品、以名稱配對主檔，只寫缺少的譯文。已補 Figura（品牌）、公仔（分類）。
+  - `riskRules`：R1–R3 全部 REVIEW，並以統一結帳建立一筆 ≥ NT$20,000 的示範訂單，由 R2 產生 OPEN 事件。
+  - `stock`：可售倉 `SANDBOX-B`，3 個 seed SKU 各調撥 2 件。
+  - `imports`：一筆 `INVENTORY_ADJUST` 匯入，seeder 在系統帳號停用前同步執行 worker，未完成就失敗（可重跑）。
+  - `privacy`：虛構帳號 1 筆待審刪除申請（註冊與申請同一交易）；示範會員同意維持 false。
+  - 評價：`ReviewService` 拒絕 AI_CONCEPT 商品，不建立，列在新 key `unsupported`（不影響 `skipped == []`）。
+- **原有 v3 五個 key 不變**；新增 key 只在開關開啟時出現。說明見 `docs/SANDBOX.md`。
+- **測試**：`SandboxSeederV3DemoIntegrationTest` 2/2（含 `legacy-direct=false`、重跑無新寫入）、`SandboxDemoTranslationsResourceTest`、`SandboxSeederV3IntegrationTest`；`mvn package` 788 項、0 失敗、4 略過。Codex 唯讀審查 6 個 P2，5 個已修、複審無發現。
+- **待作者決定**：R1（每會員 60 分鐘 5 筆）會讓共用內建示範會員的訪客在尖峰時段被送審，需決定啟用、預設停用或不建立。
+- **部署**：無 migration、未動 `src/main/resources/`；`pom.xml` 新增 resources 設定（若資料契約含 pom 需伺服器確認）。部署後伺服器才加新 key 的驗收檢查。
+
 ## 2026-12-15：可信任代理支援 CIDR（`fix/client-ip-cidr`）
 
 - **修改**：`shop.security.client-ip.trusted-proxies` 除了精確 IP，也接受 CIDR（IPv4／IPv6，例如 `172.16.0.0/12`），因為 gateway 每次被 CD 重建都可能換 IP。
