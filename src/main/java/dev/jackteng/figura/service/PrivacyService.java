@@ -154,7 +154,11 @@ public class PrivacyService {
     }
     /** Drops export contents after expiry; request rows remain as history. */
     @Scheduled(fixedDelayString="${shop.privacy.export-cleanup-ms:3600000}",initialDelayString="${shop.privacy.export-cleanup-initial-ms:600000}")
-    public void expireExports(){if(enabled)db.update("UPDATE customer_privacy_export SET status='EXPIRED',content=NULL WHERE status='READY' AND expires_at<=CURRENT_TIMESTAMP(6)");}
+    public void expireExports(){
+        // Always (independent of the privacy and push flags): devices disabled by older versions still holding an
+        // encrypted endpoint lose it, a bounded batch per run.
+        db.update(NotificationCenterService.SCRUB_DISABLED,500);
+        if(enabled)db.update("UPDATE customer_privacy_export SET status='EXPIRED',content=NULL WHERE status='READY' AND expires_at<=CURRENT_TIMESTAMP(6)");}
 
     // ---------------------------------------------------------------- deletion (customer)
     public record Deletion(String id,String status,String reason,LocalDateTime coolingUntil,LocalDate retentionUntil,String reviewNote,LocalDateTime reviewedAt,LocalDateTime executedAt,int version,LocalDateTime createdAt,List<String> blockers) {}

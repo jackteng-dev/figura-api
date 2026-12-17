@@ -130,9 +130,8 @@ public class NotificationCenterService {
     @Transactional public void unregister(String owner,String id){customer(owner);if(db.update(DISABLE+" AND id=?",owner,id)==0)throw fail(404,"找不到推播裝置");}
     @Transactional public void deactivateAll(String owner){db.queryForList("SELECT id FROM customer WHERE id=? FOR UPDATE",owner);db.update(DISABLE,owner);}
     /** Devices disabled before endpoints were dropped on disable (older versions): clear a bounded batch per call. */
-    @Transactional public int scrubDisabledEndpoints(int limit){
-        return db.update("UPDATE customer_push_device SET endpoint_ciphertext='' WHERE enabled=FALSE AND endpoint_ciphertext<>'' LIMIT ?",Math.max(1,Math.min(limit,1000)));
-    }
+    static final String SCRUB_DISABLED="UPDATE customer_push_device SET endpoint_ciphertext='' WHERE enabled=FALSE AND endpoint_ciphertext<>'' LIMIT ?";
+    @Transactional public int scrubDisabledEndpoints(int limit){return db.update(SCRUB_DISABLED,Math.max(1,Math.min(limit,1000)));}
     /** Logout: disables the caller's own listed devices (this browser/app); ids of other customers are ignored. At most 10. */
     @Transactional public int deactivate(String owner,java.util.Collection<String> ids){
         if(ids==null||ids.isEmpty())return 0;

@@ -32,6 +32,7 @@ class NotificationOidcCommerceIntegrationTest extends FinanceIntegrationSupport 
     @Autowired PushDispatcher dispatcher;
     @Autowired PushDeviceCipher cipher;
     @Autowired NotificationCenterService center;
+    @Autowired PrivacyService privacy;
     @Autowired org.springframework.transaction.PlatformTransactionManager transactions;
     @SpyBean MockPushProvider push;
     @SpyBean dev.jackteng.figura.mapper.FulfillmentMapper authorization;
@@ -212,7 +213,7 @@ class NotificationOidcCommerceIntegrationTest extends FinanceIntegrationSupport 
         var c=customer();String d=device(c,uuid()).path("id").asText();
         jdbc.update("UPDATE customer_push_device SET enabled=FALSE WHERE id=?",d);   // disabled by an older version: ciphertext kept
         assertFalse(ciphertext(d).isEmpty());
-        for(int i=0;i<50&&!ciphertext(d).isEmpty();i++)center.scrubDisabledEndpoints(1000);
+        for(int i=0;i<50&&!ciphertext(d).isEmpty();i++)privacy.expireExports();   // runs regardless of push/privacy flags
         assertEquals("",ciphertext(d));
     }
     @Test void promotionPushNeedsRecordedMarketingPushConsent()throws Exception{

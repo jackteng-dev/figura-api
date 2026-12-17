@@ -24,9 +24,9 @@
 | --- | --- |
 | 推播內容不含個資 | `PushMessage` 只有固定標題、通用內文、站內連結（訂單／商品 ID）與 tag；FCM 與 Web Push 實際只送這些。姓名、Email、電話、地址、金額都不出現，App 取得後經登入 API 讀內容 |
 | 裝置 token 保護 | 端點以 AES-GCM 加密（`SHOP_PUSH_DEVICE_KEY`，AAD 綁 owner 與裝置 ID）；回應只顯示末 6 碼；匯出排除 `endpoint*`、`*hash`、`*cipher*` 欄位 |
-| 停用即清除 | 解除註冊、撤銷全部登入（密碼重設）、登出時列出的本機裝置、FCM／Web Push 回報失效（GONE／UNREGISTERED）時，都同時清空加密端點，只保留端點雜湊，所以同一裝置可以重新註冊。舊版本停用、但仍留有密文的裝置，由推播工作（`PushJob`）每輪清除 200 筆 |
+| 停用即清除 | 解除註冊、撤銷全部登入（密碼重設）、登出時列出的本機裝置、FCM／Web Push 回報失效（GONE／UNREGISTERED）時，都同時清空加密端點，只保留端點雜湊，所以同一裝置可以重新註冊。舊版本停用、但仍留有密文的裝置，由每小時的個資工作（`PrivacyService.expireExports`，不受推播與個資開關影響）每輪清除 500 筆 |
 | 刪除帳號 | 清空端點、標籤與末碼，把端點雜湊換成 `SHA2('deleted:'+id)`（之後不能再用同一端點對應回這個帳號）；註冊等指令的重送快照（`notification_command.result_json`）一併清除 |
-| 登出 | `POST /api/customer/auth/logout` 可帶 `{"pushDeviceIds":[…]}`；`POST /api/mobile/customer/auth/logout` 可在 body 加 `pushDeviceIds`。只有仍有效的 session（refresh token 為目前的 jti）才會停用，而且只停用本人的裝置（最多 10 個），其他會員的 ID 一律忽略；舊版客戶端不帶時行為不變。**App 必須在此 API 部署之後才發佈**：舊版 API 的行動版登出會拒絕未知欄位 |
+| 登出 | `POST /api/customer/auth/logout` 可帶 `{"pushDeviceIds":[…]}`；`POST /api/mobile/customer/auth/logout` 可在 body 加 `pushDeviceIds`。只有仍有效的 session（refresh token 為目前的 jti）才會停用，而且先停用裝置、再撤銷 session；停用失敗時 session 與 Cookie 都保留，可以直接重試登出，而且只停用本人的裝置（最多 10 個），其他會員的 ID 一律忽略；舊版客戶端不帶時行為不變。**App 必須在此 API 部署之後才發佈**：舊版 API 的行動版登出會拒絕未知欄位 |
 | 行銷與交易分開 | 每個類別（ORDER／PREORDER／PRODUCT_ALERT／PROMOTION／LOYALTY）各自有 PUSH 開關；PROMOTION 預設關閉 |
 | 行銷只發給同意者 | PROMOTION 推播必須有 `customer_marketing_consent.marketing_push=1`（不論 `shop.privacy.enabled`）；展開與送出時各檢查一次，送出前撤回同意就略過 |
 | 保留期限 | 刪除後裝置只剩不含個資的墓碑（供推播歷史外鍵）；保留期限到期的匿名化另清除訂單、出貨、發票等快照中的聯絡資料 |
