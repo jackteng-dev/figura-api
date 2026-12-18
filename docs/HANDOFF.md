@@ -1,5 +1,12 @@
 # Figura（原 ELPSY Shop） 後端交接
 
+## 2026-12-17：3D／AR 稽核與自製示範模型（第 G 項，`feat/demo-3d-model`）
+
+- **稽核**：只接受 GLB，依內容驗證（拒絕外部 uri、Draco、meshopt、KTX2），上限 15 MiB；公開下載使用 `model/gltf-binary`＋`nosniff`；清理 worker 受 `shop.models.write-enabled` 控制（#44 後也受維護唯讀控制）；Web viewer 不從外部 CDN 載入，CSP 不需外部網域，但需 `'wasm-unsafe-eval'`（model-viewer 內建 WASM），有貼圖時需 `blob:`。不支援 USDZ 與 iOS AR（產品選擇，尚未驗收 iOS 實機）。詳見 `docs/commerce-v3/COMMERCE_V3_3D_WORKFLOW.md` 第 G 項。
+- **示範模型**：`tools/models/figura-demo-figure.glb`（`make_demo_glb.py` 自製、CC0、38 KB、實際比例 0.18 m、每次產生的檔案相同），`DemoModelAssetTest` 驗證。
+- **測試**：`DemoModelAssetTest` 2 項；`mvn package` 787 項、0 失敗、4 略過。Codex 兩輪：1 P2＋3 P3 修正後無發現。
+- **待辦**：#43 合併後，再讓沙盒 seeder 自動附加此模型。
+
 ## 2026-12-17：自動匯率補強（第 D 項，`feat/fx-auto-hardening`）
 
 - **稽核**：既有 `FxAutoUpdater` 已有：免費來源（ExchangeRate-API 公開存取＋CC0 currency-api 交叉核對）、只接受 HTTPS、資料過期／交叉核對不符／變動超過門檻／缺幣別或數值不合理就拒寫、不插在預排的手動匯率前。
