@@ -1,5 +1,13 @@
 # Figura（原 ELPSY Shop） 後端交接
 
+## 2026-12-17：OIDC 稽核與 callback 路徑（第 F 項，`docs/oidc-audit`）
+
+- **結論**：既有 OIDC 已符合要求，未修改主程式：state 只能用一次、nonce、PKCE S256、網站流程綁定發起的瀏覽器、只採用已驗證的 Email、只以 subject 對應帳號、綁定需重新驗證密碼、redirect URI 由設定提供、未設定時不顯示按鈕。詳見 `docs/commerce-v3/OAUTH_PUSH_SETUP.md`「OIDC 稽核與 callback 路徑」。
+- **在提供者後台填寫的 redirect URI**：網站 `https://<網域>/shop/oidc/{google|line}/callback`、App `https://<網域>/app/oidc/{google|line}/callback`。**不是** API 路徑。
+- **正式 App**：目前不支援 OIDC（App 只接受 443 埠，正式機在 8445 埠）；需要以 443 埠提供，並讓 `APP_LINK_HOST` 與 `figuraAppLinkHost` 一致，另外提供 `assetlinks.json`。
+- **egress**：Google 需要 `accounts.google.com`、`oauth2.googleapis.com`、`www.googleapis.com`；LINE 需要 `access.line.me`、`api.line.me`。
+- **測試**：新增 `unverifiedProviderEmailIsIgnored`；`mvn package` 786 項、0 失敗、4 略過。Codex 兩輪：2 P2＋2 P3 修正，第二輪 1 P2（Android host 設定），已補文件。
+
 ## 2026-12-17：推播隱私稽核與補強（第 E 項，`feat/push-privacy-audit`）
 
 - **稽核**：推播內容只有固定標題、通用內文、站內連結與 tag（無個資）；端點 AES-GCM 加密；匯出含裝置清單（不含端點欄位）；FCM 金鑰只讀檔案路徑；沙盒 mock。詳見 `docs/commerce-v3/OAUTH_PUSH_SETUP.md`「推播隱私」。
