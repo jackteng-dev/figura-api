@@ -32,6 +32,7 @@ class NotificationOidcCommerceIntegrationTest extends FinanceIntegrationSupport 
     @Autowired PushDispatcher dispatcher;
     @Autowired PushDeviceCipher cipher;
     @Autowired NotificationCenterService center;
+    @Autowired PrivacyService privacy;
     @Autowired org.springframework.transaction.PlatformTransactionManager transactions;
     @SpyBean MockPushProvider push;
     @SpyBean dev.jackteng.figura.mapper.FulfillmentMapper authorization;
@@ -189,5 +190,60 @@ class NotificationOidcCommerceIntegrationTest extends FinanceIntegrationSupport 
         assertEquals("LINKED",data(callback(null,linkCode,200)).path("status").asText());
         assertNull(jdbc.queryForObject("SELECT email FROM customer_identity WHERE customer_id=? AND subject=?",String.class,c.id(),subject));
         assertFalse(jdbc.queryForObject("SELECT email_verified FROM customer_identity WHERE customer_id=? AND subject=?",Boolean.class,c.id(),subject));
+    }
+
+    // ---------------------------------------------------------------- item E: push token lifecycle and marketing consent
+    private String ciphertext(String device){return jdbc.queryForObject("SELECT endpoint_ciphertext FROM customer_push_device WHERE id=?",String.class,device);}
+    private boolean enabled(String device){return Boolean.TRUE.equals(jdbc.queryForObject("SELECT enabled FROM customer_push_device WHERE id=?",Boolean.class,device));}
+
+    @Test void logoutDisablesOnlyTheCallersListedDevicesAndDropsTheirEndpoints()throws Exception{
+        var c=customer();var other=customer();
+        String mine=device(c,uuid()).path("id").asText(),kept=device(c,uuid()).path("id").asText(),foreign=device(other,uuid()).path("id").asText();
+        assertFalse(ciphertext(mine).isEmpty());
+        ok(c,"POST","/customer/auth/logout",Map.of("pushDeviceIds",List.of(mine,foreign,"not-a-uuid")),200);
+        assertFalse(enabled(mine));assertEquals("",ciphertext(mine),"a logged-out browser's token is unusable, not just skipped");
+        assertTrue(enabled(kept),"devices not listed by this browser stay active");
+        assertTrue(enabled(foreign));assertFalse(ciphertext(foreign).isEmpty(),"another customer's device is never touched");
+        // A stale refresh token (already logged out) cannot disable devices.
+        var e=customer();String x=device(e,uuid()).path("id").asText(),y=device(e,uuid()).path("id").asText();
+        ok(e,"POST","/customer/auth/logout",Map.of("pushDeviceIds",List.of(x)),200);assertFalse(enabled(x));
+        ok(e,"POST","/customer/auth/logout",Map.of("pushDeviceIds",List.of(y)),200);
+        assertTrue(enabled(y),"replaying an old refresh token after logout changes nothing");
+        // Old clients send no body: logout still works and changes no device.
+        var d=customer();String untouched=device(d,uuid()).path("id").asText();
+        ok(d,"POST","/customer/auth/logout",null,200);assertTrue(enabled(untouched));
+    }
+    @Test void disablingAlwaysDropsTheEncryptedEndpointAndReRegisteringRestoresIt()throws Exception{
+        var c=customer();String suffix=uuid();String id=data(ok(c,"POST","/customer/push-devices",deviceInput(uuid(),suffix),200)).path("id").asText();
+        ok(c,"DELETE","/customer/push-devices/"+id,null,200);
+        assertFalse(enabled(id));assertEquals("",ciphertext(id));
+        assertEquals(id,data(ok(c,"POST","/customer/push-devices",deviceInput(uuid(),suffix),200)).path("id").asText(),"same token: same device row");
+        assertTrue(enabled(id));assertFalse(ciphertext(id).isEmpty());
+        customerSessions.revokeAll(c.id());
+        assertFalse(enabled(id));assertEquals("",ciphertext(id),"revoke-all (password reset) also drops the endpoint");
+    }
+    @Test void legacyDisabledDevicesLoseTheirEndpointInBoundedBatches()throws Exception{
+        var c=customer();String d=device(c,uuid()).path("id").asText();
+        jdbc.update("UPDATE customer_push_device SET enabled=FALSE WHERE id=?",d);   // disabled by an older version: ciphertext kept
+        assertFalse(ciphertext(d).isEmpty());
+        for(int i=0;i<50&&!ciphertext(d).isEmpty();i++)privacy.expireExports();   // runs regardless of push/privacy flags
+        assertEquals("",ciphertext(d));
+    }
+    @Test void promotionPushNeedsRecordedMarketingPushConsent()throws Exception{
+        var c=customer();var f=fixture(admin(),1);String d=device(c,uuid()).path("id").asText();
+        jdbc.update("INSERT INTO customer_notification_channel(customer_id,category,channel,enabled) VALUES(?,'PROMOTION','PUSH',TRUE)",c.id());
+        // An outbox needs exactly one parent; the PROMOTION_ event kind decides the category before product_id does.
+        java.util.function.Supplier<String> promo=()->{String id=uuid();jdbc.update("INSERT INTO notification_outbox(id,event_kind,source_id,product_id,recipient_ref,payload,created_at) VALUES(?,'PROMOTION_STARTED',?,?,?,'{}',?)",id,uuid(),f.product(),c.id(),databaseNow());return id;};
+        String first=promo.get();assertTrue(dispatcher.expandOne(first));
+        assertEquals(0,count("SELECT COUNT(*) FROM push_delivery WHERE outbox_id=?",first),"channel preference alone is not marketing consent");
+        jdbc.update("INSERT INTO customer_marketing_consent(customer_id,marketing_email,marketing_push) VALUES(?,FALSE,FALSE)",c.id());
+        String second=promo.get();dispatcher.expandOne(second);assertEquals(0,count("SELECT COUNT(*) FROM push_delivery WHERE outbox_id=?",second));
+        jdbc.update("UPDATE customer_marketing_consent SET marketing_push=TRUE WHERE customer_id=?",c.id());
+        String third=promo.get();dispatcher.expandOne(third);assertEquals(1,count("SELECT COUNT(*) FROM push_delivery WHERE outbox_id=? AND device_id=?",third,d));
+        // Withdrawn before sending: the pending delivery is skipped, not sent.
+        jdbc.update("UPDATE customer_marketing_consent SET marketing_push=FALSE WHERE customer_id=?",c.id());
+        String id=delivery(third,d);assertTrue(dispatcher.runOne(id));
+        assertEquals("SKIPPED",jdbc.queryForObject("SELECT status FROM push_delivery WHERE id=?",String.class,id));
+        assertEquals(0,count("SELECT COUNT(*) FROM mock_push_receipt WHERE delivery_key=?",id));
     }
 }

@@ -11,4 +11,6 @@ public interface AiProvider {
     List<float[]> embed(List<String> text);
     JsonNode chatJson(String system,String user,JsonNode schema);
     boolean circuitOpen();
+    /** Breaker state of one role (chat may be a remote GPU host while embedding stays local). */
+    default boolean circuitOpen(AiSettings.Role role){return circuitOpen();}
 }

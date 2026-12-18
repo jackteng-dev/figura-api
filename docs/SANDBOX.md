@@ -163,6 +163,33 @@ v2 完成並通過核對後才執行，**v2 的資料與驗收數字（95／95�
 - 系統帳號 `sandbox-seeder` 新增權限：`promotions.create`、`promotions.status`、`members.adjust`、`fx.write`（執行完仍立即停用）。
 - 優惠碼 `SANDBOX10` 若已被其他名稱的活動使用，v3 拒絕接手（exit 1）。
 
+#### V3 收尾示範資料（第 H 項，2026-12-17）
+在上面三項之後執行，原有五個 key（`promotions`、`couponCodes`、`loyaltyGrants`、`exchangeRates`、`skipped`）名稱與意義不變；新增的 key 只在對應開關開啟時出現：
+
+```json
+"v3":{"promotions":1,"couponCodes":1,"loyaltyGrants":2,"exchangeRates":2,"skipped":[],
+      "translations":{"products":190,"masters":36,"unmatched":["BRAND Figura"]},
+      "riskRules":{"rules":3,"enabledRules":2,"disabledTypes":["ORDER_VELOCITY"],"openEvents":1},"stock":{"sellableWarehouses":2,"splitSkus":3},
+      "imports":{"completed":1},"privacy":{"pendingDeletions":1,"consentGranted":0},
+      "unsupported":["reviews: …"]}
+```
+（數字為示意：公仔分類由 V13 建立，一定配對得到；Figura 品牌若初始化當下不存在，就列在 `unmatched`，`masters` 為 18×2＝36）
+
+| key | 內容 | 開關 |
+| --- | --- | --- |
+| `translations` | `tools/i18n/demo-catalog-translations.json`（以 pom 打包進 jar 的 `sandbox-i18n/`）經 `CatalogTranslationService` 寫入 en／ja。商品以「標題完全相同的 AI 概念商品」配對，並以 `expectedSourceSha256` 核對中文原文；主檔以完全相同的名稱配對，並以 `expectedSourceName` 核對。只寫缺少的譯文，已有譯文（可能是員工修改過）不覆寫。`products`／`masters` 是相符項目目前的 en＋ja 譯文列數；配對不到或原文已變更的列在 `unmatched` | `shop.i18n.enabled` |
+| `riskRules` | R1 ORDER_VELOCITY（5 筆／60 分鐘）、R2 NEW_ACCOUNT_HIGH_VALUE（3 天／NT$20,000）、R3 SHARED_ADDRESS（3 人／30 天），全部 REVIEW。**R1 建立時停用**（沙盒訪客共用同一個內建示範會員，啟用會讓尖峰時段的訪客訂單都送審；員工可在後台啟用示範），停用狀態列在 `disabledTypes`；R2、R3 啟用。顧客訊息「訂單審核中，通過後即可付款」。另以第一位虛構示範買家（非內建會員）經購物車下一筆 ≥ NT$20,000 的待付款訂單，由 R2 產生 1 筆 OPEN 事件供後台審核 | `shop.risk.enabled` |
+| `stock` | 新增可售倉 `SANDBOX-B`「沙盒示範第二倉（虛構）」，從 MAIN 調撥 3 個 seed SKU 各 2 件（只挑 `FIGURA-AI-` 且沒有保留量的 SKU）；調撥不改變可售總量。員工停用的示範倉不會被重新啟用 | `shop.stock.enabled` |
+| `imports` | 一筆 `INVENTORY_ADJUST` 匯入 `sandbox-demo-import.csv`（前兩個 seed SKU 各 RESTOCK +1），上傳 → 確認 → 由 seeder 在系統帳號停用前同步執行 worker 完成 | `shop.imports.enabled` |
+| `privacy` | 註冊虛構帳號 `sandbox-privacy-demo@example.test`（密碼只在記憶體中使用一次，不保存不輸出），並送出 1 筆待審刪除申請（7 天冷靜期）。示範會員的行銷同意不變（預設 false），`consentGranted` 應為 0 | `shop.privacy.enabled` |
+| `unsupported` | 服務依設計不允許、因此沒有建立的項目。**評價**：`ReviewService` 拒絕對 `AI_CONCEPT` 商品評價，而沙盒商品全部是 AI 概念展示商品，所以不建立示範評價（不以 SQL 旁路） | — |
+
+- 開關關閉時該 key 省略，並列入 `skipped`（例如 `"stock: shop.stock.enabled=false"`）。評價開關關閉時列入 `skipped`，開啟時列入 `unsupported`，**不影響 `skipped == []` 的驗收**。
+- 重跑：每項先以固定名稱、建立者、`FIGURA-AI-` SKU、固定操作編號判斷是否已建立；摘要數字一律從 DB 讀回，所以同一份資料重跑結果相同。
+- Figura（品牌）與公仔（分類）的譯文已加入 glossary 與譯文檔。沙盒的這兩個主檔若是在初始化之後才由伺服器流程建立或改名，初始化當下就配對不到，會列在 `unmatched`。
+- 系統帳號 `sandbox-seeder` 再新增權限：`i18n.write`、`i18n.write.masters`、`risk.write`、`stock.warehouses.create`、`stock.transfers`、`imports.upload`、`imports.confirm`（執行完仍立即停用）。
+- 示範風險訂單是待付款訂單，依一般訂單期限自動過期；過期後事件仍為 OPEN，可在後台核准或駁回。
+
 ### 不在範圍
 - 主檔品牌改名（`brand-rename.sql`）仍由伺服器 reset 流程處理；Seeder 建立的主檔只依 catalog 的名稱。
 - 員工展示帳號與內建示範會員由 API 啟動時建立（`DEMO_*_PASSWORD`）。

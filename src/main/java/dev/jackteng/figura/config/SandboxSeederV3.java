@@ -6,6 +6,8 @@ import dev.jackteng.figura.pojo.CustomUserDetails;
 import dev.jackteng.figura.service.ExchangeRateService;
 import dev.jackteng.figura.service.LoyaltyService;
 import dev.jackteng.figura.service.PromotionService;
+import com.fasterxml.jackson.annotation.JsonInclude;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 import java.math.BigDecimal;
@@ -33,17 +35,35 @@ public class SandboxSeederV3 {
     static final long POINTS = 500;
     static final Map<String, String> RATES = new LinkedHashMap<>(Map.of("USD", "32.50", "JPY", "0.21"));
 
-    /** v3 baseline, reported next to (not instead of) the v2 numbers. */
-    public record Baseline(int promotions, int couponCodes, int loyaltyGrants, int exchangeRates, List<String> skipped) {}
+    /**
+     * v3 baseline, reported next to (not instead of) the v2 numbers. The first five keys are the accepted baseline and keep
+     * their names; the closeout demo parts are new keys (omitted when their flag is off and listed in {@code skipped}).
+     */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record Baseline(int promotions, int couponCodes, int loyaltyGrants, int exchangeRates, List<String> skipped,
+                           SandboxSeederV3Demo.Translations translations, SandboxSeederV3Demo.RiskRules riskRules,
+                           SandboxSeederV3Demo.Stock stock, SandboxSeederV3Demo.Imports imports, SandboxSeederV3Demo.Privacy privacy,
+                           List<String> unsupported) {
+        public Baseline(int promotions, int couponCodes, int loyaltyGrants, int exchangeRates, List<String> skipped) {
+            this(promotions, couponCodes, loyaltyGrants, exchangeRates, skipped, null, null, null, null, null, null);
+        }
+    }
 
     private final JdbcTemplate db; private final PromotionService promotions; private final LoyaltyService loyalty; private final ExchangeRateService rates;
     public SandboxSeederV3(JdbcTemplate db, PromotionService promotions, LoyaltyService loyalty, ExchangeRateService rates) {
         this.db = db; this.promotions = promotions; this.loyalty = loyalty; this.rates = rates;
     }
 
+    private SandboxSeederV3Demo demo;
+    /** Optional so the original v3 parts keep working in contexts that do not build the closeout demo parts. */
+    @Autowired(required = false) void demo(SandboxSeederV3Demo demo) { this.demo = demo; }
+
     static String uuid(String key) { return UUID.nameUUIDFromBytes(("figura-sandbox-v3|" + key).getBytes(StandardCharsets.UTF_8)).toString(); }
 
-    public Baseline populate(CustomUserDetails actor, Collection<String> demoCustomers) {
+    public Baseline populate(CustomUserDetails actor, Collection<String> demoCustomers) { return populate(actor, demoCustomers, List.of()); }
+
+    /** @param sampleCustomers fictional sample buyers (excluding the shared built-in member), in seed order */
+    public Baseline populate(CustomUserDetails actor, Collection<String> demoCustomers, List<String> sampleCustomers) {
         var skipped = new ArrayList<String>();
         // 1. One site-wide coupon promotion (CODE trigger), active for a year from first seed.
         if (promotions.enabled()) promotion(actor, skipped); else skipped.add("promotions: shop.promotions.enabled=false");
@@ -51,7 +71,13 @@ public class SandboxSeederV3 {
         if (loyalty.enabled()) for (String customer : demoCustomers) points(actor, customer); else skipped.add("loyalty: shop.loyalty.enabled=false");
         // 3. Fixed reference rates (public display still follows shop.fx.enabled).
         for (var e : RATES.entrySet()) rate(actor, e.getKey(), e.getValue());
-        return baseline(demoCustomers, skipped);
+        var base = baseline(demoCustomers, skipped);
+        if (demo == null) return base;
+        // 4. Closeout demo parts: translations, risk rules, multi-warehouse stock, an import, privacy (item H).
+        var d = demo.populate(actor, demoCustomers, sampleCustomers);
+        var allSkipped = new ArrayList<>(base.skipped()); allSkipped.addAll(d.skipped());
+        return new Baseline(base.promotions(), base.couponCodes(), base.loyaltyGrants(), base.exchangeRates(), List.copyOf(allSkipped),
+                d.translations(), d.riskRules(), d.stock(), d.imports(), d.privacy(), d.unsupported());
     }
 
     private void promotion(CustomUserDetails actor, List<String> skipped) {

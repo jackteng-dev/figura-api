@@ -24,7 +24,9 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 
 /** Explicit opt-in only. This task compiles these tests without accessing DB/Redis. */
 @EnabledIfEnvironmentVariable(named="SHOP_MYSQL_INTEGRATION",matches="true")
-@SpringBootTest(properties={"shop.ai.enabled=true","shop.ai.support-enabled=true","shop.ai.image-search-enabled=true","shop.ai.index-worker-enabled=true","shop.ai.index-delay-ms=3600000","shop.ai.embed-model=fake-embed","shop.ai.chat-model=fake-chat","shop.ai.chat-timeout=300ms","shop.ai.semantic-min-score=0.0"})
+@SpringBootTest(properties={"shop.ai.enabled=true","shop.ai.support-enabled=true","shop.ai.image-search-enabled=true","shop.ai.index-worker-enabled=true","shop.ai.index-delay-ms=3600000","shop.ai.embed-model=fake-embed","shop.ai.chat-model=fake-chat","shop.ai.chat-timeout=300ms","shop.ai.semantic-min-score=0.0",
+        // Several staff generations per test; the per-account limit itself is covered by AiAdminGenerationGuardTest.
+        "shop.ai.staff-generations-per-minute=1000"})
 class AiCommerceIntegrationTest extends FinanceIntegrationSupport {
     private static LocalOllama fake;
     @DynamicPropertySource static void ai(DynamicPropertyRegistry registry)throws Exception{fake=new LocalOllama();registry.add("shop.ai.base-url",fake::url);}

@@ -42,6 +42,32 @@ Ollama 未在背景運作時才執行 `ollama serve`。API 與 Ollama 同主機�
 
 HTTP 連線 2 秒、embed 完整回應 5 秒、chat 完整回應預設 25 秒、最多 1 MiB。JSON 必須符合伺服器固定 schema。連續三次 provider 失敗開路 60 秒，程序重啟會清掉斷路器狀態。慢 CPU 或冷載入可能觸發退回；先用合成內容暖機、測延遲，不直接放寬正式逾時。
 
+## 遠端文字生成防護（第 C 項，2026-12-17）
+
+文字生成可以指向遠端 GPU 主機（經 figura-egress），而且主機隨時可能離線。以下設定與 embed 完全分開（`shop.ai.chat-*`），預設值保持現有行為：
+
+| 設定 | 預設 | 說明 |
+| --- | --- | --- |
+| `shop.ai.chat-base-url`／`chat-model`／`chat-provider`／`chat-api-key` | 沿用 `shop.ai.*` | 與 embed 分開設定，例如 `http://figura-egress:8081/v1`、`qwen3-8b`、`openai-compatible` |
+| `shop.ai.connect-timeout` | `2s` | 所有 AI 端點的 TCP 連線逾時；遠端 GPU 建議 `1s` |
+| `shop.ai.chat-timeout` | `25s` | 單次生成的整筆逾時；遠端 GPU 建議 `90s` |
+| `shop.ai.chat-max-tokens` | `1024` | 送出 `max_tokens`（Ollama：`num_predict`），16–32768 |
+| `shop.ai.chat-max-concurrency` | `2` | 同時進行的生成數 |
+| `shop.ai.chat-max-queue` | `4` | 等候中的生成數；超過立即回 **429**「AI 生成忙碌中，請稍後再試」 |
+| `shop.ai.chat-queue-timeout` | `10s` | 單筆最多等候多久，逾時回 429 |
+| `shop.ai.staff-generations-per-minute` | `6` | 每位員工每分鐘可發起的商品草稿與營運問答；重送同一 `requestId` 只回傳已存結果時不計次，營運問答重送需要重新產生摘要時計次 |
+
+- **斷路器**（每個角色各一個）：
+  - 連續 3 次失敗就開路 60 秒。開路期間在發出請求、排隊之前就直接失敗：後台回 503「AI 服務暫時無法使用」，實測遠低於 0.1 秒；公開客服回「無法回答」。
+  - 60 秒後進入半開，只放 1 個請求試探：成功就恢復，失敗就再開路 60 秒。
+  - 每次放行都帶著「世代」。開路或開始試探時世代前進，所以開路前就送出、很晚才完成的請求，不會把斷路器提早關閉，也不會干擾試探。
+- **員工額度**：先檢查斷路器，開路時直接 503，不扣額度、也不等 Redis。營運問答重送同一 `requestId` 時，如果需要重新產生摘要，該次生成也計入額度。
+- **請求執行緒仍會同步等待**：最長是排隊等候加上生成逾時；營運問答有「選工具」與「摘要」兩次生成，最長約兩倍。例如設定 `chat-timeout=90s`、`chat-queue-timeout=10s` 時，營運問答最長約 200 秒。並行與排隊上限確保同時被占用的執行緒最多 6 個（2 個執行中加 4 個排隊）。
+- **`GET /admin/ai/status`** 新增欄位：
+  - `chat`：`{state: available|unavailable, reason: DISABLED|NOT_CONFIGURED|CIRCUIT_OPEN}`；
+  - `clip`：目前固定為 `{state: unavailable, reason: NOT_CONFIGURED}`。CLIP 契約見 `CLIP_CONTRACT_DRAFT.md`。
+- 生成結果只存成草稿或回傳給員工，不會自動寫入商品；營運問答只選唯讀報表工具。
+
 ## V42 與索引啟用
 
 V42 增加五張表與權限 416–419，位於受保護路徑。**這個 PR 有 schema 變更，先不要 merge。** 作者須暫停 CD → 備份 → 隔離副本試套 V42／整合測試／舊版回退演練 → verify CI 通過的 PR 受控 merge／發布／套正式 → 恢復 CD。不能用一般 CD 自動套 migration；V1–V41 不改 checksum。索引會改衍生資料，也會影響資料庫指紋，必須由作者安排在部署之間執行並納入 CD 基準。

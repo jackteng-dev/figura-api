@@ -1615,6 +1615,28 @@
     "name": "ガレージキット・スタチュー"
    },
    "review": "CLAUDE_DRAFT"
+  },
+  {
+   "kind": "BRAND",
+   "sourceName": "Figura",
+   "en": {
+    "name": "Figura"
+   },
+   "ja": {
+    "name": "Figura"
+   },
+   "review": "CLAUDE_DRAFT"
+  },
+  {
+   "kind": "CATEGORY",
+   "sourceName": "公仔",
+   "en": {
+    "name": "Figures"
+   },
+   "ja": {
+    "name": "フィギュア"
+   },
+   "review": "CLAUDE_DRAFT"
   }
  ]
 }

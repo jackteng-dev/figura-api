@@ -122,8 +122,25 @@ public class NotificationCenterService {
         else db.update("UPDATE customer_push_device SET endpoint_ciphertext=?,label=?,enabled=TRUE,failure_count=0,last_seen_at=CURRENT_TIMESTAMP(6) WHERE id=?",encrypted,in.label.trim(),id);
         return done(owner,in.requestId,fp,deviceView(db.queryForMap("SELECT * FROM customer_push_device WHERE id=?",id)));
     }
-    @Transactional public void unregister(String owner,String id){customer(owner);if(db.update("UPDATE customer_push_device SET enabled=FALSE WHERE customer_id=? AND id=?",owner,id)==0)throw fail(404,"找不到推播裝置");}
-    @Transactional public void deactivateAll(String owner){db.queryForList("SELECT id FROM customer WHERE id=? FOR UPDATE",owner);db.update("UPDATE customer_push_device SET enabled=FALSE WHERE customer_id=?",owner);}
+    /**
+     * Disabling a device also drops its encrypted endpoint at once: a disabled token is unusable, not merely skipped.
+     * The endpoint hash stays so the same browser/app can register again (which stores a fresh ciphertext).
+     */
+    static final String DISABLE="UPDATE customer_push_device SET enabled=FALSE,endpoint_ciphertext='' WHERE customer_id=?";
+    @Transactional public void unregister(String owner,String id){customer(owner);if(db.update(DISABLE+" AND id=?",owner,id)==0)throw fail(404,"找不到推播裝置");}
+    @Transactional public void deactivateAll(String owner){db.queryForList("SELECT id FROM customer WHERE id=? FOR UPDATE",owner);db.update(DISABLE,owner);}
+    /** Devices disabled before endpoints were dropped on disable (older versions): clear a bounded batch per call. */
+    static final String SCRUB_DISABLED="UPDATE customer_push_device SET endpoint_ciphertext='' WHERE enabled=FALSE AND endpoint_ciphertext<>'' LIMIT ?";
+    @Transactional public int scrubDisabledEndpoints(int limit){return db.update(SCRUB_DISABLED,Math.max(1,Math.min(limit,1000)));}
+    /** Logout: disables the caller's own listed devices (this browser/app); ids of other customers are ignored. At most 10. */
+    @Transactional public int deactivate(String owner,java.util.Collection<String> ids){
+        if(ids==null||ids.isEmpty())return 0;
+        var valid=ids.stream().filter(Objects::nonNull).filter(i->i.matches("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")).distinct().limit(10).toList();
+        if(valid.isEmpty())return 0;
+        db.queryForList("SELECT id FROM customer WHERE id=? FOR UPDATE",owner);
+        return db.update(DISABLE+" AND id IN ("+String.join(",",java.util.Collections.nCopies(valid.size(),"?"))+")",
+                java.util.stream.Stream.concat(java.util.stream.Stream.of(owner),valid.stream()).toArray());
+    }
     public Map<String,Object> pushConfig(){String pub=env.getProperty("shop.push.web.public-key",""),priv=env.getProperty("shop.push.web.private-key","");
         // `enabled` keeps its original meaning (Web Push subscription available; the VAPID public key is public by design).
         // `fcmEnabled` lets the Android App offer FCM registration independently of Web Push.
