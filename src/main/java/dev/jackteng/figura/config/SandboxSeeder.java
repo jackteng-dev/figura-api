@@ -59,7 +59,9 @@ public class SandboxSeeder implements ApplicationRunner {
     static final List<String> ROLE_PERMISSIONS = List.of("masters.create", "catalog.write.create", "catalog.publish", "catalog.images.upload",
             "inventory.adjust", "preorders.create", "preorders.open", "orders.ship.mock", "orders.deliver.mock",
             // Seeder v3 (P14): demo promotion, demo points, demo reference rates.
-            "promotions.create", "promotions.status", "members.adjust", "fx.write");
+            "promotions.create", "promotions.status", "members.adjust", "fx.write",
+            // Seeder v3 closeout (item H): translations, risk rules, multi-warehouse demo, demo import.
+            "i18n.write", "i18n.write.masters", "risk.write", "stock.warehouses.create", "stock.transfers", "imports.upload", "imports.confirm");
     private static final String LOCK = "figura_sandbox_seed", MASTER_DESCRIPTION = "Figura AI 原創展示型錄（虛構）";
     private static final ZoneId TAIPEI = ZoneId.of("Asia/Taipei");
     private static final Logger log = LoggerFactory.getLogger(SandboxSeeder.class);
@@ -239,7 +241,8 @@ public class SandboxSeeder implements ApplicationRunner {
         for (int i = 0; i < data.orders().size(); i++) order(keys.get(i), data.orders().get(i), customerIds.get(data.orders().get(i).customer()), actor);
         var v2 = summary(data, customerIds, keys);   // v2 is verified complete before any v3 step runs
         if (v3 == null) return v2;
-        var baseline = v3.populate(actor, customerIds.values());
+        var samples = data.customers().stream().filter(c -> !c.builtin()).map(c -> customerIds.get(c.key())).toList();
+        var baseline = v3.populate(actor, customerIds.values(), samples);
         return new Summary(v2.result(), v2.products(), v2.published(), v2.preorders(), v2.orders(), v2.images(), v2.seedSha256(), baseline);
     }
 
