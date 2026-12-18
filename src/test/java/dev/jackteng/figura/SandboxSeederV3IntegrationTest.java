@@ -43,7 +43,10 @@ class SandboxSeederV3IntegrationTest extends FinanceIntegrationSupport {
         var first=v3.populate(adminActor(),List.of(a.id(),b.id()));
         if(!usdBefore)createdRates.addAll(jdbc.queryForList("SELECT request_id FROM exchange_rate WHERE currency='USD' AND note LIKE '沙盒示範匯率%'",String.class));
         if(!jpyBefore)createdRates.addAll(jdbc.queryForList("SELECT request_id FROM exchange_rate WHERE currency='JPY' AND note LIKE '沙盒示範匯率%'",String.class));
-        assertEquals(new SandboxSeederV3.Baseline(1,1,2,2,List.of()),first);
+        // Accepted v3 baseline keys are unchanged; the closeout demo parts are off in this context and reported as skipped.
+        assertEquals(List.of(1,1,2,2),List.of(first.promotions(),first.couponCodes(),first.loyaltyGrants(),first.exchangeRates()));
+        assertTrue(first.skipped().stream().noneMatch(s->s.startsWith("promotions:")||s.startsWith("loyalty:")),first.skipped().toString());
+        assertNull(first.translations());assertNull(first.riskRules());
         assertEquals("ACTIVE",jdbc.queryForObject("SELECT status FROM promotion WHERE name='沙盒示範：全館 9 折（虛構）'",String.class));
         assertEquals(500,count("SELECT COALESCE(SUM(delta),0) FROM loyalty_command WHERE customer_id=? AND reason LIKE '沙盒示範點數%'",a.id()));
 
