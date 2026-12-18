@@ -1,5 +1,13 @@
 # Figura（原 ELPSY Shop） 後端交接
 
+## 2026-12-18：沙盒示範 3D 模型（第 G 項後續，`feat/sandbox-demo-model`）
+
+- **內容**：Seeder v3 收尾示範資料新增 `models`：把 #49 的自製 CC0 示範模型（`tools/models/figura-demo-figure.glb`，pom 打包到 `sandbox-models/`）經 `ProductModelService` 上傳、確認權利與比例、啟用，掛在 SKU 最小的已上架示範商品。操作編號由商品＋檔案 SHA 決定，重跑全部重播；員工退役後不重新啟用；已有他人模型不接手（`unsupported`）。
+- **開關**：`shop.models.enabled` 與 `shop.models.write-enabled` 都開才執行，否則列入 `skipped`（會影響 `skipped == []` 驗收，見 `docs/SANDBOX.md`）。系統帳號角色新增 `models.write`、`models.write.patch`、`models.activate`。
+- **不接手的競態**：啟用與所有權複查在同一交易，服務照原鎖序（員工→主檔 guard→商品）鎖住商品後再查一次；期間若出現他人模型，整筆啟用回滾並列入 `unsupported`（Codex 第一輪 P2）。
+- **測試**：新增 `SandboxSeederDemoModelIntegrationTest` 4 項（打包檔案與 tools 檔相同；啟用、重跑不寫入、退役不復活；啟用前出現他人模型時回滾；不接手他人模型、找不到商品）。
+- **部署**：無 migration、未動 `src/main/resources/`；`pom.xml` 新增 resources（不在資料契約）。
+
 ## 2026-12-17：App 最低支援版本（第 I 項，`feat/app-min-version`）
 
 - **內容**：`AppVersionPolicy` 過濾 `/api/mobile/*`：`X-App-Version-Code` 低於 `shop.app.min-version-code` 時回 426 `APP_UPDATE_REQUIRED`（附 `minVersionCode`、`updateUrl`）。以下不檢查：`/api/mobile/app-config`、OPTIONS 預檢、viewer 下載的 3D 模型檔（GET／HEAD）。沒有標頭時，只有 `shop.app.require-version-header=true` 才拒絕。`GET /api/mobile/app-config` 公開，網站不受影響。

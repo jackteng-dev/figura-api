@@ -43,9 +43,9 @@ public class SandboxSeederV3 {
     public record Baseline(int promotions, int couponCodes, int loyaltyGrants, int exchangeRates, List<String> skipped,
                            SandboxSeederV3Demo.Translations translations, SandboxSeederV3Demo.RiskRules riskRules,
                            SandboxSeederV3Demo.Stock stock, SandboxSeederV3Demo.Imports imports, SandboxSeederV3Demo.Privacy privacy,
-                           List<String> unsupported) {
+                           List<String> unsupported, SandboxSeederV3Demo.Models models) {
         public Baseline(int promotions, int couponCodes, int loyaltyGrants, int exchangeRates, List<String> skipped) {
-            this(promotions, couponCodes, loyaltyGrants, exchangeRates, skipped, null, null, null, null, null, null);
+            this(promotions, couponCodes, loyaltyGrants, exchangeRates, skipped, null, null, null, null, null, null, null);
         }
     }
 
@@ -77,7 +77,7 @@ public class SandboxSeederV3 {
         var d = demo.populate(actor, demoCustomers, sampleCustomers);
         var allSkipped = new ArrayList<>(base.skipped()); allSkipped.addAll(d.skipped());
         return new Baseline(base.promotions(), base.couponCodes(), base.loyaltyGrants(), base.exchangeRates(), List.copyOf(allSkipped),
-                d.translations(), d.riskRules(), d.stock(), d.imports(), d.privacy(), d.unsupported());
+                d.translations(), d.riskRules(), d.stock(), d.imports(), d.privacy(), d.unsupported(), d.models());
     }
 
     private void promotion(CustomUserDetails actor, List<String> skipped) {

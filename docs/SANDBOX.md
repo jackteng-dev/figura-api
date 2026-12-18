@@ -171,7 +171,7 @@ v2 完成並通過核對後才執行，**v2 的資料與驗收數字（95／95�
       "translations":{"products":190,"masters":36,"unmatched":["BRAND Figura"]},
       "riskRules":{"rules":3,"enabledRules":2,"disabledTypes":["ORDER_VELOCITY"],"openEvents":1},"stock":{"sellableWarehouses":2,"splitSkus":3},
       "imports":{"completed":1},"privacy":{"pendingDeletions":1,"consentGranted":0},
-      "unsupported":["reviews: …"]}
+      "unsupported":["reviews: …"],"models":{"active":1,"arEnabled":true}}
 ```
 （數字為示意：公仔分類由 V13 建立，一定配對得到；Figura 品牌若初始化當下不存在，就列在 `unmatched`，`masters` 為 18×2＝36）
 
@@ -182,12 +182,14 @@ v2 完成並通過核對後才執行，**v2 的資料與驗收數字（95／95�
 | `stock` | 新增可售倉 `SANDBOX-B`「沙盒示範第二倉（虛構）」，從 MAIN 調撥 3 個 seed SKU 各 2 件（只挑 `FIGURA-AI-` 且沒有保留量的 SKU）；調撥不改變可售總量。員工停用的示範倉不會被重新啟用 | `shop.stock.enabled` |
 | `imports` | 一筆 `INVENTORY_ADJUST` 匯入 `sandbox-demo-import.csv`（前兩個 seed SKU 各 RESTOCK +1），上傳 → 確認 → 由 seeder 在系統帳號停用前同步執行 worker 完成 | `shop.imports.enabled` |
 | `privacy` | 註冊虛構帳號 `sandbox-privacy-demo@example.test`（密碼只在記憶體中使用一次，不保存不輸出），並送出 1 筆待審刪除申請（7 天冷靜期）。示範會員的行銷同意不變（預設 false），`consentGranted` 應為 0 | `shop.privacy.enabled` |
+| `models` | 示範 3D 模型（第 G 項後續，2026-12-18）：`tools/models/figura-demo-figure.glb`（自製 CC0，以 pom 打包進 jar 的 `sandbox-models/`）經 `ProductModelService` 上傳 → 確認權利與比例 → 啟用，掛在 SKU 編號最小的已上架 `FIGURA-AI-` 示範商品上。來源 SELF_MADE、授權 CC0-1.0、非 AI 生成、`realScale`／`arEnabled` 為 true（高 18.2 cm 是設計值，備註註明不是商品實體掃描或量測）。`active` 是該商品上由 seeder 建立且目前啟用的模型數（0 或 1）。員工退役的示範模型重跑不會重新啟用（`active` 回 0）；商品已有其他員工上傳的模型時不接手（啟用時在同一交易鎖住商品後再核對一次），列在 `unsupported`；找不到已上架示範商品也列在 `unsupported` | `shop.models.enabled` **與** `shop.models.write-enabled` |
 | `unsupported` | 服務依設計不允許、因此沒有建立的項目。**評價**：`ReviewService` 拒絕對 `AI_CONCEPT` 商品評價，而沙盒商品全部是 AI 概念展示商品，所以不建立示範評價（不以 SQL 旁路） | — |
 
 - 開關關閉時該 key 省略，並列入 `skipped`（例如 `"stock: shop.stock.enabled=false"`）。評價開關關閉時列入 `skipped`，開啟時列入 `unsupported`，**不影響 `skipped == []` 的驗收**。
 - 重跑：每項先以固定名稱、建立者、`FIGURA-AI-` SKU、固定操作編號判斷是否已建立；摘要數字一律從 DB 讀回，所以同一份資料重跑結果相同。
 - Figura（品牌）與公仔（分類）的譯文已加入 glossary 與譯文檔。沙盒的這兩個主檔若是在初始化之後才由伺服器流程建立或改名，初始化當下就配對不到，會列在 `unmatched`。
-- 系統帳號 `sandbox-seeder` 再新增權限：`i18n.write`、`i18n.write.masters`、`risk.write`、`stock.warehouses.create`、`stock.transfers`、`imports.upload`、`imports.confirm`（執行完仍立即停用）。
+- 系統帳號 `sandbox-seeder` 再新增權限：`i18n.write`、`i18n.write.masters`、`risk.write`、`stock.warehouses.create`、`stock.transfers`、`imports.upload`、`imports.confirm`，以及示範模型的 `models.write`、`models.write.patch`、`models.activate`（執行完仍立即停用）。
+- 示範模型需要兩個開關都開：只開 `shop.models.enabled` 時，seeder 無法經服務上傳；只開 `write-enabled` 時，上傳了公開頁也不顯示。任一關閉就列入 `skipped`（`"models: shop.models.enabled 或 shop.models.write-enabled 為 false"`），**會讓 `skipped == []` 的驗收不成立**；沙盒若不打算開放模型寫入，驗收要排除這一項。模型檔存在既有的圖片物件儲存（S3），不新增外部服務。
 - 示範風險訂單是待付款訂單，依一般訂單期限自動過期；過期後事件仍為 OPEN，可在後台核准或駁回。
 
 ### 不在範圍

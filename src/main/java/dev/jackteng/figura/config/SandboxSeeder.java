@@ -61,7 +61,9 @@ public class SandboxSeeder implements ApplicationRunner {
             // Seeder v3 (P14): demo promotion, demo points, demo reference rates.
             "promotions.create", "promotions.status", "members.adjust", "fx.write",
             // Seeder v3 closeout (item H): translations, risk rules, multi-warehouse demo, demo import.
-            "i18n.write", "i18n.write.masters", "risk.write", "stock.warehouses.create", "stock.transfers", "imports.upload", "imports.confirm");
+            "i18n.write", "i18n.write.masters", "risk.write", "stock.warehouses.create", "stock.transfers", "imports.upload", "imports.confirm",
+            // Demo 3D model (item G follow-up): upload, confirm rights and scale, activate.
+            "models.write", "models.write.patch", "models.activate");
     private static final String LOCK = "figura_sandbox_seed", MASTER_DESCRIPTION = "Figura AI 原創展示型錄（虛構）";
     private static final ZoneId TAIPEI = ZoneId.of("Asia/Taipei");
     private static final Logger log = LoggerFactory.getLogger(SandboxSeeder.class);
