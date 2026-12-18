@@ -18,13 +18,13 @@ public class OpenAiCompatibleAiProvider implements AiProvider {
     private final AiHttpClient http;
     /** One breaker per role: chat and embedding may be different services even with the same provider type. */
     private final java.util.Map<AiSettings.Role,AiCircuitBreaker> breakers=new java.util.EnumMap<>(java.util.Map.of(AiSettings.Role.CHAT,new AiCircuitBreaker(),AiSettings.Role.EMBED,new AiCircuitBreaker()));
-    public OpenAiCompatibleAiProvider(AiSettings settings,ObjectMapper json){this.settings=settings;this.json=json;this.http=new AiHttpClient(json);}
+    public OpenAiCompatibleAiProvider(AiSettings settings,ObjectMapper json){this.settings=settings;this.json=json;this.http=new AiHttpClient(json,settings.connectTimeout());}
     public boolean circuitOpen(){return breakers.values().stream().anyMatch(AiCircuitBreaker::open);}
     public boolean circuitOpen(AiSettings.Role role){return breakers.get(role).open();}
     private <T> T call(AiSettings.Role role,Supplier<T> action){
-        var breaker=breakers.get(role);breaker.check();
-        try{T result=action.get();breaker.success();return result;}
-        catch(RuntimeException e){breaker.failure();if(e instanceof AiProvider.InvalidOutput invalid)throw invalid;throw new IllegalStateException("AI unavailable");}
+        var breaker=breakers.get(role);long admitted=breaker.check();
+        try{T result=action.get();breaker.success(admitted);return result;}
+        catch(RuntimeException e){breaker.failure(admitted);if(e instanceof AiProvider.InvalidOutput invalid)throw invalid;throw new IllegalStateException("AI unavailable");}
     }
     public List<float[]> embed(List<String> text){return call(AiSettings.Role.EMBED,()->{
         if(!settings.enabled())throw new IllegalStateException();
@@ -47,7 +47,7 @@ public class OpenAiCompatibleAiProvider implements AiProvider {
         if(!format.equals("json_schema"))systemText+="\n只輸出一個符合此 JSON Schema 的 JSON 物件，不要其他文字：\n"+schema;
         String userText=noThink.equals("prompt")||noThink.equals("both")?user+"\n/no_think":user;
         var body=new LinkedHashMap<String,Object>();
-        body.put("model",settings.chatModel());body.put("stream",false);
+        body.put("model",settings.chatModel());body.put("stream",false);body.put("max_tokens",settings.chatMaxTokens());
         body.put("messages",List.of(Map.of("role","system","content",systemText),Map.of("role","user","content",userText)));
         switch(format){
             case "json_schema" -> body.put("response_format",Map.of("type","json_schema","json_schema",Map.of("name","figura_output","strict",true,"schema",schema)));

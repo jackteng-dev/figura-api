@@ -21,6 +21,10 @@
    "星棱實驗室": {
     "en": "Starprism Lab",
     "ja": "星稜ラボ"
+   },
+   "Figura": {
+    "en": "Figura",
+    "ja": "Figura"
    }
   },
   "WORK": {
@@ -73,6 +77,10 @@
    "GK 雕像": {
     "en": "Garage Kit Statue",
     "ja": "ガレージキット・スタチュー"
+   },
+   "公仔": {
+    "en": "Figures",
+    "ja": "フィギュア"
    }
   }
  },

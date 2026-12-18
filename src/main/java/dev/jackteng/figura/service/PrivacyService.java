@@ -84,6 +84,8 @@ public class PrivacyService {
     /** PROMOTION email/push gate. Only enforced while the privacy feature is on (otherwise consent cannot be recorded). */
     public boolean marketingAllowed(String owner,String channel){
         var rows=db.queryForList("SELECT marketing_email,marketing_push FROM customer_marketing_consent WHERE customer_id=?",owner);
+        // Marketing push: only to customers who recorded marketing_push=1, whether or not the privacy feature is on.
+        if(channel.equals("PUSH"))return !rows.isEmpty()&&NotificationCenterService.bool(rows.get(0).get("marketing_push"));
         // A recorded choice is always honoured, even if the privacy feature is later switched off.
         // Without a record: required while the feature is on; legacy behaviour (preferences only) while it is off.
         if(rows.isEmpty())return !enabled;
@@ -152,7 +154,11 @@ public class PrivacyService {
     }
     /** Drops export contents after expiry; request rows remain as history. */
     @Scheduled(fixedDelayString="${shop.privacy.export-cleanup-ms:3600000}",initialDelayString="${shop.privacy.export-cleanup-initial-ms:600000}")
-    public void expireExports(){if(enabled)db.update("UPDATE customer_privacy_export SET status='EXPIRED',content=NULL WHERE status='READY' AND expires_at<=CURRENT_TIMESTAMP(6)");}
+    public void expireExports(){
+        // Always (independent of the privacy and push flags): devices disabled by older versions still holding an
+        // encrypted endpoint lose it, a bounded batch per run.
+        db.update(NotificationCenterService.SCRUB_DISABLED,500);
+        if(enabled)db.update("UPDATE customer_privacy_export SET status='EXPIRED',content=NULL WHERE status='READY' AND expires_at<=CURRENT_TIMESTAMP(6)");}
 
     // ---------------------------------------------------------------- deletion (customer)
     public record Deletion(String id,String status,String reason,LocalDateTime coolingUntil,LocalDate retentionUntil,String reviewNote,LocalDateTime reviewedAt,LocalDateTime executedAt,int version,LocalDateTime createdAt,List<String> blockers) {}
@@ -256,6 +262,8 @@ public class PrivacyService {
             if(exists(t))db.update("DELETE FROM "+t+" WHERE customer_id=?",customer);
         // Push devices may be referenced by delivery history: keep tombstones, drop the encrypted endpoint and label.
         db.update("UPDATE customer_push_device SET enabled=FALSE,endpoint_ciphertext='',endpoint_suffix='',label='',endpoint_hash=SHA2(CONCAT('deleted:',id),256) WHERE customer_id=?",customer);
+        // Replay snapshots of device/notification commands may hold the device label and masked endpoint.
+        db.update("UPDATE notification_command SET result_json=JSON_OBJECT('scrubbed',TRUE) WHERE customer_id=?",customer);
         db.update("UPDATE customer_marketing_consent SET marketing_email=FALSE,marketing_push=FALSE,version=version+1,updated_at=CURRENT_TIMESTAMP(6) WHERE customer_id=?",customer);
         db.update("DELETE FROM customer_privacy_export WHERE customer_id=?",customer);
         db.update("INSERT INTO customer_retention(customer_id,retention_until) VALUES(?,?) ON DUPLICATE KEY UPDATE retention_until=VALUES(retention_until)",customer,until);

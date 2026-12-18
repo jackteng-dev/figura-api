@@ -17,5 +17,7 @@ public class AiRateLimiter {
     }
     /** Semantic search degrades to keyword search instead of failing, so a shared proxy address cannot break site search. */
     public boolean tryTake(String kind,String ip){try{take(kind+":ip:"+PushDeviceCipher.hash(ip),kind.equals("semantic")?30:10);return true;}catch(org.springframework.web.server.ResponseStatusException e){return false;}}
+    /** Staff text generation (product drafts, ops questions): per account per minute, independent of IP. */
+    public void staffGeneration(int actorId,int max){take("staff-generation:actor:"+actorId,max);}
     private void take(String key,int max){Long count;try{count=redis.execute(LIMIT,List.of("shop:ai:rl:"+key));}catch(RuntimeException e){throw ReviewService.fail(503,"服務暫時無法使用");}if(count==null)throw ReviewService.fail(503,"服務暫時無法使用");if(count>max)throw ReviewService.fail(429,"請稍後再試");}
 }
