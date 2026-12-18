@@ -1,5 +1,19 @@
 # Figura（原 ELPSY Shop） 後端交接
 
+## 2026-12-17：自動匯率補強（第 D 項，`feat/fx-auto-hardening`）
+
+- **稽核**：既有 `FxAutoUpdater` 已有：免費來源（ExchangeRate-API 公開存取＋CC0 currency-api 交叉核對）、只接受 HTTPS、資料過期／交叉核對不符／變動超過門檻／缺幣別或數值不合理就拒寫、不插在預排的手動匯率前。
+- **補強**：
+  - 手動匯率預設永遠優先（`shop.fx.auto.manual-hold=forever`，可設為一段時間）；偏差過大時，即使在保留中也會告警；
+  - 公開匯率改以 CC0 的 currency-api 為預設來源，ExchangeRate-API 只作內部交叉核對（其條款禁止轉散布）；
+  - 回應格式錯誤記為 `INVALID_DATA` 並告警，不重試；以 HTTP 連 loopback 需明確設定 `allow-loopback-http`（只給測試用）；
+  - 異常結果以 WARN `FX_AUTO_ALERT` 記錄，供告警比對；
+  - 新增 `shop.fx.auto.source-url`，舊的 `url` 仍可用。
+  - 伺服器以 SNI egress 提供連線，不需 proxy 設定。
+- **連線主機**：`cdn.jsdelivr.net`（主要）、`latest.currency-api.pages.dev`（主要來源連不上時的備援）、`open.er-api.com`（交叉核對）；2026-12-17 實測都沒有重新導向。
+- **測試**：`FxAutoUpdaterIntegrationTest` 9 項（手動保留、永遠優先但大幅變動仍告警、核對來源格式錯誤、HTTP 需明確允許、JSON／過大／超出範圍／尾端多餘內容都視為資料錯誤、備援主機）、`I18nCommerceIntegrationTest` 15 項；`mvn package` 792 項、0 失敗、4 略過。Codex 五輪，第五輪無發現。
+- **部署**：無 migration、未動 `src/main/resources/`；預設關閉。**注意**預設來源由 `er-api` 改為 `currency-api`；伺服器若已明確設定 `SHOP_FX_AUTO_SOURCE=er-api`，請改回預設。
+
 ## 2026-12-17：OIDC 稽核與 callback 路徑（第 F 項，`docs/oidc-audit`）
 
 - **結論**：既有 OIDC 已符合要求，未修改主程式：state 只能用一次、nonce、PKCE S256、網站流程綁定發起的瀏覽器、只採用已驗證的 Email、只以 subject 對應帳號、綁定需重新驗證密碼、redirect URI 由設定提供、未設定時不顯示按鈕。詳見 `docs/commerce-v3/OAUTH_PUSH_SETUP.md`「OIDC 稽核與 callback 路徑」。
