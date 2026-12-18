@@ -94,13 +94,21 @@ public class ExchangeRateService {
         catch(DuplicateKeyException e) {throw fail(409,"操作編號已用於不同內容");}
         return new Applied(history(db.queryForMap("SELECT * FROM exchange_rate WHERE id=?",id),now),false);
     }
-    public enum AutoResult { APPLIED, REPLAYED, UNCHANGED, LARGE_CHANGE_REVIEW }
+    public enum AutoResult { APPLIED, REPLAYED, UNCHANGED, LARGE_CHANGE_REVIEW, MANUAL_HOLD }
     /**
      * Scheduled-source write path (no HTTP actor). Same guard lock, request-id replay and append as
      * {@link #save}; a change above {@code maxChange} is never applied automatically and is left for
      * a person to confirm in the admin page.
      */
     @Transactional(isolation=Isolation.READ_COMMITTED) public AutoResult autoAppend(String currency,BigDecimal raw,String note,int actor,String requestId,BigDecimal maxChange) {
+        return autoAppend(currency,raw,note,actor,requestId,maxChange,java.time.Duration.ZERO);
+    }
+    /**
+     * @param manualHold a current manual rate (staff entry) that took effect within this window is never replaced
+     *                   automatically; {@code null} means forever (manual input always wins). A deviation above
+     *                   {@code maxChange} is still reported first, so a held rate never hides an anomaly.
+     */
+    @Transactional(isolation=Isolation.READ_COMMITTED) public AutoResult autoAppend(String currency,BigDecimal raw,String note,int actor,String requestId,BigDecimal maxChange,java.time.Duration manualHold) {
         if(!ROUNDING.containsKey(currency))throw fail(400,"不支援的參考幣別");
         BigDecimal value=rate(raw);
         db.queryForObject("SELECT currency FROM exchange_rate_guard WHERE currency=? FOR UPDATE",String.class,currency);
@@ -108,11 +116,15 @@ public class ExchangeRateService {
         LocalDateTime now=now();
         var previous=db.queryForList("SELECT * FROM exchange_rate WHERE currency=? AND effective_at<=? ORDER BY effective_at DESC,sequence_no DESC,id DESC LIMIT 1",currency,now);
         var latest=db.queryForList("SELECT * FROM exchange_rate WHERE currency=? ORDER BY effective_at DESC,sequence_no DESC,id DESC LIMIT 1",currency);
-        // A manually scheduled future rate wins: automation never inserts before it.
-        if(!latest.isEmpty()&&local(latest.get(0).get("effective_at")).isAfter(now))return AutoResult.UNCHANGED;
         BigDecimal old=previous.isEmpty()?null:(BigDecimal)previous.get(0).get("twd_per_unit");
         if(old!=null&&old.compareTo(value)==0)return AutoResult.UNCHANGED;
+        // Anomaly first: a large move is always reported, even when writing is not allowed anyway.
         if(old!=null&&value.subtract(old).abs().compareTo(old.multiply(maxChange))>0)return AutoResult.LARGE_CHANGE_REVIEW;
+        // A manually scheduled future rate wins: automation never inserts before it.
+        if(!latest.isEmpty()&&local(latest.get(0).get("effective_at")).isAfter(now))return AutoResult.MANUAL_HOLD;
+        // A current manual rate wins: forever by default (manualHold null), or for the configured window.
+        if(!previous.isEmpty()&&"MANUAL".equals(source((String)previous.get(0).get("note"))[0])
+                &&(manualHold==null||local(previous.get(0).get("effective_at")).isAfter(now.minus(manualHold))))return AutoResult.MANUAL_HOLD;
         long sequence=latest.isEmpty()?1:((Number)latest.get(0).get("sequence_no")).longValue()+1;
         String fp=support.hash(currency,value.toPlainString(),null,note,false);
         try {append(UUID.randomUUID().toString(),currency,value,now,note,actor,requestId,fp,old,sequence);}

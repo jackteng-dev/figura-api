@@ -22,5 +22,5 @@ public class MobileAuthController {
     @PostMapping("/refresh")
     public Result<Tokens> refresh(@RequestBody @Valid Refresh in,HttpServletResponse response){noStore(response);return Result.success(sessions.mobileRefresh(in.refreshToken()));}
     @PostMapping("/logout")
-    public Result<Void> logout(@RequestBody @Valid Refresh in,HttpServletResponse response){noStore(response);sessions.mobileLogout(in.refreshToken());return Result.success();}
+    public Result<Void> logout(@RequestBody @Valid dev.jackteng.figura.dto.MobileAuthPayloads.Logout in,HttpServletResponse response){noStore(response);sessions.mobileLogout(in.refreshToken(),in.pushDeviceIds());return Result.success();}
 }

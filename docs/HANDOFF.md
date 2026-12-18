@@ -7,6 +7,82 @@
 - **測試**：`AppVersionPolicyTest` 4 項、`AppVersionIntegrationTest`；`mvn package` 790 項、0 失敗、4 略過。Codex 兩輪：5 P2＋1 P3 修正；App 端見 figura-app `feat/production-flavor-min-version`。
 - **部署**：預設關閉（min=0）；無 migration、未動 `src/main/resources/`。
 
+## 2026-12-17：3D／AR 稽核與自製示範模型（第 G 項，`feat/demo-3d-model`）
+
+- **稽核**：只接受 GLB，依內容驗證（拒絕外部 uri、Draco、meshopt、KTX2），上限 15 MiB；公開下載使用 `model/gltf-binary`＋`nosniff`；清理 worker 受 `shop.models.write-enabled` 控制（#44 後也受維護唯讀控制）；Web viewer 不從外部 CDN 載入，CSP 不需外部網域，但需 `'wasm-unsafe-eval'`（model-viewer 內建 WASM），有貼圖時需 `blob:`。不支援 USDZ 與 iOS AR（產品選擇，尚未驗收 iOS 實機）。詳見 `docs/commerce-v3/COMMERCE_V3_3D_WORKFLOW.md` 第 G 項。
+- **示範模型**：`tools/models/figura-demo-figure.glb`（`make_demo_glb.py` 自製、CC0、38 KB、實際比例 0.18 m、每次產生的檔案相同），`DemoModelAssetTest` 驗證。
+- **測試**：`DemoModelAssetTest` 2 項；`mvn package` 787 項、0 失敗、4 略過。Codex 兩輪：1 P2＋3 P3 修正後無發現。
+- **待辦**：#43 合併後，再讓沙盒 seeder 自動附加此模型。
+
+## 2026-12-17：自動匯率補強（第 D 項，`feat/fx-auto-hardening`）
+
+- **稽核**：既有 `FxAutoUpdater` 已有：免費來源（ExchangeRate-API 公開存取＋CC0 currency-api 交叉核對）、只接受 HTTPS、資料過期／交叉核對不符／變動超過門檻／缺幣別或數值不合理就拒寫、不插在預排的手動匯率前。
+- **補強**：
+  - 手動匯率預設永遠優先（`shop.fx.auto.manual-hold=forever`，可設為一段時間）；偏差過大時，即使在保留中也會告警；
+  - 公開匯率改以 CC0 的 currency-api 為預設來源，ExchangeRate-API 只作內部交叉核對（其條款禁止轉散布）；
+  - 回應格式錯誤記為 `INVALID_DATA` 並告警，不重試；以 HTTP 連 loopback 需明確設定 `allow-loopback-http`（只給測試用）；
+  - 異常結果以 WARN `FX_AUTO_ALERT` 記錄，供告警比對；
+  - 新增 `shop.fx.auto.source-url`，舊的 `url` 仍可用。
+  - 伺服器以 SNI egress 提供連線，不需 proxy 設定。
+- **連線主機**：`cdn.jsdelivr.net`（主要）、`latest.currency-api.pages.dev`（主要來源連不上時的備援）、`open.er-api.com`（交叉核對）；2026-12-17 實測都沒有重新導向。
+- **測試**：`FxAutoUpdaterIntegrationTest` 9 項（手動保留、永遠優先但大幅變動仍告警、核對來源格式錯誤、HTTP 需明確允許、JSON／過大／超出範圍／尾端多餘內容都視為資料錯誤、備援主機）、`I18nCommerceIntegrationTest` 15 項；`mvn package` 792 項、0 失敗、4 略過。Codex 五輪，第五輪無發現。
+- **部署**：無 migration、未動 `src/main/resources/`；預設關閉。**注意**預設來源由 `er-api` 改為 `currency-api`；伺服器若已明確設定 `SHOP_FX_AUTO_SOURCE=er-api`，請改回預設。
+
+## 2026-12-17：OIDC 稽核與 callback 路徑（第 F 項，`docs/oidc-audit`）
+
+- **結論**：既有 OIDC 已符合要求，未修改主程式：state 只能用一次、nonce、PKCE S256、網站流程綁定發起的瀏覽器、只採用已驗證的 Email、只以 subject 對應帳號、綁定需重新驗證密碼、redirect URI 由設定提供、未設定時不顯示按鈕。詳見 `docs/commerce-v3/OAUTH_PUSH_SETUP.md`「OIDC 稽核與 callback 路徑」。
+- **在提供者後台填寫的 redirect URI**：網站 `https://<網域>/shop/oidc/{google|line}/callback`、App `https://<網域>/app/oidc/{google|line}/callback`。**不是** API 路徑。
+- **正式 App**：目前不支援 OIDC（App 只接受 443 埠，正式機在 8445 埠）；需要以 443 埠提供，並讓 `APP_LINK_HOST` 與 `figuraAppLinkHost` 一致，另外提供 `assetlinks.json`。
+- **egress**：Google 需要 `accounts.google.com`、`oauth2.googleapis.com`、`www.googleapis.com`；LINE 需要 `access.line.me`、`api.line.me`。
+- **測試**：新增 `unverifiedProviderEmailIsIgnored`；`mvn package` 786 項、0 失敗、4 略過。Codex 兩輪：2 P2＋2 P3 修正，第二輪 1 P2（Android host 設定），已補文件。
+
+## 2026-12-17：推播隱私稽核與補強（第 E 項，`feat/push-privacy-audit`）
+
+- **稽核**：推播內容只有固定標題、通用內文、站內連結與 tag（無個資）；端點 AES-GCM 加密；匯出含裝置清單（不含端點欄位）；FCM 金鑰只讀檔案路徑；沙盒 mock。詳見 `docs/commerce-v3/OAUTH_PUSH_SETUP.md`「推播隱私」。
+- **補強**：
+  - 停用即清除加密端點：解除註冊、撤銷全部登入、FCM／Web Push 回報失效、登出列出的裝置。舊資料由 `PrivacyService.expireExports` 每輪清 500 筆，不受開關影響。
+  - 登出（web／mobile）可帶 `pushDeviceIds`：只有仍有效的 session 才能停用本人的裝置，而且先停用裝置再撤銷 session，失敗時可以重試。
+  - 刪除帳號時清除 `notification_command` 的重送快照。
+  - 行銷推播一律需要 `marketing_push=1`。
+- **測試**：`NotificationOidcCommerceIntegrationTest` 新增 4 項、`PrivacyRiskIntegrationTest` 新增快照清除斷言；`mvn package` 789 項、0 失敗、4 略過。Codex 三輪：3 P2＋1 P3、2 P2 全部修正，第三輪無發現。
+- **部署順序**：本 API 先部署，App（`feat/push-logout-device`）之後才發佈。Web 無此限制。無 migration、未動 `src/main/resources/`。
+
+## 2026-12-17：遠端文字生成防護＋CLIP 契約草案（第 C 項，`feat/ai-chat-remote-guard`）
+
+- **內容**：
+  - 斷路器加半開（只放 1 個試探）與世代（過期回應不影響狀態）；
+  - `AiChatGate`：並行 2、排隊 4、等候 10 秒，超過回 429；
+  - 開路時在排隊前直接失敗（< 0.1 秒）；
+  - 新設定 `shop.ai.connect-timeout`、`chat-max-tokens`、`chat-max-concurrency`、`chat-max-queue`、`chat-queue-timeout`、`staff-generations-per-minute`（6）；
+  - `/admin/ai/status` 新增 `chat`、`clip`。
+- **CLIP**：只交 `docs/commerce-v3/CLIP_CONTRACT_DRAFT.md`（自訂 `POST /clip/image-embeddings` 契約、V47 `product_image_clip` 提案）。待作者確認契約、migration 與模型後另開 PR。
+- **測試**：`AiChatGateTest`（含過期回應）、`AiAdminGenerationGuardTest`、`OpenAiCompatibleAiProviderTest` 新增項；AI 整合 25/25；`mvn package` 0 失敗。Codex 兩輪：4 P2 修正，第二輪只剩 1 P3（文件）已修。
+- **部署**：無 migration、未動 `src/main/resources/`；預設值保持現有行為。
+
+## 2026-12-17：維護唯讀模式（第 B 項，`feat/maintenance-read-only`）
+
+- **內容**：`MaintenanceMode`（記憶體狀態，不寫 DB、不重啟）＋`MaintenanceFilter`（Spring Security 之前，寫入請求 503 `MAINTENANCE_READ_ONLY`＋`Retry-After`）＋`SchedulingConfig` 包裝所有 `@Scheduled`（17 個工作，唯讀時略過）＋管理埠 actuator `maintenance`（`GET /actuator/maintenance/status`、`POST /actuator/maintenance/read-only`）。
+- **開關**：`shop.maintenance.read-only.enabled`（無時限）、`SHOP_MAINTENANCE_READ_ONLY_AT_START`（預設 45 分鐘後自動解除）、`max-ttl-minutes` 240。
+- **啟動**：唯讀啟動時 Flyway 只 validate、不 migrate（有待套用或驗證失敗就拒絕啟動）；`DemoAccountInitializer` 略過、`--sandbox.seed.dir` 拒絕；兩者與排程一樣計入 workers。
+- **會寫入的 GET** 一併擋下：OIDC callback、CSV 匯出／報表、推薦碼。
+- **說明**：`docs/commerce-v3/MAINTENANCE_READ_ONLY.md`（CD 使用順序、工作清單、限制）。
+- **測試**：`MaintenanceModeTest`（含 classpath 掃描 JOBS 完全相同）、`ManagementDefaultsTest`、`DemoMigrationGuardTest`、`MaintenanceIntegrationTest`、`MaintenanceManagementPortIntegrationTest`（實際 HTTP）；`mvn package` 799 項、0 失敗、4 略過。Codex 三輪：2 P1／4 P2／2 P3 全部修正，第三輪無發現。
+- **部署**：無 migration、未動 `src/main/resources/`；預設關閉，部署後行為不變。Web／App 橫幅另開 PR。
+
+## 2026-12-17：沙盒 V3 收尾示範資料（第 H 項，`feat/sandbox-seeder-v3-demo-data`）
+
+- **內容**：Seeder v3 新增 `SandboxSeederV3Demo`，全部經既有 service、以 `sandbox-seeder` 系統帳號寫入，各自受功能開關控制（關閉時列入 `skipped`）。
+  - `translations`：`tools/i18n/demo-catalog-translations.json` 以 pom resources 打包到 `sandbox-i18n/`；以標題＋sourceSha 配對商品、以名稱配對主檔，只寫缺少的譯文。已補 Figura（品牌）、公仔（分類）。
+  - `riskRules`：R1–R3 全部 REVIEW，並以統一結帳建立一筆 ≥ NT$20,000 的示範訂單，由 R2 產生 OPEN 事件。
+  - `stock`：可售倉 `SANDBOX-B`，3 個 seed SKU 各調撥 2 件。
+  - `imports`：一筆 `INVENTORY_ADJUST` 匯入，seeder 在系統帳號停用前同步執行 worker，未完成就失敗（可重跑）。
+  - `privacy`：虛構帳號 1 筆待審刪除申請（註冊與申請同一交易）；示範會員同意維持 false。
+  - 評價：`ReviewService` 拒絕 AI_CONCEPT 商品，不建立，列在新 key `unsupported`（不影響 `skipped == []`）。
+- **原有 v3 五個 key 不變**；新增 key 只在開關開啟時出現。說明見 `docs/SANDBOX.md`。
+- **測試**：`SandboxSeederV3DemoIntegrationTest` 2/2（含 `legacy-direct=false`、重跑無新寫入）、`SandboxDemoTranslationsResourceTest`、`SandboxSeederV3IntegrationTest`；`mvn package` 788 項、0 失敗、4 略過。Codex 唯讀審查 6 個 P2，5 個已修、複審無發現。
+- **R1 預設停用**（作者 2026-12-17 決定）：共用內建示範會員的訪客在尖峰時段會被 R1 送審，所以沙盒建立 R1 但 `enabled=false`；R2、R3 啟用，摘要 `riskRules.disabledTypes` 回報 `ORDER_VELOCITY`。
+- **部署**：無 migration、未動 `src/main/resources/`；`pom.xml` 新增 resources 設定（伺服器已確認 pom.xml 不在資料契約，不需要 contract switch）。部署後伺服器才加新 key 的驗收檢查。
+
 ## 2026-12-15：可信任代理支援 CIDR（`fix/client-ip-cidr`）
 
 - **修改**：`shop.security.client-ip.trusted-proxies` 除了精確 IP，也接受 CIDR（IPv4／IPv6，例如 `172.16.0.0/12`），因為 gateway 每次被 CD 重建都可能換 IP。

@@ -59,7 +59,9 @@ public class SandboxSeeder implements ApplicationRunner {
     static final List<String> ROLE_PERMISSIONS = List.of("masters.create", "catalog.write.create", "catalog.publish", "catalog.images.upload",
             "inventory.adjust", "preorders.create", "preorders.open", "orders.ship.mock", "orders.deliver.mock",
             // Seeder v3 (P14): demo promotion, demo points, demo reference rates.
-            "promotions.create", "promotions.status", "members.adjust", "fx.write");
+            "promotions.create", "promotions.status", "members.adjust", "fx.write",
+            // Seeder v3 closeout (item H): translations, risk rules, multi-warehouse demo, demo import.
+            "i18n.write", "i18n.write.masters", "risk.write", "stock.warehouses.create", "stock.transfers", "imports.upload", "imports.confirm");
     private static final String LOCK = "figura_sandbox_seed", MASTER_DESCRIPTION = "Figura AI 原創展示型錄（虛構）";
     private static final ZoneId TAIPEI = ZoneId.of("Asia/Taipei");
     private static final Logger log = LoggerFactory.getLogger(SandboxSeeder.class);
@@ -71,6 +73,8 @@ public class SandboxSeeder implements ApplicationRunner {
             this(result, products, published, preorders, orders, images, seedSha256, null);
         }
     }
+    private MaintenanceMode maintenance;
+    @org.springframework.beans.factory.annotation.Autowired(required = false) void maintenance(MaintenanceMode m) { this.maintenance = m; }
     private SandboxSeederV3 v3;
     @org.springframework.beans.factory.annotation.Autowired(required = false) void v3(SandboxSeederV3 v3) { this.v3 = v3; }
 
@@ -105,8 +109,15 @@ public class SandboxSeeder implements ApplicationRunner {
     public int execute(ApplicationArguments args) {
         var values = args.getOptionValues(OPTION);
         if (values == null || values.size() != 1 || values.get(0).isBlank()) { log.error("沙盒初始化：--{} 必須且只能指定一個目錄", OPTION); return 2; }
+        // Admitted like a job (atomic with switching read-only on) and counted until every seed transaction has finished.
+        if (!MaintenanceMode.begin(maintenance, "SandboxSeeder.execute")) { log.error("沙盒初始化：API 處於維護唯讀模式，拒絕寫入"); return 3; }
         try {
-            var summary = seed(Path.of(values.get(0)));
+            return seedAndReport(values.get(0));
+        } finally { MaintenanceMode.end(maintenance, "SandboxSeeder.execute"); }
+    }
+    private int seedAndReport(String dir) {
+        try {
+            var summary = seed(Path.of(dir));
             System.out.println(json.writeValueAsString(summary));   // 摘要只含數量
             return 0;
         } catch (Refused e) {
@@ -230,7 +241,8 @@ public class SandboxSeeder implements ApplicationRunner {
         for (int i = 0; i < data.orders().size(); i++) order(keys.get(i), data.orders().get(i), customerIds.get(data.orders().get(i).customer()), actor);
         var v2 = summary(data, customerIds, keys);   // v2 is verified complete before any v3 step runs
         if (v3 == null) return v2;
-        var baseline = v3.populate(actor, customerIds.values());
+        var samples = data.customers().stream().filter(c -> !c.builtin()).map(c -> customerIds.get(c.key())).toList();
+        var baseline = v3.populate(actor, customerIds.values(), samples);
         return new Summary(v2.result(), v2.products(), v2.published(), v2.preorders(), v2.orders(), v2.images(), v2.seedSha256(), baseline);
     }
 

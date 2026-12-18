@@ -24,7 +24,7 @@ public class PushDispatcher {
         if(rows.isEmpty())return false;var row=rows.get(0);String category=(String)row.get("category"),owner=(String)row.get("recipient_ref");
         var pref=db.queryForList("SELECT enabled FROM customer_notification_channel WHERE customer_id=? AND category=? AND channel='PUSH'",Boolean.class,owner,category);
         boolean allowed=pref.isEmpty()?!category.equals("PROMOTION"):pref.get(0);
-        if(allowed&&"PROMOTION".equals(category)&&privacy!=null&&!privacy.marketingAllowed(owner,"PUSH"))allowed=false;
+        if(allowed&&"PROMOTION".equals(category)&&(privacy==null||!privacy.marketingAllowed(owner,"PUSH")))allowed=false;
         if(allowed)for(String device:db.queryForList("SELECT d.id FROM customer_push_device d JOIN customer c ON c.id=d.customer_id WHERE d.customer_id=? AND c.enabled=TRUE AND d.enabled=TRUE AND d.created_at<=?",String.class,owner,row.get("created_at")))
             db.update("INSERT INTO push_delivery(id,outbox_id,device_id) VALUES(?,?,?) ON DUPLICATE KEY UPDATE id=id",UUID.randomUUID().toString(),row.get("id"),device);
         db.update("UPDATE notification_outbox SET push_expanded_at=CURRENT_TIMESTAMP(6) WHERE id=?",row.get("id"));return true;
@@ -42,7 +42,7 @@ public class PushDispatcher {
         var box=db.queryForMap("SELECT payload,recipient_ref,event_kind,order_id,preorder_order_id,product_id,("+NotificationCenterService.CATEGORY_SQL+") category FROM notification_outbox WHERE id=?",d.get("outbox_id"));
         var pref=db.queryForList("SELECT enabled FROM customer_notification_channel WHERE customer_id=? AND category=? AND channel='PUSH'",Boolean.class,device.get("customer_id"),box.get("category"));
         boolean allowed=pref.isEmpty()?!"PROMOTION".equals(box.get("category")):pref.get(0);
-        if(allowed&&"PROMOTION".equals(box.get("category"))&&privacy!=null&&!privacy.marketingAllowed((String)device.get("customer_id"),"PUSH"))allowed=false;
+        if(allowed&&"PROMOTION".equals(box.get("category"))&&(privacy==null||!privacy.marketingAllowed((String)device.get("customer_id"),"PUSH")))allowed=false;
         boolean active=Boolean.TRUE.equals(db.queryForObject("SELECT enabled FROM customer WHERE id=?",Boolean.class,device.get("customer_id")));
         if(!active||!allowed||!NotificationCenterService.bool(device.get("enabled"))){db.update("UPDATE push_delivery SET status='SKIPPED',next_attempt_at=NULL WHERE id=?",d.get("id"));return true;}
         PushProvider.Outcome outcome;
@@ -54,7 +54,7 @@ public class PushDispatcher {
         String status=outcome==PushProvider.Outcome.SENT?"SENT":gone||attempts>=5?"DEAD":"FAILED";
         var now=db.queryForObject("SELECT CURRENT_TIMESTAMP(6)",java.time.LocalDateTime.class);
         db.update("UPDATE push_delivery SET status=?,attempts=?,next_attempt_at=?,error=?,sent_at=? WHERE id=?",status,attempts,status.equals("FAILED")?now.plusSeconds(5L<<(attempts-1)):null,outcome==PushProvider.Outcome.SENT?null:outcome.name(),status.equals("SENT")?now:null,d.get("id"));
-        if(outcome!=PushProvider.Outcome.SENT)db.update("UPDATE customer_push_device SET failure_count=failure_count+1,enabled=IF(?,FALSE,enabled) WHERE id=?",gone,device.get("id"));
+        if(outcome!=PushProvider.Outcome.SENT)db.update("UPDATE customer_push_device SET failure_count=failure_count+1,enabled=IF(?,FALSE,enabled),endpoint_ciphertext=IF(?,'',endpoint_ciphertext) WHERE id=?",gone,gone,device.get("id"));
         return true;
     }
 }

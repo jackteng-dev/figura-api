@@ -16,8 +16,13 @@ import java.util.concurrent.*;
  */
 final class AiHttpClient {
     private final ObjectMapper json;
-    private final HttpClient http=HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).followRedirects(HttpClient.Redirect.NEVER).build();
-    AiHttpClient(ObjectMapper json){this.json=json;}
+    private final HttpClient http;
+    AiHttpClient(ObjectMapper json){this(json,Duration.ofSeconds(2));}
+    AiHttpClient(ObjectMapper json,Duration connect){
+        this.json=json;
+        if(connect.isZero()||connect.isNegative()||connect.compareTo(Duration.ofSeconds(30))>0)throw new IllegalArgumentException("Invalid AI connect timeout");
+        this.http=HttpClient.newBuilder().connectTimeout(connect).followRedirects(HttpClient.Redirect.NEVER).build();
+    }
 
     JsonNode post(URI base,String path,Object body,Duration timeout,Map<String,String> headers){
         if(timeout.isZero()||timeout.isNegative())throw new IllegalStateException("AI unavailable");
