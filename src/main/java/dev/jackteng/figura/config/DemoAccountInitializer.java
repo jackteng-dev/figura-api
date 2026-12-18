@@ -25,11 +25,23 @@ public class DemoAccountInitializer implements ApplicationRunner {
         this.jdbc = jdbc; this.encoder = encoder; this.adminPassword = adminPassword; this.staffPassword = staffPassword;
         this.demoCustomer = demoCustomer;
     }
+    static final String JOB = "DemoAccountInitializer.run";
+    private MaintenanceMode maintenance;
+    @org.springframework.beans.factory.annotation.Autowired(required = false) void maintenance(MaintenanceMode m) { this.maintenance = m; }
+
     @Override
     @Transactional
     public void run(ApplicationArguments args) {
         if (!DemoMigrationGuard.DEMO_DATABASES.contains(jdbc.queryForObject("SELECT DATABASE()", String.class)))
             throw new IllegalStateException("demo 僅可使用獨立 figura_shop_demo 資料庫");
+        // Item B: a container started read-only (CD deployment) must not write; the scheduled self-heal restores later.
+        // Admitted like a job (atomic with switching read-only on) and counted until this transaction completes.
+        if (!MaintenanceMode.begin(maintenance, JOB)) { org.slf4j.LoggerFactory.getLogger(DemoAccountInitializer.class).warn("維護唯讀模式：略過啟動時的示範帳號建立"); return; }
+        if (org.springframework.transaction.support.TransactionSynchronizationManager.isSynchronizationActive())
+            org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(new org.springframework.transaction.support.TransactionSynchronization() {
+                @Override public void afterCompletion(int status) { MaintenanceMode.end(maintenance, JOB); }
+            });
+        else MaintenanceMode.end(maintenance, JOB);   // defensive: without a transaction there is nothing to wait for
         demoCustomer.ensureAtStartup(); // 新版示範會員（見 DemoCustomerSeeder；用獨立連線，不在本交易內）
         if (jdbc.queryForObject("SELECT COUNT(*) FROM user", Integer.class) != 0) return;
         if (adminPassword.length() < 12 || staffPassword.length() < 12 || adminPassword.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 72
