@@ -73,6 +73,8 @@ public class SandboxSeeder implements ApplicationRunner {
             this(result, products, published, preorders, orders, images, seedSha256, null);
         }
     }
+    private MaintenanceMode maintenance;
+    @org.springframework.beans.factory.annotation.Autowired(required = false) void maintenance(MaintenanceMode m) { this.maintenance = m; }
     private SandboxSeederV3 v3;
     @org.springframework.beans.factory.annotation.Autowired(required = false) void v3(SandboxSeederV3 v3) { this.v3 = v3; }
 
@@ -107,8 +109,15 @@ public class SandboxSeeder implements ApplicationRunner {
     public int execute(ApplicationArguments args) {
         var values = args.getOptionValues(OPTION);
         if (values == null || values.size() != 1 || values.get(0).isBlank()) { log.error("沙盒初始化：--{} 必須且只能指定一個目錄", OPTION); return 2; }
+        // Admitted like a job (atomic with switching read-only on) and counted until every seed transaction has finished.
+        if (!MaintenanceMode.begin(maintenance, "SandboxSeeder.execute")) { log.error("沙盒初始化：API 處於維護唯讀模式，拒絕寫入"); return 3; }
         try {
-            var summary = seed(Path.of(values.get(0)));
+            return seedAndReport(values.get(0));
+        } finally { MaintenanceMode.end(maintenance, "SandboxSeeder.execute"); }
+    }
+    private int seedAndReport(String dir) {
+        try {
+            var summary = seed(Path.of(dir));
             System.out.println(json.writeValueAsString(summary));   // 摘要只含數量
             return 0;
         } catch (Refused e) {
