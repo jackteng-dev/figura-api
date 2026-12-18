@@ -73,11 +73,11 @@ class OpenAiCompatibleAiProviderTest {
     @Test void routerSelectsPerRoleAndUnknownProviderFailsClosed(){
         var env=env().withProperty("shop.ai.embed-provider","ollama").withProperty("shop.ai.embed-base-url",fake.url());
         var settings=new AiSettings(env);
-        var router=new RoutingAiProvider(settings,new OllamaAiProvider(settings,json),new OpenAiCompatibleAiProvider(settings,json));
+        var router=new RoutingAiProvider(settings,new OllamaAiProvider(settings,json),new OpenAiCompatibleAiProvider(settings,json),new AiChatGate(2,4,java.time.Duration.ofSeconds(1)));
         router.embed(List.of("a"));assertTrue(fake.embeds.get(0).has("stream"));// native Ollama body
         router.chatJson("s","u",AiModelOutput.SUMMARY);assertTrue(fake.chats.get(0).has("response_format"));// OpenAI body
         var bad=new AiSettings(env().withProperty("shop.ai.provider","paid-cloud"));
-        var r2=new RoutingAiProvider(bad,new OllamaAiProvider(bad,json),new OpenAiCompatibleAiProvider(bad,json));
+        var r2=new RoutingAiProvider(bad,new OllamaAiProvider(bad,json),new OpenAiCompatibleAiProvider(bad,json),new AiChatGate(2,4,java.time.Duration.ofSeconds(1)));
         assertThrows(IllegalStateException.class,()->r2.embed(List.of("a")));assertTrue(r2.circuitOpen());
     }
     @Test void indexKeyOverridesModelNameAndCoverageIsBounded(){
@@ -125,5 +125,20 @@ class OpenAiCompatibleAiProviderTest {
         assertTrue(p.circuitOpen(AiSettings.Role.CHAT),"interleaved embed successes must not reset chat failures");
         assertFalse(p.circuitOpen(AiSettings.Role.EMBED));
         int before=fake.embeds.size();p.embed(List.of("still works"));assertEquals(before+1,fake.embeds.size());
+    }
+    @Test void chatSendsConfiguredMaxTokensAndConnectTimeoutIsValidated(){
+        provider(env().withProperty("shop.ai.chat-max-tokens","300")).chatJson("s","u",AiModelOutput.SUMMARY);
+        assertEquals(300,fake.chats.get(fake.chats.size()-1).path("max_tokens").asInt());
+        assertThrows(IllegalArgumentException.class,()->provider(env().withProperty("shop.ai.connect-timeout","0s")));
+        assertThrows(IllegalArgumentException.class,()->new AiSettings(env().withProperty("shop.ai.chat-max-tokens","5")).chatMaxTokens());
+    }
+    @Test void routerFailsFastOnOpenChatBreakerWithoutQueueing(){
+        fake.status=500;var settings=new AiSettings(env());var openAi=new OpenAiCompatibleAiProvider(settings,json);
+        var gate=new AiChatGate(1,0,java.time.Duration.ZERO);var router=new RoutingAiProvider(settings,new OllamaAiProvider(settings,json),openAi,gate);
+        for(int i=0;i<3;i++)assertThrows(IllegalStateException.class,()->router.chatJson("s","u",AiModelOutput.SUMMARY));
+        assertTrue(router.circuitOpen(AiSettings.Role.CHAT));assertFalse(router.circuitOpen(AiSettings.Role.EMBED));
+        int sent=fake.chats.size();long start=System.nanoTime();
+        assertThrows(IllegalStateException.class,()->router.chatJson("s","u",AiModelOutput.SUMMARY));
+        assertTrue(System.nanoTime()-start<100_000_000L,"open breaker answers within 0.1 s");assertEquals(sent,fake.chats.size());assertEquals(0,gate.running());
     }
 }

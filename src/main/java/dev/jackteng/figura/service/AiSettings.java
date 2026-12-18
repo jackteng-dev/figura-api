@@ -38,6 +38,12 @@ public class AiSettings {
         if(result.length()>120)throw new IllegalArgumentException("Invalid AI index key");
         return result;
     }
+    /** TCP connect timeout for every AI endpoint (remote GPU via egress: 1s), read once at start-up. */
+    public Duration connectTimeout(){return org.springframework.boot.convert.DurationStyle.detectAndParse(value("connect-timeout","2s"));}
+    /** Upper bound on generated tokens per chat request (max_tokens / num_predict). */
+    public int chatMaxTokens(){int v=Integer.parseInt(value("chat-max-tokens","1024").trim());if(v<16||v>32768)throw new IllegalArgumentException("Invalid max tokens");return v;}
+    /** Product drafts and ops questions per staff account per minute. */
+    public int staffGenerationsPerMinute(){int v=Integer.parseInt(value("staff-generations-per-minute","6").trim());if(v<1||v>1000)throw new IllegalArgumentException("Invalid staff limit");return v;}
     public Duration chatTimeout(){return org.springframework.boot.convert.DurationStyle.detectAndParse(value("chat-timeout","25s"));}
     public Duration embedTimeout(){return org.springframework.boot.convert.DurationStyle.detectAndParse(value("embed-timeout","5s"));}
     public double semanticMinScore(){return Double.parseDouble(value("semantic-min-score","0.35"));}

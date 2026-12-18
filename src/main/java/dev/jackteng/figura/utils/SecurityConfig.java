@@ -44,7 +44,7 @@ public class SecurityConfig {
                 // Cookie JWT 每次驗證；不使用 HttpSession，也不把每次請求當成新的 session 登入。
                 .sessionManagement(AbstractHttpConfigurer::disable)
                 .securityContext(context -> context.securityContextRepository(new NullSecurityContextRepository()))
-                .csrf(config -> config.csrfTokenRepository(csrf).csrfTokenRequestHandler(new CsrfTokenRequestAttributeHandler()).ignoringRequestMatchers(request -> "POST".equals(request.getMethod()) && ("/api/payments/mock/callback".equals(request.getServletPath()) || "/api/preorder-payments/mock/callback".equals(request.getServletPath()) || "/api/payments/ecpay/callback".equals(request.getServletPath()))))
+                .csrf(config -> config.csrfTokenRepository(csrf).csrfTokenRequestHandler(new CsrfTokenRequestAttributeHandler()).ignoringRequestMatchers(request -> dev.jackteng.figura.config.ManagementDefaults.isManagementRequest(request, env), request -> "POST".equals(request.getMethod()) && ("/api/payments/mock/callback".equals(request.getServletPath()) || "/api/preorder-payments/mock/callback".equals(request.getServletPath()) || "/api/payments/ecpay/callback".equals(request.getServletPath()))))
                 .addFilterBefore(filter, UsernamePasswordAuthenticationFilter.class)
                 .exceptionHandling(config -> config.accessDeniedHandler((request, response, error) -> {
                     response.setStatus(403); response.setContentType("application/json"); response.setCharacterEncoding("UTF-8");
