@@ -1,5 +1,17 @@
 # Figura（原 ELPSY Shop） 後端交接
 
+## 2026-12-17：遠端文字生成防護＋CLIP 契約草案（第 C 項，`feat/ai-chat-remote-guard`）
+
+- **內容**：
+  - 斷路器加半開（只放 1 個試探）與世代（過期回應不影響狀態）；
+  - `AiChatGate`：並行 2、排隊 4、等候 10 秒，超過回 429；
+  - 開路時在排隊前直接失敗（< 0.1 秒）；
+  - 新設定 `shop.ai.connect-timeout`、`chat-max-tokens`、`chat-max-concurrency`、`chat-max-queue`、`chat-queue-timeout`、`staff-generations-per-minute`（6）；
+  - `/admin/ai/status` 新增 `chat`、`clip`。
+- **CLIP**：只交 `docs/commerce-v3/CLIP_CONTRACT_DRAFT.md`（自訂 `POST /clip/image-embeddings` 契約、V47 `product_image_clip` 提案）。待作者確認契約、migration 與模型後另開 PR。
+- **測試**：`AiChatGateTest`（含過期回應）、`AiAdminGenerationGuardTest`、`OpenAiCompatibleAiProviderTest` 新增項；AI 整合 25/25；`mvn package` 0 失敗。Codex 兩輪：4 P2 修正，第二輪只剩 1 P3（文件）已修。
+- **部署**：無 migration、未動 `src/main/resources/`；預設值保持現有行為。
+
 ## 2026-12-17：維護唯讀模式（第 B 項，`feat/maintenance-read-only`）
 
 - **內容**：`MaintenanceMode`（記憶體狀態，不寫 DB、不重啟）＋`MaintenanceFilter`（Spring Security 之前，寫入請求 503 `MAINTENANCE_READ_ONLY`＋`Retry-After`）＋`SchedulingConfig` 包裝所有 `@Scheduled`（17 個工作，唯讀時略過）＋管理埠 actuator `maintenance`（`GET /actuator/maintenance/status`、`POST /actuator/maintenance/read-only`）。
