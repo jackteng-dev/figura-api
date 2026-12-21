@@ -6,6 +6,7 @@ import dev.jackteng.figura.dto.CheckoutPayloads;
 import dev.jackteng.figura.dto.CustomerPayloads;
 import dev.jackteng.figura.dto.I18nPayloads;
 import dev.jackteng.figura.dto.ImportPayloads;
+import dev.jackteng.figura.dto.ModelPayloads;
 import dev.jackteng.figura.dto.ShoppingPayloads;
 import dev.jackteng.figura.dto.StockPayloads;
 import dev.jackteng.figura.mapper.CustomerMapper;
@@ -32,6 +33,7 @@ import java.util.*;
  * <li>Idempotent: existing demo data is found by fixed names, codes, creator or deterministic request ids first,
  *     and the reported numbers are read back from the database, so a rerun reports the same summary.</li>
  * <li>A part the services do not allow is reported in {@code unsupported}; it is never forced with SQL.</li>
+ * <li>Demo 3D model (item G follow-up): the self-made CC0 figure from {@code tools/models} on one published demo product.</li>
  * </ul>
  */
 @Component
@@ -43,6 +45,10 @@ public class SandboxSeederV3Demo {
     static final String IMPORT_FILE = "sandbox-demo-import.csv", IMPORT_NOTE = "沙盒示範匯入（虛構補貨）";
     static final String PRIVACY_EMAIL = "sandbox-privacy-demo@example.test", PRIVACY_PHONE = "0900000777",
             PRIVACY_REASON = "沙盒示範：虛構帳號的刪除申請";
+    /** Packaged from tools/models by pom resources (same bytes as the reviewed file, not copied into src/main/resources). */
+    static final String MODEL_RESOURCE = "/sandbox-models/figura-demo-figure.glb";
+    static final String MODEL_LICENSE = "CC0-1.0", MODEL_LICENSE_URL = "https://creativecommons.org/publicdomain/zero/1.0/",
+            MODEL_NOTE = "沙盒示範：自製 CC0 示範公仔模型（tools/models/make_demo_glb.py 程式產生，高 18.2 cm 為設計值，不是商品實體掃描或量測）";
     /** R1–R3 of PRODUCTION_ENABLEMENT_PLAN §5, all REVIEW. */
     static final Map<String, Map<String, Object>> RISK_RULES = rules();
     private static Map<String, Map<String, Object>> rules() {
@@ -78,16 +84,24 @@ public class SandboxSeederV3Demo {
     public record Stock(int sellableWarehouses, int splitSkus) {}
     public record Imports(int completed) {}
     public record Privacy(int pendingDeletions, int consentGranted) {}
+    /** {@code active}: active demo models created by the seeder on the demo product (0 or 1); {@code arEnabled}: that model allows AR. */
+    public record Models(int active, boolean arEnabled) {}
     /** Parts the flags allow; null means skipped. */
     public record Result(Translations translations, RiskRules riskRules, Stock stock, Imports imports, Privacy privacy,
-                         List<String> skipped, List<String> unsupported) {}
+                         List<String> skipped, List<String> unsupported, Models models) {
+        public Result(Translations translations, RiskRules riskRules, Stock stock, Imports imports, Privacy privacy,
+                      List<String> skipped, List<String> unsupported) {
+            this(translations, riskRules, stock, imports, privacy, skipped, unsupported, null);
+        }
+    }
 
     private final JdbcTemplate db; private final ObjectMapper json;
     private final CatalogTranslationService translations; private final RiskService risk; private final StockInventoryService stock;
     private final ImportService imports; private final ImportWorker importWorker; private final PrivacyService privacy;
     private final CustomerRegistrationService registration; private final CustomerMapper customers;
     private final ShoppingService shopping; private final CheckoutService checkout; private final TransactionTemplate tx;
-    private final boolean stockEnabled, importsEnabled, reviewsEnabled;
+    private final ProductModelService models;
+    private final boolean stockEnabled, importsEnabled, reviewsEnabled, modelsEnabled;
     private final SecureRandom random = new SecureRandom();
     private final Names names;
 
@@ -95,15 +109,20 @@ public class SandboxSeederV3Demo {
     public SandboxSeederV3Demo(JdbcTemplate db, ObjectMapper json, CatalogTranslationService translations, RiskService risk,
                                StockInventoryService stock, ImportService imports, ImportWorker importWorker, PrivacyService privacy,
                                CustomerRegistrationService registration, CustomerMapper customers, ShoppingService shopping, CheckoutService checkout,
-                               PlatformTransactionManager tm,
+                               PlatformTransactionManager tm, ProductModelService models,
                                @Value("${shop.stock.enabled:false}") boolean stockEnabled,
                                @Value("${shop.imports.enabled:false}") boolean importsEnabled,
-                               @Value("${shop.reviews.enabled:false}") boolean reviewsEnabled) {
+                               @Value("${shop.reviews.enabled:false}") boolean reviewsEnabled,
+                               @Value("${shop.models.enabled:false}") boolean modelsPublic,
+                               @Value("${shop.models.write-enabled:false}") boolean modelsWritable) {
         this.db = db; this.json = json; this.translations = translations; this.risk = risk; this.stock = stock;
         this.imports = imports; this.importWorker = importWorker; this.privacy = privacy; this.registration = registration;
         this.customers = customers; this.shopping = shopping; this.checkout = checkout;
         this.tx = new TransactionTemplate(tm); this.tx.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
+        this.models = models;
         this.stockEnabled = stockEnabled; this.importsEnabled = importsEnabled; this.reviewsEnabled = reviewsEnabled;
+        // Both: an uploaded model that the public catalog never shows would only be a hidden demo.
+        this.modelsEnabled = modelsPublic && modelsWritable;
         this.names = Names.SANDBOX;
     }
     /** Same services and flags with other demo identities (integration tests). */
@@ -111,8 +130,9 @@ public class SandboxSeederV3Demo {
     private SandboxSeederV3Demo(SandboxSeederV3Demo o, Names names) {
         this.db = o.db; this.json = o.json; this.translations = o.translations; this.risk = o.risk; this.stock = o.stock;
         this.imports = o.imports; this.importWorker = o.importWorker; this.privacy = o.privacy; this.registration = o.registration;
-        this.customers = o.customers; this.shopping = o.shopping; this.checkout = o.checkout; this.tx = o.tx;
+        this.customers = o.customers; this.shopping = o.shopping; this.checkout = o.checkout; this.tx = o.tx; this.models = o.models;
         this.stockEnabled = o.stockEnabled; this.importsEnabled = o.importsEnabled; this.reviewsEnabled = o.reviewsEnabled;
+        this.modelsEnabled = o.modelsEnabled;
         this.names = names;
     }
 
@@ -124,8 +144,9 @@ public class SandboxSeederV3Demo {
      */
     public Result populate(CustomUserDetails actor, Collection<String> demoCustomers, List<String> sampleCustomers) {
         var skipped = new ArrayList<String>(); var unsupported = new ArrayList<String>();
-        Translations t = null; RiskRules r = null; Stock s = null; Imports i = null; Privacy p = null;
+        Translations t = null; RiskRules r = null; Stock s = null; Imports i = null; Privacy p = null; Models m = null;
         if (translations.enabled()) t = translations(translationFile(), actor); else skipped.add("translations: shop.i18n.enabled=false");
+        if (modelsEnabled) m = models(modelFile(), actor, unsupported); else skipped.add("models: shop.models.enabled 或 shop.models.write-enabled 為 false");
         if (stockEnabled) s = stock(actor, unsupported); else skipped.add("stock: shop.stock.enabled=false");
         if (importsEnabled) i = imports(actor); else skipped.add("imports: shop.imports.enabled=false");
         if (privacy.enabled()) p = privacy(demoCustomers, unsupported); else skipped.add("privacy: shop.privacy.enabled=false");
@@ -134,7 +155,69 @@ public class SandboxSeederV3Demo {
         else unsupported.add("reviews: 沙盒商品皆為 AI 概念展示商品，評價服務依設計不開放（概念展示商品不開放評價）；不以 SQL 旁路建立");
         // Last: the demo order must be placed after the rules exist and must not reserve stock that the parts above use.
         if (risk.enabled()) r = risk(actor, sampleCustomers, unsupported); else skipped.add("riskRules: shop.risk.enabled=false");
-        return new Result(t, r, s, i, p, List.copyOf(skipped), List.copyOf(unsupported));
+        return new Result(t, r, s, i, p, List.copyOf(skipped), List.copyOf(unsupported), m);
+    }
+
+    // ---------------------------------------------------------------- demo 3D model
+    public static byte[] modelFile() {
+        try (var in = SandboxSeederV3Demo.class.getResourceAsStream(MODEL_RESOURCE)) {
+            if (in == null) throw new IllegalStateException("缺少沙盒示範模型資源 " + MODEL_RESOURCE);
+            return in.readAllBytes();
+        } catch (IOException e) { throw new IllegalStateException("無法讀取沙盒示範模型資源", e); }
+    }
+    /**
+     * Uploads, confirms and activates the demo model on the published demo product with the lowest seed SKU code,
+     * through {@link ProductModelService} (GLB validation, versions, audit). Request ids are derived from the product
+     * and the file's SHA-256, so a rerun replays every step and writes nothing; a model that staff later retired is
+     * not activated again. A product that already has a model not uploaded by the seeder is left alone.
+     */
+    public Models models(byte[] glb, CustomUserDetails actor, List<String> unsupported) {
+        String prefix = names.skuPrefix();
+        var target = db.queryForList("SELECT p.id FROM catalog_sku s JOIN catalog_product p ON p.id=s.product_id WHERE LEFT(s.code,?)=? "
+                + "AND p.status='PUBLISHED' AND p.content_origin='AI_CONCEPT' ORDER BY s.code LIMIT 1", String.class, prefix.length(), prefix);
+        if (target.isEmpty()) { unsupported.add("models: 找不到已上架的示範商品；不建立示範模型"); return new Models(0, false); }
+        String product = target.get(0);
+        String takeOver = "models: 示範商品已有其他員工上傳的模型；不接手";
+        if (foreignModels(product, actor) > 0) { unsupported.add(takeOver); return readModels(product, actor); }
+        String sha = ImageDecoder.sha(glb), key = "model|" + product + "|" + sha;
+        var source = ModelPayloads.Source.SELF_MADE;
+        var uploaded = models.upload(product, new ModelPayloads.Upload(uuid(key + "|upload"), source, MODEL_LICENSE, MODEL_LICENSE_URL, null,
+                false, MODEL_NOTE), new BytesFile(glb), actor);
+        String model = uploaded.event().modelId();
+        // Versions come from each step's own event, which a replay returns unchanged.
+        var patched = models.patch(product, model, new ModelPayloads.Patch(uuid(key + "|patch"), uploaded.event().afterVersion(), source,
+                MODEL_LICENSE, MODEL_LICENSE_URL, null, false, true, true, true, MODEL_NOTE), actor);
+        var activate = new ModelPayloads.Command(uuid(key + "|activate"), patched.event().afterVersion());
+        try {
+            // One transaction: the service takes its usual locks (staff → master guard → product), then the ownership
+            // check is repeated under the product lock, so a model staff added after the first check is never retired.
+            tx.executeWithoutResult(status -> {
+                models.command(product, model, "ACTIVATE", activate, actor);
+                if (foreignModels(product, actor) > 0) throw new ForeignModel();
+            });
+        } catch (ForeignModel e) { unsupported.add(takeOver); }
+        return readModels(product, actor);
+    }
+    private static final class ForeignModel extends RuntimeException { ForeignModel() { super(null, null, false, false); } }
+    private int foreignModels(String product, CustomUserDetails actor) {
+        return db.queryForObject("SELECT COUNT(*) FROM product_model_asset WHERE product_id=? AND status<>'DELETED' AND created_by<>?",
+                Integer.class, product, actor.getId());
+    }
+    private Models readModels(String product, CustomUserDetails actor) {
+        var rows = db.queryForList("SELECT ar_enabled FROM product_model_asset WHERE product_id=? AND status='ACTIVE' AND created_by=?",
+                Boolean.class, product, actor.getId());
+        return new Models(rows.size(), !rows.isEmpty() && Boolean.TRUE.equals(rows.get(0)));
+    }
+    /** The service reads the upload as a {@link org.springframework.web.multipart.MultipartFile}; only these bytes are offered. */
+    private record BytesFile(byte[] bytes) implements org.springframework.web.multipart.MultipartFile {
+        @Override public String getName() { return "file"; }
+        @Override public String getOriginalFilename() { return "figura-demo-figure.glb"; }
+        @Override public String getContentType() { return "model/gltf-binary"; }
+        @Override public boolean isEmpty() { return bytes.length == 0; }
+        @Override public long getSize() { return bytes.length; }
+        @Override public byte[] getBytes() { return bytes.clone(); }
+        @Override public java.io.InputStream getInputStream() { return new java.io.ByteArrayInputStream(bytes); }
+        @Override public void transferTo(java.io.File dest) { throw new UnsupportedOperationException(); }
     }
 
     // ---------------------------------------------------------------- translations

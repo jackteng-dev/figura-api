@@ -122,6 +122,14 @@
                     <include>demo-catalog-translations.json</include>
                 </includes>
             </resource>
+            <!-- Sandbox demo 3D model: the reviewed self-made CC0 file, packaged as is. -->
+            <resource>
+                <directory>tools/models</directory>
+                <targetPath>sandbox-models</targetPath>
+                <includes>
+                    <include>figura-demo-figure.glb</include>
+                </includes>
+            </resource>
         </resources>
         <plugins>
             <plugin>
