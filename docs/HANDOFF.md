@@ -1,5 +1,9 @@
 # Figura（原 ELPSY Shop） 後端交接
 
+## 2026-12-23 共用開發流程
+
+調整開發規則、交接及短分支驗證。推送 codex/ 分支觸發 devflow-verify.yml，審查與同版 verify 通過後才能快轉主線。沿用資料契約與部署保護。提交前核對變更範圍與 git diff --check，未在此工作目錄另跑本機建置。測試結果以同版 GitHub Actions 紀錄為準，後續核對發布狀態。
+
 ## 2026-12-18：沙盒示範 3D 模型（第 G 項後續，`feat/sandbox-demo-model`）
 
 - **內容**：Seeder v3 收尾示範資料新增 `models`：把 #49 的自製 CC0 示範模型（`tools/models/figura-demo-figure.glb`，pom 打包到 `sandbox-models/`）經 `ProductModelService` 上傳、確認權利與比例、啟用，掛在 SKU 最小的已上架示範商品。操作編號由商品＋檔案 SHA 決定，重跑全部重播；員工退役後不重新啟用；已有他人模型不接手（`unsupported`）。
