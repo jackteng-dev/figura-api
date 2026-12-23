@@ -4,16 +4,16 @@
 
 本 repo 的 main 會由作者的自架伺服器自動部署（GitHub Actions 發布映像 → 伺服器 CD 自然輪詢、先備份與隔離演練再切換）。在本機或任何 AI 工具修改時，**下列規則優先於本檔其他內容**：
 
-1. **短分支驗證後快轉（2026-12-23）**。從最新 main 開 codex/ 短分支，不必開 PR。推送分支後對該分支執行 `showcase-verify.yml` 的 workflow_dispatch。獨立審查與同一 SHA 的 verify 成功、主線仍是原基準且符合下列資料契約後，才以一般 push 將已驗證的 SHA 快轉到 main。管理員同受限，禁止強推、刪除 main、未驗證直推。若基準或內容改變須重新審查及驗證。此規則取代舊的 PR 和直接推送說明。
+1. **短分支驗證後快轉（2026-12-23）**。從最新 main 開 codex/ 短分支，不必開 PR。推送分支後對該分支執行 `showcase-verify.yml` 的 workflow_dispatch。獨立審查與同一 SHA 的 verify 成功、主線仍是原基準且符合下列資料契約後，才以一般 push 將已驗證的 SHA 快轉到 main。管理員同受限，禁止強推、刪除 main、未驗證直推。若基準或內容改變須重新審查及驗證。由未參與該修改的另一位審查者或 AI 獨立核對，在任務紀錄保存 SHA、意見與驗證結果。維持現有自動發布流程，不手動部署。此規則取代舊的 PR 和直接推送說明。
 2. **本機開發用本機資料庫**：用 repo 內的 docker compose／說明啟動全新空資料庫，不要連線或下載正式資料庫，不要把帳密、token、`.env` 寫進 Git。
-3. **受保護路徑（CD 資料契約）**：若修改下列路徑，CD 會拒絕自動部署。請先停下，告知作者在伺服器端執行受控切換（contract switch）後才能 merge：
+3. **受保護路徑（CD 資料契約）**：若修改下列路徑，CD 會拒絕自動部署。請先停下，告知作者在伺服器端執行受控切換（contract switch）後才能快轉主線：
    - `src/main/resources/`（含 Flyway `db/demo-migration`、mapper XML、application 設定）
    - `scripts/demo-identity-schema.sql`
 4. 只在本機跑測試、編譯、啟動，不會修改上述檔案（Maven 會把 resources 複製到 `target/`，該目錄已被忽略）。
 5. **不要新增會修改正式資料的 Flyway migration**：此專案的 CD 要求部署前後正式資料庫指紋（資料列與 migration 歷史）完全相同，新 migration 會讓部署失敗回退。需要資料變更時告知作者，由伺服器工具在部署之間處理。V1–V18 已套用，不可修改（checksum）。
 
 **資料庫結構變更（新增表格／欄位、索引、改名、刪除）不會自動部署。** 寫法：Flyway migration（`src/main/resources/db/demo-migration`）。流程：
-1. 本機空資料庫測試通過後提交短分支，**先不要快轉主線**，告知作者「這個版本有 schema 變更」；由作者在伺服器端以受控工具處理（暫停 CD → 備份正式資料庫 → 隔離副本試套 → merge 與發布 → 套用正式 → 恢復 CD）。
+1. 本機空資料庫測試通過後提交短分支，**先不要快轉主線**，告知作者「這個版本有 schema 變更」；由作者在伺服器端以受控工具處理（暫停 CD → 備份正式資料庫 → 隔離副本試套 → 快轉主線與發布 → 套用正式 → 恢復 CD）。
 2. migration 必須**新舊版程式都能運作**（CD 會在新 schema 上演練回退到舊版）：可直接做的是新增表格、新增可 NULL 或有預設值的欄位、新增索引；改名、刪欄、改型別要分兩次（先加新欄位並讓程式相容，穩定後再移除舊的）；不可一次 DROP 舊版仍在使用的結構。
 3. 不修改已套用過的 migration 檔（checksum 會失敗）。
 
