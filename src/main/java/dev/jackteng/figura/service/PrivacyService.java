@@ -96,6 +96,7 @@ public class PrivacyService {
     public record ExportView(String id,String status,int sizeBytes,LocalDateTime createdAt,LocalDateTime expiresAt) {}
     @Transactional(isolation=Isolation.READ_COMMITTED)
     public ExportView export(String owner,String requestId,String pass){
+        security.requirePersonal(owner);
         gate();RiskService.uuid(requestId);lockCustomer(owner);
         var prior=db.queryForList("SELECT id,customer_id FROM customer_privacy_export WHERE request_id=?",requestId);
         if(!prior.isEmpty()){if(!owner.equals(prior.get(0).get("customer_id")))throw fail(409,"操作編號已用於不同內容");return exportView((String)prior.get(0).get("id"));}
@@ -110,10 +111,12 @@ public class PrivacyService {
         return exportView(id);
     }
     @Transactional(readOnly=true) public List<ExportView> exports(String owner){
+        security.requirePersonal(owner);
         gate();return db.query("SELECT id,CASE WHEN expires_at<=CURRENT_TIMESTAMP(6) THEN 'EXPIRED' ELSE status END status,size_bytes,created_at,expires_at FROM customer_privacy_export WHERE customer_id=? ORDER BY created_at DESC LIMIT 20",
             (r,n)->new ExportView(r.getString(1),r.getString(2),r.getInt(3),r.getTimestamp(4).toLocalDateTime(),r.getTimestamp(5).toLocalDateTime()),owner);
     }
     @Transactional(readOnly=true) public String download(String owner,String id){
+        security.requirePersonal(owner);
         gate();RiskService.uuid(id);
         var rows=db.queryForList("SELECT content FROM customer_privacy_export WHERE id=? AND customer_id=? AND status='READY' AND expires_at>CURRENT_TIMESTAMP(6)",id,owner);
         if(rows.isEmpty()||rows.get(0).get("content")==null)throw fail(404,"找不到匯出檔或已過期");return (String)rows.get(0).get("content");
@@ -164,6 +167,7 @@ public class PrivacyService {
     public record Deletion(String id,String status,String reason,LocalDateTime coolingUntil,LocalDate retentionUntil,String reviewNote,LocalDateTime reviewedAt,LocalDateTime executedAt,int version,LocalDateTime createdAt,List<String> blockers) {}
     @Transactional(isolation=Isolation.READ_COMMITTED)
     public Deletion requestDeletion(String owner,String requestId,String pass,String reason){
+        security.requirePersonal(owner);
         gate();RiskService.uuid(requestId);lockCustomer(owner);
         String r=reason==null||reason.isBlank()?null:reason.strip();if(r!=null&&r.length()>500)throw fail(400,"原因最多 500 字");
         var prior=db.queryForList("SELECT id,customer_id,reason FROM customer_deletion_request WHERE request_id=?",requestId);
@@ -175,9 +179,12 @@ public class PrivacyService {
         security.event(owner,"DELETION_REQUESTED",CustomerSecurityMetadata.realm(),true);
         return deletion(id);
     }
-    @Transactional(readOnly=true) public List<Deletion> deletions(String owner){gate();return db.queryForList("SELECT id FROM customer_deletion_request WHERE customer_id=? ORDER BY created_at DESC LIMIT 20",String.class,owner).stream().map(this::deletion).toList();}
+    @Transactional(readOnly=true) public List<Deletion> deletions(String owner){
+        security.requirePersonal(owner);
+        gate();return db.queryForList("SELECT id FROM customer_deletion_request WHERE customer_id=? ORDER BY created_at DESC LIMIT 20",String.class,owner).stream().map(this::deletion).toList();}
     @Transactional(isolation=Isolation.READ_COMMITTED)
     public Deletion cancelDeletion(String owner,String id,String requestId){
+        security.requirePersonal(owner);
         gate();RiskService.uuid(id);RiskService.uuid(requestId);lockCustomer(owner);
         var prior=db.queryForList("SELECT e.deletion_id,e.action,r.customer_id FROM privacy_event e JOIN customer_deletion_request r ON r.id=e.deletion_id WHERE e.request_id=?",requestId);
         // A replay is answered only for the owner of the original request.
@@ -223,6 +230,7 @@ public class PrivacyService {
             return admin(id);}
         var ref=db.queryForList("SELECT customer_id FROM customer_deletion_request WHERE id=?",id);if(ref.isEmpty())throw fail(404,"找不到刪除申請");
         String customer=(String)ref.get(0).get("customer_id");support.customer(customer);
+        if (act.equals("EXECUTE") || act.equals("APPROVE")) security.requirePersonal(customer);
         var r=db.queryForList("SELECT * FROM customer_deletion_request WHERE id=? FOR UPDATE",id).get(0);FinanceSupport.version(r,in.expectedVersion());
         String status=(String)r.get("status");int v=((Number)r.get("version")).intValue();
         switch(act){

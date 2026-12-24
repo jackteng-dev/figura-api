@@ -113,7 +113,7 @@ public class CustomerSessionService {
             ensurePasswordUnchanged(customer,claims);
             if(accountSecurity!=null)accountSecurity.login(customer.getId(),mobile?"APP":"WEB",device);
         } catch(RuntimeException e){redis.execute(REVOKE,List.of(key(claims)),claims.get("jti"));throw e;}
-        if(mobile)return tokens(customer,claims);writeCookies(response,claims);return CustomerPayloads.View.from(customer);
+        if(mobile)return tokens(customer,claims);writeCookies(response,claims);return profile(customer);
     }
     public Object loginMfa(String challenge,String code,boolean mobile,HttpServletResponse response){
         if(customerMfa==null)throw unauthorized();
@@ -189,9 +189,15 @@ public class CustomerSessionService {
     }
     private dev.jackteng.figura.dto.MobileAuthPayloads.Tokens tokens(Customer customer,Map<String,Object> claims) {
         return new dev.jackteng.figura.dto.MobileAuthPayloads.Tokens(jwt.genAccessToken(claims),jwt.genRefreshToken(claims),
-                JwtUtil.ACCESS_LIFETIME.toSeconds(),CustomerPayloads.View.from(customer));
+                JwtUtil.ACCESS_LIFETIME.toSeconds(),profile(customer));
     }
-    public CustomerPayloads.View ownProfile(String authenticatedId) { return CustomerPayloads.View.from(activeCustomer(authenticatedId)); }
+    private CustomerPayloads.View profile(Customer customer) {
+        return CustomerPayloads.View.from(customer, accountSecurity != null && accountSecurity.sharedDemo(customer.getId()));
+    }
+    public CustomerPayloads.View ownProfile(String authenticatedId) { return profile(activeCustomer(authenticatedId)); }
+    void requirePersonalIdentity(String owner) {
+        if (accountSecurity != null) accountSecurity.requirePersonal(owner);
+    }
     public void refresh(String token,HttpServletResponse response) {
         var old=verified(token,"refresh");underLock((String)old.get("id"),()->{
         var customer=activeCustomer((String)old.get("id"));

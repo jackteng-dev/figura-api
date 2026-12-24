@@ -63,9 +63,14 @@ public final class CustomerPayloads {
         @Override public String toString() { return "ResetPassword[credentials hidden]"; }
     }
     /** 本人資料：只回傳會員 ID、Email、手機與驗證狀態。系統內部的 username／display_name 欄位不對外。 */
-    public record View(String id, LocalDateTime createdAt, String email, String phone, boolean emailVerified) {
+    public record View(String id, LocalDateTime createdAt, String email, String phone, boolean emailVerified,
+                       @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_DEFAULT)
+                       boolean sharedDemo) {
         public static View from(Customer c) {
-            return new View(c.getId(), c.getCreatedAt(), c.getEmail(), c.getPhone(), c.getEmailVerifiedAt() != null);
+            return from(c, false);
+        }
+        public static View from(Customer c, boolean sharedDemo) {
+            return new View(c.getId(), c.getCreatedAt(), c.getEmail(), c.getPhone(), c.getEmailVerifiedAt() != null, sharedDemo);
         }
     }
     private static boolean withinBcryptLimit(String password) {

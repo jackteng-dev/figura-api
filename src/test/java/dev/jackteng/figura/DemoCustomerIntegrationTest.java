@@ -2,6 +2,8 @@ package dev.jackteng.figura;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import dev.jackteng.figura.config.DemoCustomerSeeder;
+import dev.jackteng.figura.service.*;
+import org.springframework.web.server.ResponseStatusException;
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
@@ -33,6 +35,33 @@ class DemoCustomerIntegrationTest {
     @Autowired JdbcTemplate jdbc;
     @Autowired StringRedisTemplate redis;
     @Autowired DemoCustomerSeeder seeder;
+    @Autowired CustomerSessionService sessions;
+    @Autowired CustomerMfaService mfa;
+    @Autowired CustomerAccountSecurityService security;
+    @Autowired PrivacyService privacy;
+    @Autowired OidcService oidc;
+
+    @Test void sharedMemberCannotChangeSecurityOrRequestDeletion() throws Exception {
+        seeder.ensure();
+        String id = demoId(), request = UUID.randomUUID().toString();
+        assertTrue(sessions.ownProfile(id).sharedDemo());
+        var result = post("/customer/auth/login", Map.of("username", DemoCustomerSeeder.EMAIL,
+                "password", PASSWORD, "deviceId", request, "rememberMe", false));
+        assertTrue(json.readTree(result.getResponse().getContentAsByteArray()).path("data").path("sharedDemo").asBoolean());
+        List<Runnable> operations = List.of(
+                () -> mfa.status(id), () -> mfa.setup(id, PASSWORD), () -> mfa.enable(id,"unused","000000",request),
+                () -> mfa.regenerate(id,"000000",request), () -> mfa.disable(id,PASSWORD,"000000",request),
+                () -> security.sessions(id,null), () -> security.events(id), () -> security.revokeOthers(id,null,request),
+                () -> privacy.export(id,request,PASSWORD), () -> privacy.download(id,request),
+                () -> privacy.requestDeletion(id,request,PASSWORD,"test"), () -> privacy.cancelDeletion(id,request,request),
+                () -> oidc.reauth(id,null,PASSWORD));
+        for (Runnable op : operations) {
+            assertEquals(403,assertThrows(ResponseStatusException.class,op::run).getStatusCode().value());
+        }
+        assertEquals(0,jdbc.queryForObject("SELECT COUNT(*) FROM customer_mfa WHERE customer_id=?",Integer.class,id));
+        assertEquals(0,jdbc.queryForObject("SELECT COUNT(*) FROM customer_deletion_request WHERE customer_id=?",Integer.class,id));
+        assertEquals(200,login(DemoCustomerSeeder.PHONE,PASSWORD));
+    }
 
     private MockHttpServletRequestBuilder path(MockHttpServletRequestBuilder b, String p) { return b.contextPath("/figura").servletPath("/api" + p); }
     private record Guest(String csrf, Cookie cookie) {}

@@ -1,5 +1,11 @@
 # Figura（原 ELPSY Shop） 後端交接
 
+## 2026-12-24 公用會員安全設定保護
+
+CustomerAccountSecurityService 依 demo 設定及伺服器端會員身分判斷共用帳號。保留登入、本人登出及既有 MFA 挑戰，禁止公用會員變更 MFA、查看其他登入裝置與安全紀錄、撤銷其他工作階段、綁定第三方帳號、匯出或刪除帳號，並檢查既有刪除申請的核准與執行。CustomerPayloads.View 僅於共用會員回傳 sharedDemo，供網頁顯示。未動 migration、resources、資料庫與其他受保護路徑。
+
+Windows Maven 預設 JDK 25 無法產生 Lombok 方法，切至與 CI 相同的 JDK 21 後 mvn package 通過，334 項執行、501 項略過。另用全新隔離 MySQL 8.4 和 Redis 7，補齊臨時帳密及模擬支付設定後，DemoCustomer、CustomerAccountSecurity、NotificationOidcCommerce、PrivacyRisk、Sandbox 五組整合測試 57 項通過，測試環境已清除。待審查、驗證與自動部署，配合網頁以本機 Chrome 測共用與個人會員。未測實體手機。
+
 ## 2026-12-23 共用開發流程
 
 調整開發規則、交接及短分支驗證。推送 codex/ 分支觸發 devflow-verify.yml，審查與同版 verify 通過後才能快轉主線。沿用資料契約與部署保護。提交前核對變更範圍與 git diff --check，未在此工作目錄另跑本機建置。測試結果以同版 GitHub Actions 紀錄為準，後續核對發布狀態。

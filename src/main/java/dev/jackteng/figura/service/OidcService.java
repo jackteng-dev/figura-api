@@ -39,6 +39,7 @@ public class OidcService {
     }
     private String marker(String customer,String binding){return "shop:customer:reauth:"+customer+":"+PushDeviceCipher.hash(binding);}
     public void reauth(String customer,String binding,String password){
+        sessions.requirePersonalIdentity(customer);
         gate();if(binding==null||!sessions.bindingActive(customer,binding))throw NotificationCenterService.fail(401,"顧客登入狀態無效");
         Long n=redis.execute(LIMIT,List.of("shop:customer:reauth-attempts:"+customer));if(n==null||n>10)throw NotificationCenterService.fail(429,"請稍後再試");
         String stamp=sessions.passwordStamp(customer);
@@ -49,6 +50,7 @@ public class OidcService {
     }
     private void requireReauth(String customer,String binding){
         if(customer==null||binding==null||!sessions.bindingActive(customer,binding))throw NotificationCenterService.fail(401,"請先登入");
+        sessions.requirePersonalIdentity(customer);
         if(!sessions.passwordStamp(customer).equals(redis.opsForValue().get(marker(customer,binding))))throw NotificationCenterService.fail(403,"請先重新驗證密碼");
     }
     public Map<String,String> start(String provider,Start in,boolean mobile,String customer,String binding,String ip,HttpServletResponse response){
@@ -130,7 +132,7 @@ public class OidcService {
     private void safeFailure(String action,Exception e){org.slf4j.LoggerFactory.getLogger(OidcService.class).warn("OIDC {} rejected ({})",action,e.getClass().getSimpleName());}
     private void lockCustomer(String owner){if(db.queryForList("SELECT id FROM customer WHERE id=? AND enabled=TRUE FOR UPDATE",owner).isEmpty())throw NotificationCenterService.fail(401,"顧客登入狀態無效");}
     private void audit(String owner,String provider,String action,String ip){db.update("INSERT INTO customer_identity_audit(id,customer_id,provider,action,ip_hash) VALUES(?,?,?,?,?)",UUID.randomUUID().toString(),owner,provider,action,PushDeviceCipher.hash(ip));}
-    public List<Map<String,Object>> identities(String owner){gate();return db.queryForList("SELECT provider,linked_at FROM customer_identity WHERE customer_id=? ORDER BY provider",owner);}
+    public List<Map<String,Object>> identities(String owner){gate();sessions.requirePersonalIdentity(owner);return db.queryForList("SELECT provider,linked_at FROM customer_identity WHERE customer_id=? ORDER BY provider",owner);}
     public void unlink(String owner,String provider,String binding,String ip){
         gate();if(!OidcSettings.PROVIDERS.contains(provider))throw NotificationCenterService.fail(404,"找不到綁定");
         tx.executeWithoutResult(s->{lockCustomer(owner);requireReauth(owner,binding);

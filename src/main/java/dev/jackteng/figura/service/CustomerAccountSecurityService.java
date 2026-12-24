@@ -1,6 +1,7 @@
 package dev.jackteng.figura.service;
 
 import com.fasterxml.jackson.core.type.TypeReference;
+import dev.jackteng.figura.config.DemoCustomerSeeder;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.core.env.Environment;
 import org.springframework.data.redis.core.StringRedisTemplate;
@@ -21,6 +22,18 @@ public class CustomerAccountSecurityService {
     private final JdbcTemplate db;private final StringRedisTemplate redis;private final TransactionTemplate tx;
     private final NotificationCenterService center;private final Environment env;private final ObjectMapper json;
     public CustomerAccountSecurityService(JdbcTemplate db,StringRedisTemplate redis,PlatformTransactionManager tm,NotificationCenterService center,Environment env,ObjectMapper json){this.db=db;this.redis=redis;this.tx=new TransactionTemplate(tm);this.center=center;this.env=env;this.json=json;}
+    // Resolve the protected identity on the server, including sessions issued before a deployment.
+    boolean sharedDemo(String owner) {
+        if (!DemoCustomerSeeder.protects(env, env.getProperty("DEMO_CUSTOMER_PASSWORD"))) return false;
+        return Boolean.TRUE.equals(db.queryForObject(
+            "SELECT EXISTS(SELECT 1 FROM customer WHERE id=? AND (email=? OR phone=?))",
+            Boolean.class, owner, DemoCustomerSeeder.EMAIL, DemoCustomerSeeder.PHONE));
+    }
+
+    void requirePersonal(String owner) {
+        if (sharedDemo(owner)) throw fail(403, "共用展示帳號無法使用此功能，請改用自己的會員帳號");
+    }
+
     public void lock(String owner){if(db.queryForList("SELECT id FROM customer WHERE id=? AND enabled=TRUE FOR UPDATE",owner).isEmpty())throw fail(401,"顧客登入狀態無效");}
     public <T> T locked(String owner,Supplier<T> action){return tx.execute(s->{lock(owner);return action.get();});}
     public static String sessionKey(String owner,String realm,String device){return (realm.equals("APP")?"shop:customer:mobile:session:":"shop:customer:session:")+owner+":"+device;}
@@ -40,7 +53,7 @@ public class CustomerAccountSecurityService {
         if(notify)center.securityNotice(owner,id,kind,CustomerSecurityMetadata.client(),CustomerSecurityMetadata.ip());
         return id;
     }
-    public List<Map<String,Object>> events(String owner){return db.queryForList("SELECT id,kind,realm,client_summary AS clientSummary,ip_masked AS ipMasked,created_at AS createdAt FROM customer_security_event WHERE customer_id=? ORDER BY created_at DESC,id DESC LIMIT 50",owner);}
+    public List<Map<String,Object>> events(String owner){requirePersonal(owner);return db.queryForList("SELECT id,kind,realm,client_summary AS clientSummary,ip_masked AS ipMasked,created_at AS createdAt FROM customer_security_event WHERE customer_id=? ORDER BY created_at DESC,id DESC LIMIT 50",owner);}
     public record Current(String realm,String device,String generation) {@Override public String toString(){return "CurrentCustomerSession[hidden]";}}
     /** Binding was authenticated by CustomerSessionService and includes the currently live jti. */
     public Current current(String owner,String binding){
@@ -50,6 +63,7 @@ public class CustomerAccountSecurityService {
         String device=k.substring(prefix.length());uuid(device);return new Current(realm,device,binding.substring(separator+1));
     }
     public List<Map<String,Object>> sessions(String owner,Current current){
+        requirePersonal(owner);
         var result=new ArrayList<Map<String,Object>>();
         for(var row:db.queryForList("SELECT realm,device_id AS deviceId,first_seen_at AS firstSeenAt,last_seen_at AS lastSeenAt,client_summary AS clientSummary,ip_masked AS ipMasked FROM customer_login_device WHERE customer_id=? ORDER BY last_seen_at DESC,realm,device_id",owner)){
             String realm=(String)row.get("realm"),device=(String)row.get("deviceId");
@@ -65,6 +79,7 @@ public class CustomerAccountSecurityService {
     }
     public void revokeOthers(String owner,Current current,String request){uuid(request);revokeCommand(owner,current,request,"REVOKE_OTHERS",null,null);}
     private void revokeCommand(String owner,Current current,String request,String action,String realm,String device){
+        requirePersonal(owner);
         var targets=locked(owner,()->{
             if(!current.generation().equals(redis.opsForValue().get(sessionKey(owner,current.realm(),current.device()))))throw fail(401,"顧客登入狀態無效");
             String fp=PushDeviceCipher.hash(action+"|"+current.realm()+"|"+current.device());

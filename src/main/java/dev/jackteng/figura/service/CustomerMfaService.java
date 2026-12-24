@@ -37,7 +37,9 @@ public class CustomerMfaService {
     public record BackupCodes(List<String> codes,boolean alreadyIssued){@Override public String toString(){return "CustomerBackupCodes[credentials hidden]";}}
     public record Challenge(boolean mfaRequired,String challenge){@Override public String toString(){return "CustomerMfaChallenge[hidden]";}}
     public record Pending(String owner,String realm,String device,boolean remember,String stamp){@Override public String toString(){return "CustomerMfaPending[hidden]";}}
-    public Status status(String owner){boolean on=enabled(owner);return new Status(available()||(on&&crypto.available()),on,db.queryForObject("SELECT COUNT(*) FROM customer_mfa_backup_code WHERE customer_id=? AND used_at IS NULL",Integer.class,owner));}
+    public Status status(String owner){
+        security.requirePersonal(owner);
+        boolean on=enabled(owner);return new Status(available()||(on&&crypto.available()),on,db.queryForObject("SELECT COUNT(*) FROM customer_mfa_backup_code WHERE customer_id=? AND used_at IS NULL",Integer.class,owner));}
     private Map<String,Object> row(String owner){var rows=db.queryForList("SELECT * FROM customer_mfa WHERE customer_id=? FOR UPDATE",owner);return rows.isEmpty()?null:rows.get(0);}
     public boolean enabled(String owner){return Boolean.TRUE.equals(db.queryForObject("SELECT EXISTS(SELECT 1 FROM customer_mfa WHERE customer_id=? AND enabled=TRUE)",Boolean.class,owner));}
     private String stamp(String owner){return PushDeviceCipher.hash(Objects.toString(db.queryForObject("SELECT password_hash FROM customer WHERE id=?",String.class,owner),""));}
@@ -47,7 +49,9 @@ public class CustomerMfaService {
         String token=UUID.randomUUID().toString();
         redis.execute(PUT,List.of(PREFIX+type+":"+token),String.valueOf(seconds),"owner",owner,"stamp",stamp(owner),"generation",generation,"realm",realm,"device",device,"remember",String.valueOf(remember),"secret",secret,"tries","0");return token;
     }
-    public Setup setup(String owner,String password){gate();budget(owner);return security.locked(owner,()->{
+    public Setup setup(String owner,String password){
+        security.requirePersonal(owner);
+        gate();budget(owner);return security.locked(owner,()->{
         password(owner,password);if(enabled(owner))throw fail(409,"已啟用雙因素驗證");byte[] raw=new byte[20];random.nextBytes(raw);
         String secret=StaffMfaService.base32(raw),id=token("setup",owner,"",CustomerSecurityMetadata.realm(),"",false,crypto.encrypt(owner,raw),600);
         String label=URLEncoder.encode("Figura:"+owner,StandardCharsets.UTF_8).replace("+","%20");
@@ -69,6 +73,7 @@ public class CustomerMfaService {
     /** One-time tokens are atomically consumed before committing any SQL changes. */
     private void consume(String type,String token){if(!Boolean.TRUE.equals(redis.delete(PREFIX+type+":"+token)))throw fail(401,"驗證已過期，請重新登入");}
     public BackupCodes enable(String owner,String setup,String code,String request){
+        security.requirePersonal(owner);
         gate();return security.locked(owner,()->{
             if(replay(owner,request,"ENABLE|"+setup+"|"+code))return new BackupCodes(List.of(),true);
             var p=reserve("setup",setup);validate(owner,p);budget(owner);if(enabled(owner))throw fail(409,"已啟用雙因素驗證");
@@ -78,14 +83,18 @@ public class CustomerMfaService {
             var codes=backupCodes(owner);security.event(owner,"MFA_ENABLED",CustomerSecurityMetadata.realm(),true);return new BackupCodes(codes,false);
         });
     }
-    public void disable(String owner,String password,String code,String request){gateExisting();security.locked(owner,()->{
+    public void disable(String owner,String password,String code,String request){
+        security.requirePersonal(owner);
+        gateExisting();security.locked(owner,()->{
         if(replay(owner,request,"DISABLE|"+password+"|"+code))return null;budget(owner);password(owner,password);
         var row=row(owner);if(row==null||!NotificationCenterService.bool(row.get("enabled")))throw fail(409,"尚未啟用雙因素驗證");
         if(!verifyCode(owner,row,code,true))throw fail(400,"驗證碼不正確");
         db.update("DELETE FROM customer_mfa_backup_code WHERE customer_id=?",owner);db.update("DELETE FROM customer_mfa WHERE customer_id=?",owner);
         security.event(owner,"MFA_DISABLED",CustomerSecurityMetadata.realm(),true);return null;
     });}
-    public BackupCodes regenerate(String owner,String code,String request){gateExisting();return security.locked(owner,()->{
+    public BackupCodes regenerate(String owner,String code,String request){
+        security.requirePersonal(owner);
+        gateExisting();return security.locked(owner,()->{
         if(replay(owner,request,"REGENERATE|"+code))return new BackupCodes(List.of(),true);budget(owner);var row=row(owner);
         if(row==null||!NotificationCenterService.bool(row.get("enabled")))throw fail(409,"尚未啟用雙因素驗證");
         if(!verifyCode(owner,row,code,false))throw fail(400,"驗證碼不正確");
