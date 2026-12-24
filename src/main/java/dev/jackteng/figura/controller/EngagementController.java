@@ -29,6 +29,11 @@ public class EngagementController {
     @GetMapping("/notification-preferences") public Result<Preferences> preferences(@AuthenticationPrincipal CustomerPrincipal c) { return Result.success(service.preferences(c.id())); }
     @PutMapping("/notification-preferences") public Result<Preferences> savePreferences(@AuthenticationPrincipal CustomerPrincipal c, @RequestBody @Valid PreferencesWrite in) { return Result.success(service.savePreferences(c.id(), in)); }
 
-    @GetMapping("/notifications") public Result<Inbox> inbox(@AuthenticationPrincipal CustomerPrincipal c, @RequestParam(defaultValue = "1") int page, @RequestParam(defaultValue = "20") int pageSize, @RequestParam(defaultValue = "false") boolean unread) { return Result.success(service.inbox(c.id(), page, pageSize, unread)); }
+    @GetMapping("/notifications")
+    public Result<Inbox> inbox(@AuthenticationPrincipal CustomerPrincipal c,
+            @RequestParam(defaultValue = "1") int page, @RequestParam(defaultValue = "20") int pageSize,
+            @RequestParam(defaultValue = "false") boolean unread, @RequestParam(defaultValue = "ALL") String group) {
+        return Result.success(service.inbox(c.id(), page, pageSize, unread, group));
+    }
     @PostMapping("/notifications/read") public Result<ReadResult> read(@AuthenticationPrincipal CustomerPrincipal c, @RequestBody @Valid MarkRead in) { return Result.success(service.markRead(c.id(), in)); }
 }

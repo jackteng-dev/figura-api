@@ -41,6 +41,35 @@ class DemoCustomerIntegrationTest {
     @Autowired PrivacyService privacy;
     @Autowired OidcService oidc;
 
+    @Autowired NotificationCenterService notifications;
+    @Autowired EngagementService engagement;
+
+    @Autowired org.springframework.transaction.PlatformTransactionManager manager;
+
+    @Test
+    void sharedMemberKeepsSecurityAuditButCannotSeeOrMarkOldAlerts() {
+        seeder.ensure();
+        String owner = Objects.requireNonNull(demoId());
+        // The seeder commits on an independent connection. Open the fixture transaction afterwards.
+        new org.springframework.transaction.support.TransactionTemplate(manager).executeWithoutResult(status -> {
+            status.setRollbackOnly();
+            String event = security.event(owner, "LOGIN_NEW_DEVICE", "WEB", true);
+            assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM customer_security_event WHERE id=?", Integer.class, event));
+            assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM notification_outbox WHERE security_event_id=?", Integer.class, event));
+            String old = UUID.randomUUID().toString();
+            jdbc.update("INSERT INTO notification_outbox(id,event_kind,source_id,security_event_id,recipient_ref,payload) VALUES(?,'SECURITY_LOGIN_NEW_DEVICE',?,?,?,JSON_OBJECT('clientSummary','hidden'))",
+                    old,event,event,owner);
+            assertEquals(0, notifications.unread(owner));
+            assertEquals(0, engagement.inbox(owner,1,10,false,"ALL").total());
+            assertTrue(engagement.inbox(owner,1,10,true,"SECURITY").items().isEmpty());
+            assertEquals(0, engagement.markRead(owner,new dev.jackteng.figura.dto.EngagementPayloads.MarkRead(List.of(old),false)).updated());
+            assertEquals(0, engagement.markRead(owner,new dev.jackteng.figura.dto.EngagementPayloads.MarkRead(null,true)).updated());
+            var readAll = new dev.jackteng.figura.dto.NotificationCenterPayloads.ReadAll(UUID.randomUUID().toString(),java.time.LocalDateTime.now().plusDays(1));
+            assertEquals(0, notifications.readAll(owner,readAll).updated());
+            assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM notification_outbox WHERE id=? AND read_at IS NULL",Integer.class,old));
+        });
+    }
+
     @Test void sharedMemberCannotChangeSecurityOrRequestDeletion() throws Exception {
         seeder.ensure();
         String id = demoId(), request = UUID.randomUUID().toString();

@@ -149,29 +149,41 @@ public class EngagementService {
     @Transactional public Preferences savePreferences(String customer, PreferencesWrite in) { return center.savePreferences(customer,in); }
     // ---- 站內通知匣 ----
     @Transactional(readOnly = true)
-    public Inbox inbox(String customer, int page, int size, boolean unreadOnly) {
+    public Inbox inbox(String customer, int page, int size, boolean unreadOnly, String group) {
         page(page, size);
-        String where = " FROM notification_outbox WHERE recipient_ref=?" + NotificationCenterService.INBOX_VISIBLE + (unreadOnly ? " AND read_at IS NULL" : "");
+        // Filter before both COUNT and LIMIT. The badge always counts all visible groups.
+        String categories = switch (group) {
+            case "ALL" -> "";
+            case "ORDERS" -> " IN ('ORDER','PREORDER')";
+            case "PRODUCT" -> " = 'PRODUCT_ALERT'";
+            case "OFFERS" -> " IN ('PROMOTION','LOYALTY')";
+            case "SECURITY" -> " = 'SECURITY'";
+            default -> throw fail(HttpStatus.BAD_REQUEST, "通知分類不正確");
+        };
+        String where = " FROM notification_outbox WHERE recipient_ref=?" + center.inboxVisible(customer)
+                + (categories.isEmpty() ? "" : " AND (" + NotificationCenterService.CATEGORY_SQL + ")" + categories)
+                + (unreadOnly ? " AND read_at IS NULL" : "");
         long total = Objects.requireNonNullElse(db.queryForObject("SELECT COUNT(*)" + where, Long.class, customer), 0L);
         var items = db.query("SELECT id,event_kind,order_id,preorder_order_id,product_id,payload,created_at,read_at" + where + " ORDER BY created_at DESC,id DESC LIMIT ? OFFSET ?",
                 (r, n) -> notice(r.getString("id"), r.getString("event_kind"), r.getString("order_id"), r.getString("preorder_order_id"), r.getString("product_id"), r.getString("payload"),
                         r.getObject("created_at", LocalDateTime.class), r.getObject("read_at", LocalDateTime.class)), customer, size, (page - 1) * size);
-        return new Inbox(items, page, size, total, unread(customer));
+        return new Inbox(items, page, size, total, center.unread(customer));
     }
-    private long unread(String customer) { return Objects.requireNonNullElse(db.queryForObject("SELECT COUNT(*) FROM notification_outbox WHERE recipient_ref=? AND read_at IS NULL"+NotificationCenterService.INBOX_VISIBLE, Long.class, customer), 0L); }
 
     @Transactional
     public ReadResult markRead(String customer, MarkRead in) {
         int updated;
-        if (Boolean.TRUE.equals(in.all())) updated = db.update("UPDATE notification_outbox SET read_at=CURRENT_TIMESTAMP(6) WHERE recipient_ref=? AND read_at IS NULL", customer);
+        String update = "UPDATE notification_outbox SET read_at=CURRENT_TIMESTAMP(6) WHERE recipient_ref=? AND read_at IS NULL"
+                + center.inboxVisible(customer);
+        if (Boolean.TRUE.equals(in.all())) updated = db.update(update, customer);
         else {
             var ids = in.ids() == null ? List.<String>of() : in.ids().stream().distinct().toList();
             if (ids.isEmpty()) throw fail(HttpStatus.BAD_REQUEST, "請指定通知");
             ids.forEach(id -> uuid(id, "通知ID"));
             var args = new ArrayList<Object>(); args.add(customer); args.addAll(ids);
-            updated = db.update("UPDATE notification_outbox SET read_at=CURRENT_TIMESTAMP(6) WHERE recipient_ref=? AND read_at IS NULL AND id IN (" + String.join(",", Collections.nCopies(ids.size(), "?")) + ")", args.toArray());
+            updated = db.update(update + " AND id IN (" + String.join(",", Collections.nCopies(ids.size(), "?")) + ")", args.toArray());
         }
-        return new ReadResult(updated, unread(customer));
+        return new ReadResult(updated, center.unread(customer));
     }
 
     private Notice notice(String id, String kind, String order, String preorder, String product, String payload, LocalDateTime created, LocalDateTime read) {

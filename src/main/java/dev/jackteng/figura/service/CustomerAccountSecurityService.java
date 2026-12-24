@@ -24,10 +24,7 @@ public class CustomerAccountSecurityService {
     public CustomerAccountSecurityService(JdbcTemplate db,StringRedisTemplate redis,PlatformTransactionManager tm,NotificationCenterService center,Environment env,ObjectMapper json){this.db=db;this.redis=redis;this.tx=new TransactionTemplate(tm);this.center=center;this.env=env;this.json=json;}
     // Resolve the protected identity on the server, including sessions issued before a deployment.
     boolean sharedDemo(String owner) {
-        if (!DemoCustomerSeeder.protects(env, env.getProperty("DEMO_CUSTOMER_PASSWORD"))) return false;
-        return Boolean.TRUE.equals(db.queryForObject(
-            "SELECT EXISTS(SELECT 1 FROM customer WHERE id=? AND (email=? OR phone=?))",
-            Boolean.class, owner, DemoCustomerSeeder.EMAIL, DemoCustomerSeeder.PHONE));
+        return DemoCustomerSeeder.sharedCustomer(env, db, owner);
     }
 
     void requirePersonal(String owner) {
@@ -50,7 +47,7 @@ public class CustomerAccountSecurityService {
     @Transactional public String event(String owner,String kind,String realm,boolean notify){
         String id=UUID.randomUUID().toString();
         db.update("INSERT INTO customer_security_event(id,customer_id,kind,realm,client_summary,ip_masked) VALUES(?,?,?,?,?,?)",id,owner,kind,realm,CustomerSecurityMetadata.client(),CustomerSecurityMetadata.ip());
-        if(notify)center.securityNotice(owner,id,kind,CustomerSecurityMetadata.client(),CustomerSecurityMetadata.ip());
+        if(notify && !sharedDemo(owner))center.securityNotice(owner,id,kind,CustomerSecurityMetadata.client(),CustomerSecurityMetadata.ip());
         return id;
     }
     public List<Map<String,Object>> events(String owner){requirePersonal(owner);return db.queryForList("SELECT id,kind,realm,client_summary AS clientSummary,ip_masked AS ipMasked,created_at AS createdAt FROM customer_security_event WHERE customer_id=? ORDER BY created_at DESC,id DESC LIMIT 50",owner);}

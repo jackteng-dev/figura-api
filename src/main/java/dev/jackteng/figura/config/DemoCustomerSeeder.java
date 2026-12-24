@@ -43,6 +43,14 @@ public class DemoCustomerSeeder {
         return demoPassword != null && !demoPassword.isBlank() && env.acceptsProfiles(Profiles.of("demo"));
     }
 
+    /** Use the server-side identity for existing sessions as well as new logins. */
+    public static boolean sharedCustomer(Environment env, JdbcTemplate db, String owner) {
+        if (!protects(env, env.getProperty("DEMO_CUSTOMER_PASSWORD"))) return false;
+        return Boolean.TRUE.equals(db.queryForObject(
+            "SELECT EXISTS(SELECT 1 FROM customer WHERE id=? AND (email=? OR phone=?))",
+            Boolean.class, owner, EMAIL, PHONE));
+    }
+
     private static final Logger log = LoggerFactory.getLogger(DemoCustomerSeeder.class);
     private final DataSource dataSource;
     private final BCryptPasswordEncoder encoder;

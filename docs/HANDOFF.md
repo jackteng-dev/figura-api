@@ -1,5 +1,11 @@
 # Figura（原 ELPSY Shop） 後端交接
 
+## 2026-12-24 通知中心分類與共用帳號隔離
+
+DemoCustomerSeeder.sharedCustomer 沿用伺服器 demo 身分判定，CustomerAccountSecurityService 照常記錄安全事件，共用會員不再產生安全通知。NotificationCenterService 與 EngagementService 共用收件匣可見範圍，舊安全通知不進清單、計數、單筆及批次已讀。Web 與 mobile 查詢支援 group=ALL（預設）／ORDERS／PRODUCT／OFFERS／SECURITY，先篩選再計數分頁，未讀總數不隨分類改變。過往資料保留，未變更 migration、resources 或受保護檔案。
+
+JDK 21 mvn package 成功，334 項執行、503 項略過。另用隔離 MySQL 8.4、Redis 7 執行 DemoCustomer、CustomerAccountSecurity、NotificationOidcCommerce、PrivacyRisk、Sandbox 五組整合測試，修正測試建帳與交易順序後共 59 項通過。測試環境已清除。待同版審查、驗證、主機自動部署與前台 Chrome 複測。未測實體手機。
+
 ## 2026-12-24 公用會員安全設定保護
 
 CustomerAccountSecurityService 依 demo 設定及伺服器端會員身分判斷共用帳號。保留登入、本人登出及既有 MFA 挑戰，禁止公用會員變更 MFA、查看其他登入裝置與安全紀錄、撤銷其他工作階段、綁定第三方帳號、匯出或刪除帳號，並檢查既有刪除申請的核准與執行。CustomerPayloads.View 僅於共用會員回傳 sharedDemo，供網頁顯示。未動 migration、resources、資料庫與其他受保護路徑。

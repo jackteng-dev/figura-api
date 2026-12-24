@@ -117,6 +117,18 @@ class NotificationOidcCommerceIntegrationTest extends FinanceIntegrationSupport 
         var next=data(ok(null,"POST","/mobile/customer/auth/refresh",Map.of("refreshToken",tokens.path("refreshToken").asText()),200));ok(null,"POST","/mobile/customer/auth/logout",Map.of("refreshToken",next.path("refreshToken").asText()),200);
         var second=data(ok(null,"POST","/mobile/customer/auth/oidc/google/start",body,200));var bad=authorize(second,subject,email(c));ok(null,"POST","/mobile/customer/auth/oidc/google/callback",Map.of("code",bad.get("code"),"state",bad.get("state"),"codeVerifier","x".repeat(43)),401);
     }
+    @Test void inboxGroupsFilterBeforePaginationAndKeepGlobalBadge() throws Exception {
+        var a=admin(); var c=customer(); var f=fixture(a,1);
+        notification(c,f.product(),LocalDateTime.now().minusMinutes(2));
+        notification(c,f.product(),LocalDateTime.now().minusMinutes(1));
+        var products=data(ok(c,"GET","/customer/notifications?group=PRODUCT&pageSize=1&page=2",null,200));
+        assertEquals(2,products.path("total").asInt());
+        assertEquals(1,products.path("items").size());
+        var orders=data(ok(c,"GET","/customer/notifications?group=ORDERS",null,200));
+        assertEquals(0,orders.path("total").asInt());
+        assertEquals(2,orders.path("unread").asInt());
+        ok(c,"GET","/customer/notifications?group=invalid",null,400);
+    }
     @Test void readAllHonorsCutoffReplaysOriginalResultAndIsOwnerScoped()throws Exception{
         var a=admin();var c=customer();var stranger=customer();var f=fixture(a,1);var before=LocalDateTime.now().minusMinutes(1);
         String old=notification(c,f.product(),before.minusSeconds(1)),recent=notification(c,f.product(),before.plusSeconds(1));notification(stranger,f.product(),before.minusSeconds(1));

@@ -1,6 +1,7 @@
 package dev.jackteng.figura.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import dev.jackteng.figura.config.DemoCustomerSeeder;
 import dev.jackteng.figura.dto.EngagementPayloads.*;
 import dev.jackteng.figura.dto.NotificationCenterPayloads.*;
 import dev.jackteng.figura.mapper.FulfillmentMapper;
@@ -33,7 +34,13 @@ public class NotificationCenterService {
         try{return json.readValue((String)r.get("result_json"),type);}catch(Exception e){throw new IllegalStateException("Notification replay failed");}
     }
     private <T> T done(String owner,String request,String fp,T result){db.update("INSERT INTO notification_command(customer_id,request_id,fingerprint,result_json) VALUES(?,?,?,?)",owner,request,fp,encode(result));return result;}
-    @Transactional(readOnly=true) public long unread(String owner){return db.queryForObject("SELECT COUNT(*) FROM notification_outbox WHERE recipient_ref=? AND read_at IS NULL"+INBOX_VISIBLE,Long.class,owner);}
+    // Historical shared-account alerts stay in the audit trail, outside every inbox operation.
+    String inboxVisible(String owner) {
+        return INBOX_VISIBLE + (DemoCustomerSeeder.sharedCustomer(env, db, owner)
+                ? " AND security_event_id IS NULL AND event_kind NOT LIKE 'SECURITY_%'" : "");
+    }
+
+    @Transactional(readOnly=true) public long unread(String owner){return db.queryForObject("SELECT COUNT(*) FROM notification_outbox WHERE recipient_ref=? AND read_at IS NULL"+inboxVisible(owner),Long.class,owner);}
     @Transactional(isolation=Isolation.READ_COMMITTED) public ReadResult readAll(String owner,ReadAll in){
         // Legacy email dispatch holds outbox then takes a customer FK share lock. A customer UPDATE
         // lock here would invert that order. Share-lock the active owner and reserve the command first;
@@ -42,7 +49,7 @@ public class NotificationCenterService {
         String fp=PushDeviceCipher.hash("READ_ALL|"+in.before());var old=prior(owner,in.requestId(),fp,ReadResult.class);if(old!=null)return old;
         try{db.update("INSERT INTO notification_command(customer_id,request_id,fingerprint,result_json) VALUES(?,?,?,'{}')",owner,in.requestId(),fp);}
         catch(org.springframework.dao.DuplicateKeyException e){var replay=prior(owner,in.requestId(),fp,ReadResult.class);if(replay==null)throw fail(409,"操作編號已被使用，請重新核對");return replay;}
-        int n=db.update("UPDATE notification_outbox SET read_at=CURRENT_TIMESTAMP(6) WHERE recipient_ref=? AND read_at IS NULL AND created_at<=?"+INBOX_VISIBLE,owner,in.before());
+        int n=db.update("UPDATE notification_outbox SET read_at=CURRENT_TIMESTAMP(6) WHERE recipient_ref=? AND read_at IS NULL AND created_at<=?"+inboxVisible(owner),owner,in.before());
         var result=new ReadResult(n,unread(owner));db.update("UPDATE notification_command SET result_json=? WHERE customer_id=? AND request_id=?",encode(result),owner,in.requestId());return result;
     }
     public static void validatePreference(String category,String channel,Boolean enabled){
