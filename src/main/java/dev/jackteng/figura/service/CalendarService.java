@@ -19,6 +19,36 @@ public class CalendarService {
                         @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL) List<String> translatedFields) {
         public Event(String type,String id,String productId,String title,String start,String end,boolean allDay,boolean monthOnly,String month,boolean estimated) {this(type,id,productId,title,start,end,allDay,monthOnly,month,estimated,null,null);}
     }
+    /** Only the public JSON calendar needs covers. Keep personal data and ICS on the original path. */
+    public record Listing(@com.fasterxml.jackson.annotation.JsonUnwrapped Event event,
+                          @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+                          String thumbnailUrl) {}
+
+    @Transactional(readOnly=true)
+    public List<Listing> publicCalendar(String from, int months, String locale) {
+        var entries = events(from, months, null, locale);
+        var ids = entries.stream().map(Event::productId).filter(Objects::nonNull).distinct().toList();
+        Map<String, String> covers = new HashMap<>();
+        var query = new org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate(db);
+        // Fetch only public references, in bounded batches. Older images may have no small variant.
+        for (int i = 0; i < ids.size(); i += 500) {
+            var batch = ids.subList(i, Math.min(i + 500, ids.size()));
+            query.query("""
+                    SELECT c.product_id, c.image_id, v.width
+                    FROM product_image_cover c
+                    JOIN catalog_product p ON p.id=c.product_id AND p.status='PUBLISHED'
+                    JOIN product_image_gallery g ON g.product_id=c.product_id AND g.image_id=c.image_id
+                    LEFT JOIN product_image_variant v ON v.image_id=c.image_id AND v.width=320
+                    WHERE c.product_id IN (:ids)
+                    """, Map.of("ids", batch), rs -> {
+                String product = rs.getString("product_id");
+                covers.put(product, "/api/catalog/products/" + product + "/image/" + rs.getString("image_id")
+                        + (rs.getInt("width") == 320 ? "?width=320" : ""));
+            });
+        }
+        return entries.stream().map(e -> new Listing(e, covers.get(e.productId()))).toList();
+    }
+
     @Transactional(readOnly=true) public List<Event> events(String from,int months,String customer,String locale) {
         return events(from,months,customer).stream().map(e->localize(e,locale)).toList();
     }

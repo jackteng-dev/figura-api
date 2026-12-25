@@ -1,4 +1,9 @@
 # Figura（原 ELPSY Shop） 後端交接
+## 2026-12-25 公開行事曆商品縮圖
+
+DiscoveryController 的公開 JSON 行事曆改由 CalendarService.publicCalendar 回傳原有事件欄位與選填 thumbnailUrl。每批最多 500 個不重複商品，一次查詢公開商品目前圖庫的主圖，優先使用現有 320px 版本，沒有縮圖則使用主圖。無圖商品不影響事件。保留原有公開、個人 ICS 及日期規則，不更動資料、resources 或受保護路徑。
+
+mvn package 通過（334 通過、505 項需指定環境而略過）。本機全新隔離 MySQL、Redis、SeaweedFS 另執行 SandboxSeederIntegrationTest 2 項通過，檢查 JSON 既有欄位與縮圖連結。待分支驗證、獨立審查與自動部署，配合新版網頁檢查實際圖片與日期。
 ## 2026-12-25 展示站公開優惠活動
 
 展示資料每日重建會移除手動新增的活動。SandboxSeeder 在原有訂單及 V3 基準完成後，透過 SandboxSeederV3 和 SandboxOffers 建立首購滿千折百、全館 95 折、兩件 9 折及滿兩千免運券。只在明確執行展示初始化且優惠已啟用時生效，沿用原權限、交易與稽核。新建活動至台北時間次年同日前一天 23:59，重跑不展延、不接手手動草稿、不重啟已暫停活動。保留原優惠碼和基準計數。未改資料表、受保護檔案或排程，一般啟動不補資料。

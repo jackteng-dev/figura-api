@@ -34,6 +34,7 @@ import static org.junit.jupiter.api.Assertions.*;
 @EnabledIfEnvironmentVariable(named = "SHOP_IMAGES_INTEGRATION", matches = "true")
 class SandboxSeederIntegrationTest extends ShopIntegrationSupport {
     @Autowired SandboxSeeder seeder;
+    @Autowired dev.jackteng.figura.service.CalendarService calendar;
     @TempDir Path dir;
 
     private int count(String sql, Object... args) { return jdbc.queryForObject(sql, Integer.class, args); }
@@ -84,6 +85,18 @@ class SandboxSeederIntegrationTest extends ShopIntegrationSupport {
             assertEquals(List.of(0, 1, 2, 3, 4), jdbc.queryForList("SELECT position FROM product_image_gallery WHERE product_id=? ORDER BY position", Integer.class, product));
             assertEquals("MAIN", jdbc.queryForObject("SELECT g.image_type FROM product_image_cover c JOIN product_image_gallery g ON g.product_id=c.product_id AND g.image_id=c.image_id WHERE c.product_id=?", String.class, product));
         }
+        // Public JSON stays flat. The existing gallery endpoint serves the cover, never an object key.
+        String from = java.time.YearMonth.now(java.time.ZoneId.of("Asia/Taipei")).toString();
+        var calendarRows = calendar.publicCalendar(from, 6, null);
+        var cover = jdbc.queryForMap("SELECT c.product_id,c.image_id FROM product_image_cover c JOIN catalog_sku s ON s.product_id=c.product_id JOIN preorder_batch b ON b.product_id=c.product_id WHERE " + CODES + " LIMIT 1");
+        var rowWithCover = calendarRows.stream().filter(e -> cover.get("product_id").equals(e.event().productId())).findFirst().orElseThrow();
+        var json = new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(rowWithCover);
+        assertEquals(rowWithCover.event().title(), json.path("title").asText());
+        assertEquals(rowWithCover.event().id(), json.path("id").asText());
+        assertFalse(json.has("event"));
+        String path = "/api/catalog/products/" + cover.get("product_id") + "/image/" + cover.get("image_id");
+        boolean small = count("SELECT COUNT(*) FROM product_image_variant WHERE image_id=? AND width=320", cover.get("image_id")) > 0;
+        assertEquals(path + (small ? "?width=320" : ""), json.path("thumbnailUrl").asText());
         // AI 標示保留
         assertEquals(95, count("SELECT COUNT(DISTINCT p.id) FROM catalog_product p JOIN catalog_sku s ON s.product_id=p.id WHERE " + CODES + " AND p.content_origin='AI_CONCEPT' AND p.description LIKE ?", SandboxSeedCatalog.AI_MARKER + "%"));
         // 現貨、售完、預購

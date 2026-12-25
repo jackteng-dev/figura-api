@@ -16,7 +16,7 @@ public class DiscoveryController {
     private final RecommendationService recommendations;
     private final CatalogService catalog;
     public DiscoveryController(CalendarService calendar,RecommendationService recommendations,CatalogService catalog) {this.calendar=calendar;this.recommendations=recommendations;this.catalog=catalog;}
-    @GetMapping({"/catalog/calendar","/mobile/catalog/calendar"}) public Result<?> calendar(@RequestParam(required=false) String from,@RequestParam(defaultValue="1") int months,@RequestParam(required=false) String locale) {return Result.success(calendar.events(from,months,null,locale));}
+    @GetMapping({"/catalog/calendar","/mobile/catalog/calendar"}) public Result<?> calendar(@RequestParam(required=false) String from,@RequestParam(defaultValue="1") int months,@RequestParam(required=false) String locale) {return Result.success(calendar.publicCalendar(from,months,locale));}
     @GetMapping(value={"/catalog/calendar.ics","/mobile/catalog/calendar.ics"},produces="text/calendar; charset=utf-8") public ResponseEntity<String> ics(@RequestParam(required=false) String from,@RequestParam(defaultValue="1") int months,@RequestParam(required=false) String locale) {return calendarResponse(from,months,null,locale);}
     @GetMapping(value={"/customer/calendar.ics","/mobile/customer/calendar.ics"},produces="text/calendar; charset=utf-8")
     public ResponseEntity<String> privateIcs(@AuthenticationPrincipal CustomerPrincipal p,@RequestParam(required=false) String from,@RequestParam(defaultValue="1") int months,@RequestParam(required=false) String locale) {return calendarResponse(from,months,p.id(),locale);}
