@@ -71,6 +71,15 @@ public class SeoService {
         if(product!=null)for(String lang:List.of("en","ja"))if(translations.hasTitle(product,lang))out.put(lang,base+languageUrl(path,lang));
         out.put("x-default",base+path);return out;
     }
+    // Storefront departments are scoped views of the catalog. Keep the same
+    // noindex policy as filters and never reflect arbitrary path/query text.
+    private static final Map<String, List<String>> DEPARTMENTS = Map.of(
+        "/shop/category/pvc", List.of("靜態公仔", "Static figures", "固定ポーズフィギュア"),
+        "/shop/category/action-figures", List.of("可動公仔", "Action figures", "可動フィギュア"),
+        "/shop/category/gk", List.of("收藏雕像", "Collectible statues", "コレクションスタチュー"),
+        "/shop/category/prize", List.of("景品・盒玩", "Prize figures & blind boxes", "プライズ・食玩"),
+        "/shop/products/in-stock", List.of("現貨商品", "In stock", "在庫あり"));
+
     private Page resolveBase(String uri,String lang) {
         String path = uri == null || uri.isBlank() ? "/" : uri;
         if (path.length() > 2048) path = path.substring(0, 2048);
@@ -80,6 +89,12 @@ public class SeoService {
         var params = parse(query);
         if (path.equals("/shop")) return home(lang);
         if (path.equals("/shop/products")) return list(params,lang);
+        var department = DEPARTMENTS.get(path);
+        if (department != null) {
+            String label = department.get("en".equals(lang) ? 1 : "ja".equals(lang) ? 2 : 0);
+            String title = label + "｜" + SITE;
+            return simple(title, title, path, false, "<h1>" + esc(label) + "</h1>");
+        }
         if (path.equals("/shop/preorders")) return simple("預購情報｜" + SITE, "Figura 開放中的預購批次：截單時間、預計到貨區間與配額。", "/shop/preorders", true, "<h1>預購情報</h1><p>查看開放中的預購批次、截單時間與預計到貨區間。</p>" + guideLinks());
         if (path.equals("/shop/guides")) return guides();
         var g = GUIDE.matcher(path); if (g.matches()) return guide(g.group(1));

@@ -18,6 +18,19 @@ class SeoI18nTest {
         when(catalog.publicDetail(eq(id),anyString())).thenAnswer(i->new PublicView(id,i.getArgument(1).equals("en")?"English <title>":"中文","品牌","分類","Human description & details",List.of(),null,null,null,"REAL","SOLD_OUT",null,null,null,null,null));
         when(translations.hasTitle(id,"en")).thenReturn(true);
     }
+    @Test void storefrontDepartmentsHaveStableLocalizedMetadata() {
+        for (String suffix : List.of("category/pvc", "category/gk", "category/action-figures", "category/prize", "products/in-stock")) {
+            String url = "/shop/" + suffix;
+            var page = seo.resolve(url + "?q=hidden&page=2");
+            assertTrue(page.found());
+            assertFalse(page.index());
+            assertEquals(url, page.canonical());
+            assertFalse(page.title().contains("hidden"));
+        }
+        assertEquals("靜態公仔｜Figura", seo.resolve("/shop/category/pvc").title());
+        assertEquals("Action figures｜Figura", seo.resolve("/shop/category/action-figures?lang=en").title());
+        assertFalse(seo.resolve("/shop/category/not-real").found());
+    }
     @Test void translatedTitleAloneIsEnoughForIndexingWithReciprocalAlternates() {
         var p=seo.resolve(path+"?lang=en");assertTrue(p.index());assertEquals(path+"?lang=en",p.canonical());assertEquals("en",p.htmlLang());
         var head=seo.head(p);assertTrue(head.contains("<html lang=\"en\">"));assertTrue(head.contains("English &lt;title&gt;"));assertTrue(head.contains("Human description &amp; details"));
