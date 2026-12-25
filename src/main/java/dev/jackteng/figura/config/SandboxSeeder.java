@@ -245,6 +245,8 @@ public class SandboxSeeder implements ApplicationRunner {
         if (v3 == null) return v2;
         var samples = data.customers().stream().filter(c -> !c.builtin()).map(c -> customerIds.get(c.key())).toList();
         var baseline = v3.populate(actor, customerIds.values(), samples);
+        // Only the explicit demo seed, after all sample orders and the original V3 acceptance counts.
+        v3.storefrontOffers(actor);
         return new Summary(v2.result(), v2.products(), v2.published(), v2.preorders(), v2.orders(), v2.images(), v2.seedSha256(), baseline);
     }
 

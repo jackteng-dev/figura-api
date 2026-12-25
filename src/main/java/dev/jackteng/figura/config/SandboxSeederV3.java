@@ -80,6 +80,11 @@ public class SandboxSeederV3 {
                 d.translations(), d.riskRules(), d.stock(), d.imports(), d.privacy(), d.unsupported(), d.models());
     }
 
+    /** Additional public campaigns are separate from the original CODE baseline. */
+    public void storefrontOffers(CustomUserDetails actor) {
+        if (promotions.enabled()) SandboxOffers.seed(db, promotions, actor, OffsetDateTime.now(ZoneOffset.ofHours(8)));
+    }
+
     private void promotion(CustomUserDetails actor, List<String> skipped) {
         // Ownership: only a promotion created by this seeder's system account, holding exactly the demo code, is reused.
         var named = db.queryForList("SELECT id,status,version,created_by FROM promotion WHERE name=? ORDER BY created_at DESC", PROMOTION_NAME);

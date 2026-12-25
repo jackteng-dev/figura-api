@@ -1,4 +1,9 @@
 # Figura（原 ELPSY Shop） 後端交接
+## 2026-12-25 展示站公開優惠活動
+
+展示資料每日重建會移除手動新增的活動。SandboxSeeder 在原有訂單及 V3 基準完成後，透過 SandboxSeederV3 和 SandboxOffers 建立首購滿千折百、全館 95 折、兩件 9 折及滿兩千免運券。只在明確執行展示初始化且優惠已啟用時生效，沿用原權限、交易與稽核。新建活動至台北時間次年同日前一天 23:59，重跑不展延、不接手手動草稿、不重啟已暫停活動。保留原優惠碼和基準計數。未改資料表、受保護檔案或排程，一般啟動不補資料。
+
+mvn package 通過，334 通過、505 項需特定環境而跳過。另以隔離 MySQL／Redis 跑 SandboxOffersIntegrationTest、SandboxSeederV3IntegrationTest、PromotionIntegrationTest，初次缺模擬退款設定，補齊測試環境後 12 項通過。另開全新 MySQL／Redis／SeaweedFS 並啟用優惠跑 SandboxSeederIntegrationTest，2 項通過，重跑後確認啟用的活動共 3 筆自動、1 筆領券、原優惠碼 1 筆。展示站現有資料已經由後台補齊，未執行線上重建。待審查、分支驗證與自動發布，之後可在下次每日重建後核對。
 
 ## 2026-12-24 通知中心分類與共用帳號隔離
 
