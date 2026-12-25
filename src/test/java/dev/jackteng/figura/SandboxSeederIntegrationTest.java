@@ -34,6 +34,7 @@ import static org.junit.jupiter.api.Assertions.*;
 @EnabledIfEnvironmentVariable(named = "SHOP_IMAGES_INTEGRATION", matches = "true")
 class SandboxSeederIntegrationTest extends ShopIntegrationSupport {
     @Autowired SandboxSeeder seeder;
+    @Autowired dev.jackteng.figura.service.PreorderBatchService preorders;
     @Autowired dev.jackteng.figura.service.CalendarService calendar;
     @TempDir Path dir;
 
@@ -85,6 +86,27 @@ class SandboxSeederIntegrationTest extends ShopIntegrationSupport {
             assertEquals(List.of(0, 1, 2, 3, 4), jdbc.queryForList("SELECT position FROM product_image_gallery WHERE product_id=? ORDER BY position", Integer.class, product));
             assertEquals("MAIN", jdbc.queryForObject("SELECT g.image_type FROM product_image_cover c JOIN product_image_gallery g ON g.product_id=c.product_id AND g.image_id=c.image_id WHERE c.product_id=?", String.class, product));
         }
+        // Storefront filters and ordering must span the entire public catalog, including later pages.
+        var store = preorders.storefront(1, 12, "all", "deadline", "", "", null, null);
+        assertTrue(store.total() >= 64);
+        assertEquals(12, store.items().size());
+        assertFalse(store.brands().isEmpty());
+        assertFalse(store.works().isEmpty());
+        var more = preorders.storefront(2, 12, "all", "deadline", "", "", null, null);
+        assertTrue(more.items().stream().noneMatch(store.items()::contains));
+        var prices = preorders.storefront(1, 12, "all", "low", "", "", null, null);
+        var amounts = prices.items().stream().map(e -> e.batch().priceTwd()).toList();
+        assertEquals(amounts.stream().sorted().toList(), amounts);
+        var brand = store.brands().get(0);
+        var filtered = preorders.storefront(1, 12, "all", "high", brand.id(), "", 0, null);
+        assertTrue(filtered.total() > 0);
+        assertTrue(filtered.items().stream().allMatch(e -> e.brand().equals(brand.name())));
+        assertEquals(0, preorders.storefront(1, 12, "all", "latest", "", "", null, 0).total());
+        var sample = store.items().stream().filter(e -> e.concept() && e.thumbnailUrl() != null).findFirst().orElseThrow();
+        var view = new com.fasterxml.jackson.databind.ObjectMapper().findAndRegisterModules().valueToTree(sample);
+        assertEquals(sample.batch().id(), view.path("id").asText());
+        assertTrue(view.path("thumbnailUrl").asText().startsWith("/api/catalog/products/" + sample.batch().productId() + "/image/"));
+        assertFalse(view.has("paidQuantity") || view.has("heldQuantity") || view.has("capacity"));
         // Public JSON stays flat. The existing gallery endpoint serves the cover, never an object key.
         String from = java.time.YearMonth.now(java.time.ZoneId.of("Asia/Taipei")).toString();
         var calendarRows = calendar.publicCalendar(from, 6, null);

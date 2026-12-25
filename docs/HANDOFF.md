@@ -1,4 +1,9 @@
 # Figura（原 ELPSY Shop） 後端交接
+## 2026-12-25 預購情報與詳情頁
+
+PreorderBatchController 和 PreorderBatchService 為公開列表新增 storefront=true 選項，保留原列表與詳情格式。新模式以原有公開條件核對商品與款式，加入主檔品牌、作品、公開圖庫主圖連結及概念圖標記。依台北時間做截止與到貨分類，先篩選及排序再分頁，舊有訂單、配額、付款不變。未改資料表與受保護路徑。
+
+mvn package 通過，334 項通過、505 項因環境條件略過。另在全新 MySQL、Redis 和 SeaweedFS 執行 PreorderBatchIntegrationTest 及 SandboxSeederIntegrationTest，14 項全過，涵蓋原公開權限、分頁、品牌、價格、公開縮圖與欄位。待獨立審查與自動驗證，配合新版網頁驗收。
 ## 2026-12-25 公開行事曆商品縮圖
 
 DiscoveryController 的公開 JSON 行事曆改由 CalendarService.publicCalendar 回傳原有事件欄位與選填 thumbnailUrl。每批最多 500 個不重複商品，一次查詢公開商品目前圖庫的主圖，優先使用現有 320px 版本，沒有縮圖則使用主圖。無圖商品不影響事件。保留原有公開、個人 ICS 及日期規則，不更動資料、resources 或受保護路徑。

@@ -22,7 +22,8 @@ import java.util.*;
 public class PreorderBatchService {
     private static final ZoneOffset TAIPEI=ZoneOffset.ofHours(8);
     private static final String PUBLIC_WHERE="b.opened_at IS NOT NULL AND p.status='PUBLISHED' AND s.enabled=TRUE AND s.product_id=b.product_id";
-    private static final String PUBLIC_FROM=" FROM preorder_batch b JOIN catalog_product p ON p.id=b.product_id JOIN catalog_sku s ON s.id=b.sku_id WHERE "+PUBLIC_WHERE;
+    private static final String PUBLIC_JOINS=" FROM preorder_batch b JOIN catalog_product p ON p.id=b.product_id JOIN catalog_sku s ON s.id=b.sku_id ";
+    private static final String PUBLIC_FROM=PUBLIC_JOINS+" WHERE "+PUBLIC_WHERE;
     private final JdbcTemplate db; private final ObjectMapper json; private final FulfillmentMapper auth;
     private final CatalogMapper catalog; private final CatalogMasterService masters;
     private final PreorderOrderService orders; private final NotificationCapture notifications;
@@ -40,6 +41,77 @@ public class PreorderBatchService {
     @Transactional(readOnly=true) public Detail detail(String id){var batch=find(id,false);return new Detail(batch,db.query("SELECT * FROM preorder_batch_event WHERE batch_id=? ORDER BY created_at,request_id",events,id),db.query("SELECT * FROM preorder_schedule_event WHERE batch_id=? ORDER BY created_at,request_id",schedules,id));}
     private PublicBatch publicView(Batch b,LocalDateTime now){String status=b.status();if(status.equals("OPEN")&&!b.deadlineAt().toLocalDateTime().isAfter(now))status="EXPIRED";return new PublicBatch(b.id(),b.productId(),b.name(),b.description(),b.productTitle(),b.skuLabel(),b.priceTwd(),b.capacity()-b.heldQuantity()-b.paidQuantity(),b.deadlineAt(),b.arrivalFrom(),b.arrivalTo(),status,status.equals("OPEN")&&b.capacity()>b.heldQuantity()+b.paidQuantity(),b.paymentMode(),b.depositTwd(),b.balanceDays());}
     @Transactional(readOnly=true) public Page<PublicBatch> publicList(int page,int size){page(page,size);var at=now();return new Page<>(db.query("SELECT b.*"+PUBLIC_FROM+" ORDER BY b.created_at DESC,b.id DESC LIMIT ? OFFSET ?",batches,size,(page-1)*size).stream().map(b->publicView(b,at)).toList(),page,size,db.queryForObject("SELECT COUNT(*)"+PUBLIC_FROM,Long.class));}
+    public record StoreItem(@com.fasterxml.jackson.annotation.JsonUnwrapped PublicBatch batch,
+                            String brand, String work, String thumbnailUrl, boolean concept) {}
+    public record Option(String id, String name) {}
+    public record StorePage(List<StoreItem> items, int page, int pageSize, long total,
+                            List<Option> brands, List<Option> works) {}
+
+    /** Apply filters to all public batches before paging. Keep the legacy endpoint and its ordering intact. */
+    @Transactional(readOnly=true)
+    public StorePage storefront(int page, int size, String tab, String sort, String brand, String work,
+                                Integer min, Integer max) {
+        page(page, size);
+        if (!brand.isEmpty()) uuid(brand);
+        if (!work.isEmpty()) uuid(work);
+        if ((min != null && min < 0) || (max != null && max < 0) || (min != null && max != null && min > max))
+            throw fail(400, "價格範圍不正確");
+        var at = now();
+        var params = new HashMap<String, Object>();
+        params.put("at", at);
+        params.put("today", at.toLocalDate());
+        params.put("soon", at.toLocalDate().plusDays(8));
+        params.put("arrival", at.toLocalDate().plusDays(30));
+        params.put("limit", size);
+        params.put("offset", (page - 1) * size);
+        String open = "(b.status='OPEN' AND b.deadline_at>:at)";
+        String available = "(" + open + " AND b.capacity>b.held_quantity+b.paid_quantity)";
+        String where = switch (tab) {
+            case "all" -> "";
+            case "ending" -> " AND " + available + " AND b.deadline_at<:soon";
+            case "arriving" -> " AND b.arrival_from<=:arrival AND b.arrival_to>=:today";
+            case "closed" -> " AND NOT " + open;
+            default -> throw fail(400, "預購分類不正確");
+        };
+        if (!brand.isEmpty()) { where += " AND p.brand_id=:brand"; params.put("brand", brand); }
+        if (!work.isEmpty()) { where += " AND p.work_id=:work"; params.put("work", work); }
+        if (min != null) { where += " AND b.price_twd>=:min"; params.put("min", min); }
+        if (max != null) { where += " AND b.price_twd<=:max"; params.put("max", max); }
+        String order = switch (sort) {
+            case "deadline" -> available + " DESC, " + open + " DESC, b.deadline_at";
+            case "latest" -> "b.opened_at DESC";
+            case "low" -> "b.price_twd";
+            case "high" -> "b.price_twd DESC";
+            default -> throw fail(400, "排序方式不正確");
+        };
+        String joins = """
+                 JOIN catalog_brand br ON br.id=p.brand_id
+                 LEFT JOIN catalog_work w ON w.id=p.work_id
+                """;
+        String covers = """
+                 LEFT JOIN product_image_cover c ON c.product_id=p.id
+                 LEFT JOIN product_image_gallery g ON g.product_id=p.id AND g.image_id=c.image_id
+                 LEFT JOIN product_image_variant v ON v.image_id=g.image_id AND v.width=320
+                """;
+        var sql = new org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate(db);
+        var items = sql.query("SELECT b.*, br.name brand_name, w.name work_name, p.content_origin, g.image_id, v.width"
+                + PUBLIC_JOINS + joins + covers + " WHERE " + PUBLIC_WHERE + where
+                + " ORDER BY " + order + ", b.id LIMIT :limit OFFSET :offset", params, (r, n) -> {
+            var batch = publicView(batches.mapRow(r, n), at);
+            String image = r.getString("image_id");
+            String url = image == null ? null : "/api/catalog/products/" + batch.productId() + "/image/" + image
+                    + (r.getInt("width") == 320 ? "?width=320" : "");
+            return new StoreItem(batch, r.getString("brand_name"), r.getString("work_name"), url,
+                    "AI_CONCEPT".equals(r.getString("content_origin")));
+        });
+        long total = sql.queryForObject("SELECT COUNT(*)" + PUBLIC_FROM + where, params, Long.class);
+        var facets = PUBLIC_JOINS + joins + " WHERE " + PUBLIC_WHERE;
+        RowMapper<Option> option = (r, n) -> new Option(r.getString(1), r.getString(2));
+        var brands = db.query("SELECT DISTINCT br.id,br.name" + facets + " ORDER BY br.name,br.id", option);
+        var works = db.query("SELECT DISTINCT w.id,w.name" + facets + " AND w.id IS NOT NULL ORDER BY w.name,w.id", option);
+        return new StorePage(items, page, size, total, brands, works);
+    }
+
     @Transactional(readOnly=true) public PublicBatch publicDetail(String id){uuid(id);var rows=db.query("SELECT b.*"+PUBLIC_FROM+" AND b.id=?",batches,id);if(rows.isEmpty())throw fail(404,"找不到預購批次，可能尚未開放或商品已下架");return publicView(rows.get(0),now());}
     private String encode(Object value){try{return json.writeValueAsString(value);}catch(Exception e){throw new IllegalStateException(e);}}
     private String fingerprint(Object value){try{return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(encode(value).getBytes(StandardCharsets.UTF_8)));}catch(Exception e){throw new IllegalStateException(e);}}
