@@ -40,12 +40,14 @@ public class CheckoutService {
     private final ShippingService shipping;
     private final PickupCatalog pickupCatalog;
     private final com.fasterxml.jackson.databind.ObjectMapper json;
+    private final InvoiceService invoices;
     private final PromotionService promotions;
     @org.springframework.beans.factory.annotation.Autowired private LoyaltyService loyalty;
 
     public CheckoutService(ShoppingService shopping, ShoppingMapper shoppingMapper, CatalogMapper catalog, CatalogMasterService masters,
                            OrderService orders, PreorderOrderService preorders, JdbcTemplate db, ShippingService shipping, PickupCatalog pickupCatalog,
-                           com.fasterxml.jackson.databind.ObjectMapper json, PromotionService promotions) {
+                           com.fasterxml.jackson.databind.ObjectMapper json, PromotionService promotions, InvoiceService invoices) {
+        this.invoices = invoices;
         this.pickupCatalog = pickupCatalog;
         this.shopping = shopping; this.shoppingMapper = shoppingMapper; this.catalog = catalog; this.masters = masters;
         this.orders = orders; this.preorders = preorders; this.db = db; this.shipping = shipping; this.json = json; this.promotions = promotions;
@@ -216,7 +218,8 @@ public class CheckoutService {
                 + (legacy ? "" : "|" + in.method() + "|" + in.strategy() + "|" + Objects.toString(in.pickupStoreId(), ""))
                 + (in.codes().isEmpty() && in.coupons().isEmpty() ? "" : "|codes=" + String.join(",", in.codes()) + "|coupons=" + String.join(",", in.coupons()))
                 + (in.points() == 0 && in.credit() == 0 ? "" : "|points=" + in.points() + "|credit=" + in.credit())
-                + (direct == null ? "" : "|direct=" + direct.key()));
+                + (direct == null ? "" : "|direct=" + direct.key())
+                + (in.invoice() == null ? "" : "|invoice=" + sha256(invoices.choiceKey(in.invoice()))));
         var prior = db.queryForList("SELECT id, fingerprint FROM checkout_group WHERE customer_id=? AND request_id=?", customer, in.requestId());
         if (!prior.isEmpty()) {
             if (!fingerprint.equals(prior.get(0).get("fingerprint"))) throw fail(HttpStatus.CONFLICT, "操作編號已用於不同內容，請核對訂單");
@@ -289,6 +292,9 @@ public class CheckoutService {
         destination.put("recipientName", address.getRecipientName()); destination.put("phone", address.getPhone());
         if (pickup == null) { destination.put("postalCode", address.getPostalCode()); destination.put("city", address.getCity()); destination.put("district", address.getDistrict()); destination.put("street", address.getStreet()); }
         else { destination.put("storeBrand", pickup.brandName()); destination.put("storeId", pickup.storeId()); destination.put("storeName", pickup.label()); destination.put("storeAddress", pickup.address()); destination.put("test", true); }
+        // The immutable original group survives warehouse merges. Never expose this private
+        // part through delivery views, labels or the destination of a merged shipment.
+        destination.put(InvoiceService.BUYER, invoices.atCheckout(customer, in.invoice()));
         String encoded;
         try { encoded = json.writeValueAsString(destination); } catch (Exception e) { throw new IllegalStateException(e); }
         for (var sh : quote.shipments()) {

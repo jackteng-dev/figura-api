@@ -1,6 +1,7 @@
 package dev.jackteng.figura.service;
 
 import dev.jackteng.figura.dto.FinancePayloads.*;
+import dev.jackteng.figura.dto.CheckoutPayloads.InvoiceChoice;
 import dev.jackteng.figura.pojo.CustomUserDetails;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -16,6 +17,11 @@ public class InvoiceService {
     private final FinanceSupport ops;private final JdbcTemplate db;private final InvoiceProvider provider;private final boolean enabled,auto;
     public InvoiceService(FinanceSupport ops,InvoiceProvider provider,@Value("${shop.finance.enabled:false}") boolean enabled,
             @Value("${shop.invoices.auto-issue:false}") boolean auto) {this.ops=ops;db=ops.db;this.provider=provider;this.enabled=enabled;this.auto=auto;}
+    // A public sandbox can demonstrate preferences independently of payment/accounting.
+    // An explicitly disabled finance switch still takes precedence.
+    @Value("${shop.finance.enabled:${SHOP_SANDBOX_MODE:false}}")
+    private boolean sandboxProfiles;
+    static final String BUYER = "_checkoutBuyer";
     private void enabled() {if(!enabled)throw fail(404,"模擬財務未啟用");}
     private static String table(String kind) {return switch(kind){case "STOCK"->"customer_order";case "PREORDER"->"preorder_order";default->throw fail(400,"訂單類型不正確");};}
     /** No lock escalation after an invoice lock; all staff operations follow the same order as refunds. */
@@ -32,7 +38,8 @@ public class InvoiceService {
         p.put("type",r.get("type"));p.put("carrierType",r.get("carrier_type"));p.put("carrierId",r.get("carrier_id"));p.put("taxId",r.get("tax_id"));p.put("companyName",r.get("company_name"));p.put("donationCode",r.get("donation_code"));p.put("version",r.get("version"));return mock(p);
     }
     @Transactional(isolation=Isolation.READ_COMMITTED) public Map<String,Object> profile(String customer,Profile in) {
-        enabled();var p=InvoiceRules.profile(in,customer);ops.customer(customer);
+        if (!sandboxProfiles) enabled();
+        var p=InvoiceRules.profile(in,customer);ops.customer(customer);
         var rows=db.queryForList("SELECT version FROM customer_invoice_profile WHERE customer_id=? FOR UPDATE",customer);
         int v=rows.isEmpty()?0:(int)num(rows.get(0).get("version"));if(v!=in.expectedVersion())throw fail(409,"發票設定已變更，請重新核對");
         if(v==0)db.update("INSERT INTO customer_invoice_profile(customer_id,type,carrier_type,carrier_id,tax_id,company_name,donation_code) VALUES(?,?,?,?,?,?,?)",customer,p.get("type"),p.get("carrierType"),p.get("carrierId"),p.get("taxId"),p.get("companyName"),p.get("donationCode"));
@@ -56,11 +63,43 @@ public class InvoiceService {
                 String.class,status,status,from==null?null:local(from),from==null?null:local(from),to==null?null:local(to),to==null?null:local(to),q,q,q,q).stream().map(this::detail).toList();
     }
     private String existing(String kind,String id) {var rows=db.queryForList("SELECT id FROM invoice WHERE order_kind=? AND order_id=?",String.class,kind,id);return rows.isEmpty()?null:rows.get(0);}
+    String choiceKey(InvoiceChoice choice) { return ops.encode(choice); }
+
+    private Map<String,Object> currentBuyer(String customer) {
+        var buyer=profile(customer);
+        buyer.remove("mock");
+        buyer.remove("label");
+        return buyer;
+    }
+
+    // The checkout already holds the customer lock. Called only after replay detection.
+    @Transactional(propagation=Propagation.MANDATORY)
+    public Map<String,Object> atCheckout(String customer, InvoiceChoice choice) {
+        if (choice==null) return currentBuyer(customer);
+        var buyer=InvoiceRules.profile(choice.profile(),customer);
+        if (choice.saveDefault()) profile(customer,choice.profile());
+        return buyer;
+    }
+
+    private Map<String,Object> orderBuyer(String kind,String id,String customer) {
+        String column=kind.equals("STOCK") ? "stock_order_id" : "preorder_order_id";
+        // shipment_item moves during merges. checkout_group_order and the original
+        // group_id remain fixed, including when several orders share one shipment.
+        var rows=db.queryForList("SELECT CAST(JSON_EXTRACT(s.destination,'$."+BUYER+"') AS CHAR CHARACTER SET utf8mb4) "
+                +"FROM checkout_group_order o JOIN shipment s ON s.group_id=o.group_id "
+                +"WHERE o."+column+"=? AND s.customer_id=? LIMIT 1",String.class,id,customer);
+        if (rows.isEmpty() || rows.get(0)==null) return currentBuyer(customer); // pre-feature / standalone
+        if (!(ops.decode(rows.get(0)) instanceof Map<?,?> data)) throw new IllegalStateException("Invalid checkout buyer");
+        var buyer=new LinkedHashMap<String,Object>();
+        data.forEach((key,value)->buyer.put((String)key,value));
+        return buyer;
+    }
+
     private String issueOrder(String kind,String id,Map<String,Object> order) {
         String existing=existing(kind,id);if(existing!=null)return existing;
         if(!"PAID".equals(order.get("status"))||(kind.equals("PREORDER")&&"DEPOSIT".equals(order.get("payment_mode"))&&!"PAID".equals(order.get("balance_status"))))throw fail(409,"訂單尚未全額付款，不能開立模擬發票");
         long total=num(order.get("subtotal_twd"))+num(order.get("shipping_twd"))-num(order.get("discount_twd"));
-        String customer=(String)order.get("customer_id");Map<String,Object> buyer=profile(customer);buyer.remove("mock");buyer.remove("label");
+        String customer=(String)order.get("customer_id");Map<String,Object> buyer=orderBuyer(kind,id,customer);
         String invoice=UUID.randomUUID().toString();long tax=InvoiceRules.tax(total);var issued=provider.issue(invoice,total,tax,buyer);
         if(!issued.mock()||!issued.provider().equals("MOCK")||!issued.number().matches("MK[0-9]{8}"))throw new IllegalStateException("Only mock invoice provider allowed");
         db.update("INSERT INTO invoice(id,order_kind,order_id,customer_id,buyer_snapshot,amount_twd,tax_twd,number) VALUES(?,?,?,?,?,?,?,?)",invoice,kind,id,customer,ops.encode(buyer),total,tax,issued.number());return invoice;

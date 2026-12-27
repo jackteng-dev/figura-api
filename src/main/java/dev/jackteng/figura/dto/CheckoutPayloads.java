@@ -54,6 +54,9 @@ public final class CheckoutPayloads {
         @JsonAnySetter public void unknown(String name, Object value) { throw new IllegalArgumentException("不支援的欄位"); }
     }
 
+    public record InvoiceChoice(@NotNull @Valid FinancePayloads.Profile profile, @NotNull Boolean saveDefault) {
+        @JsonAnySetter public void unknown(String name,Object value) { throw new IllegalArgumentException("不支援的欄位"); }
+    }
     public record Place(@NotBlank @Pattern(regexp = UUID) String requestId,
                         // 購物車結帳必填（≥1）；直接購買（direct）時省略或為 0
                         @Min(0) Integer cartVersion,
@@ -69,7 +72,7 @@ public final class CheckoutPayloads {
                         @Size(max = 3) List<@Pattern(regexp = UUID) String> couponIds,
                         @Min(0) @Max(99999999) Long pointsToUse,
                         @Min(0) @Max(99999999) Long creditToUse,
-                        @Valid Direct direct, @Valid PickupContact pickupContact) {
+                        @Valid Direct direct, @Valid PickupContact pickupContact, @Valid InvoiceChoice invoice) {
         // 舊版超取指令仍可帶本人地址及版本重試。新格式只接受超取聯絡人，兩者互斥。
         @AssertTrue @com.fasterxml.jackson.annotation.JsonIgnore
         public boolean isDestinationValid() {

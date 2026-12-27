@@ -123,7 +123,7 @@ public class WarehouseService {
         int fee = Math.min(fees, ShippingService.fee(method, goods));   // 只會變少，不會多收
         String id = UUID.randomUUID().toString();
         db.update("INSERT INTO shipment(id,customer_id,group_id,method,strategy,destination,fee_twd,goods_twd,held_at,storage_until) VALUES(?,?,NULL,?,'COMBINED',?,?,?,?,?)",
-                id, customer, first.get("method"), first.get("destination"), fee, goods, held ? heldFrom : null, held ? heldUntil : null);
+                id, customer, first.get("method"), encode(dest), fee, goods, held ? heldFrom : null, held ? heldUntil : null);
         for (var s : rows) db.update("DELETE FROM shipment_item WHERE shipment_id=?", s.get("id"));
         int pos = 0;
         for (var it : items) db.update("INSERT INTO shipment_item(shipment_id,position,stock_order_id,preorder_order_id) VALUES(?,?,?,?)", id, pos++, it.get("stock_order_id"), it.get("preorder_order_id"));
@@ -136,7 +136,7 @@ public class WarehouseService {
     }
     private static Object toLocal(Object v) { return v instanceof java.sql.Timestamp t ? t.toLocalDateTime() : v; }
     private Map<String, Object> destination(Map<String, Object> s) {
-        try { return json.readValue((String) s.get("destination"), new TypeReference<>() {}); } catch (Exception e) { throw new IllegalStateException(e); }
+        try { return ShipmentReader.deliveryOnly(json.readValue((String) s.get("destination"), new TypeReference<>() {})); } catch (Exception e) { throw new IllegalStateException(e); }
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)

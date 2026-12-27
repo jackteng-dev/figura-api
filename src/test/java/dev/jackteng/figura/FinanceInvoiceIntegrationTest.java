@@ -89,4 +89,47 @@ class FinanceInvoiceIntegrationTest extends FinanceIntegrationSupport {
         assertEquals(409,call(a,"POST",path+"/void",Map.of("requestId",uuid(),"expectedVersion",2,"note","舊版本")).getResponse().getStatus());
         assertEquals("VOIDED",data(ok(a,"POST",path+"/void",in,200)).path("current").path("status").asText());assertTrue(data(ok(a,"POST",path+"/void",in,200)).path("replayed").asBoolean());
     }
+    @Test void checkoutFreezesBothChildrenAndOnlySavesDefaultOnRequest() throws Exception {
+        var a=admin();var c=customer();var f=fixture(a,10,1000);var g=fixture(a,0,900);var b=batch(a,g,5,900,true);
+        ok(c,"PUT",f.cart(),Map.of("expectedVersion",cart(c).path("version").asInt(),"quantity",1),200);
+        ok(c,"PUT","/customer/cart/preorders/"+b.path("id").asText(),Map.of("expectedVersion",cart(c).path("version").asInt(),"quantity",1),200);
+        var q=data(ok(c,"GET","/customer/checkout/quote",null,200));
+        var body=new HashMap<String,Object>(Map.of("requestId",uuid(),"cartVersion",q.path("cartVersion").asInt(),
+                "addressId",newAddress(c),"addressVersion",1,"expectedTotalTwd",q.path("totalTwd").asLong()));
+        var profile=new HashMap<String,Object>(Map.of("expectedVersion",0,"type","COMPANY","carrierType","NONE",
+                "taxId","24536807","companyName","模擬訂購公司"));
+        String path="/customer/checkout", prefs="/customer/invoice-profile";
+        body.put("invoice",Map.of("profile",profile,"saveDefault",true));
+        ok(c,"POST",path,body,400);
+        assertEquals(0,count("SELECT COUNT(*) FROM checkout_group WHERE customer_id=?",c.id()));
+        profile.put("taxId","24536806");
+        profile.put("expectedVersion",1);
+        ok(c,"POST",path,body,409);
+        assertEquals(0,count("SELECT COUNT(*) FROM checkout_group WHERE customer_id=?",c.id()));
+        profile.put("expectedVersion",0);
+        var result=data(ok(c,"POST",path,body,200));
+        assertEquals(2,result.path("orders").size());
+        assertTrue(data(ok(c,"POST",path,body,200)).path("replayed").asBoolean());
+        assertEquals(1,data(ok(c,"GET",prefs,null,200)).path("version").asInt());
+        body.put("invoice",Map.of("profile",profile,"saveDefault",false));
+        ok(c,"POST",path,body,409);
+        ok(c,"PUT",prefs,Map.of("expectedVersion",1,"type","PERSONAL","carrierType","NONE"),200);
+        for(String shipment:jdbc.queryForList("SELECT id FROM shipment WHERE group_id=?",String.class,result.path("groupId").asText())) {
+            var detail=data(ok(a,"GET","/admin/shipments/"+shipment,null,200)).toString();
+            assertFalse(detail.contains("_checkoutBuyer")||detail.contains("24536806"));
+        }
+        for(var order:result.path("orders")){
+            String id=order.path("id").asText();
+            if(order.path("kind").asText().equals("STOCK"))pay(c,stock(c,id));else payPre(c,id);
+            assertEquals("模擬訂購公司",invoice(a,id).path("buyerSnapshot").path("companyName").asText());
+        }
+        var direct=Map.of("productId",f.product(),"skuId",f.sku(),"quantity",1);
+        var single=Map.of("requestId",uuid(),"direct",direct,"addressId",body.get("addressId"),"addressVersion",1,
+                "expectedTotalTwd",1120,"invoice",Map.of("profile",Map.of("expectedVersion",0,"type","DONATION","carrierType","NONE","donationCode","12345"),"saveDefault",false));
+        var oid=data(ok(c,"POST",path,single,200)).path("orders").get(0).path("id").asText();
+        pay(c,stock(c,oid));
+        assertEquals("12345",invoice(a,oid).path("buyerSnapshot").path("donationCode").asText());
+        assertEquals("PERSONAL",data(ok(c,"GET",prefs,null,200)).path("type").asText());
+        assertEquals(2,data(ok(c,"GET",prefs,null,200)).path("version").asInt());
+    }
 }

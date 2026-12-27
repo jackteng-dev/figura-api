@@ -1,4 +1,10 @@
 # Figura（原 ELPSY Shop） 後端交接
+## 2026-12-28 結帳發票快照
+
+CheckoutPayloads、CheckoutService、InvoiceService 接受選填 invoice.profile 及 saveDefault。只有明確勾選才依版本更新預設，驗證、子單、會員設定同交易，重送先核對原始指令。原始出貨單 destination 的私有欄位保存本次開票資料，依不可變 checkout_group_order 查詢，不追蹤會被合併的 shipment_item。ShipmentReader、WarehouseService 採配送白名單，出貨與標籤不回傳買受人。隱私刪除會覆蓋整份 destination。舊訂單缺快照時相容舊行為。若回退程式，須保留配送欄位白名單，以免舊版直接輸出完整 JSON。
+
+公開沙盒未指定 finance 時可儲存模擬發票偏好，明確停用仍優先，沒有開啟自動開票、對帳或真實金流。未動 schema 或受保護檔。JDK 21 mvn package 337 通過、508 略過。本機 Docker 無回應，新 FinanceInvoiceIntegrationTest 混合訂單、變更預設、重播、回滾與出貨資料隔離待分支隔離驗證與獨立審查。
+
 ## 2026-12-27 台灣超商門市資料與每週更新
 
 PickupCatalog、CheckoutController 及 CheckoutService 由主機提供 OSM 門市快取。支援壓縮目錄與單店確認，以內容版本防止下單前換址，原訂單快照不變。無物流商建單或實際寄送。更新程式與排程見 tools/pickup/README.md。同步資料留在 Git 外。未改受保護路徑、資料庫及既有發布流程。

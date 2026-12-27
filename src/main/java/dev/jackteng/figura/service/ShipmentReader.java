@@ -94,6 +94,13 @@ public class ShipmentReader {
         return new String[]{"WAITING", null};
     }
 
+    // Allow-list only delivery fields. A group may contain a private billing snapshot.
+    static Map<String,Object> deliveryOnly(Map<String,Object> raw) {
+        raw.keySet().retainAll(Set.of("type","recipientName","phone","postalCode","city","district","street",
+                "storeBrand","storeId","storeName","storeAddress","test","anonymized"));
+        return raw;
+    }
+
     Shipment view(Map<String, Object> s) {
         String id = (String) s.get("id");
         var members = members(id); var st = s.get("merged_into") != null ? new String[]{"MERGED", null} : status(members);
@@ -106,7 +113,7 @@ public class ShipmentReader {
         if (tracking == null) tracking = trackingOf(members);
         return new Shipment(id, (String) s.get("method"), (String) s.get("method_name"), (String) s.get("strategy"), ((Number) s.get("fee_twd")).intValue(),
                 ((Number) s.get("goods_twd")).longValue(), st[0], st[1], (String) s.get("carrier"), tracking, time(shipped), time(delivered),
-                destination, members.stream().map(m -> new ShipmentOrder(m.kind(), m.id(), m.title(), m.status(), m.fulfillment())).toList(),
+                deliveryOnly(destination), members.stream().map(m -> new ShipmentOrder(m.kind(), m.id(), m.title(), m.status(), m.fulfillment())).toList(),
                 ((Number) s.get("version")).intValue(), time(s.get("created_at")), (String) s.get("merged_into"), time(s.get("held_at")), time(s.get("storage_until")));
     }
     private Object firstTime(List<Member> members, String column, boolean min) {
