@@ -21,7 +21,9 @@ class FulfillmentBatchIntegrationTest extends FinanceIntegrationSupport {
         var pick=data(ok(a,"GET",path+"/pick-list",null,200));assertTrue(pick.path("mock").asBoolean());assertEquals(2,pick.path("skus").get(0).path("quantity").asLong());assertEquals(sid,pick.path("shipments").get(0).path("shipmentId").asText());
         // Only our private test destination is changed to verify HTML escaping.
         jdbc.update("UPDATE shipment SET destination=JSON_SET(destination,'$.recipientName',?) WHERE id=?","<script>alert(1)</script>",sid);
+        assertTrue(jdbc.queryForObject("SELECT destination FROM shipment WHERE id=?",String.class,sid).contains("_checkoutBuyer"));
         var labels=ok(a,"GET",path+"/labels",null,200);String html=text(labels);
+        assertFalse(html.contains("_checkoutBuyer")||html.contains("carrierType"));
         assertTrue(html.contains("模擬物流標籤，非真實託運單"));assertFalse(html.contains("<script>"));assertTrue(html.contains("&lt;script&gt;"));assertEquals("no-store",labels.getResponse().getHeader("Cache-Control"));
         assertTrue(text(ok(a,"GET",path+"/export.csv",null,200)).contains("模擬"));
         var picking=status(1,"PICKING");assertEquals("PICKING",data(ok(a,"POST",path+"/status",picking,200)).path("current").path("status").asText());

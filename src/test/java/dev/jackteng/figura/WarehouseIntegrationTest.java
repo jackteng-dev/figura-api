@@ -54,7 +54,10 @@ class WarehouseIntegrationTest extends ShopIntegrationSupport {
         pay(c, o1); pay(c, o2);
         JsonNode s1 = order(c, o1).path("shipment"), s2 = order(c, o2).path("shipment");
         assertEquals(120, s1.path("feeTwd").asInt()); assertEquals(120, s2.path("feeTwd").asInt());
+        // Different private buyers must not prevent a merge or appear in the merged destination.
+        jdbc.update("UPDATE shipment SET destination=JSON_SET(destination,'$._checkoutBuyer',JSON_OBJECT('companyName',?)) WHERE id=?","BILLING_ONLY",s1.path("id").asText());
         var list = mine(c);
+        assertFalse(list.toString().contains("BILLING_ONLY"));
         assertEquals(2, list.path("total").asInt()); assertTrue(find(list, s1.path("id").asText()).path("mergeable").asBoolean());
 
         // 舊版本拒絕；正確版本合併
@@ -64,6 +67,9 @@ class WarehouseIntegrationTest extends ShopIntegrationSupport {
         var body = Map.of("requestId", request, "shipments", List.of(ref(s1), ref(s2)));
         var merged = data(ok(c, "POST", "/customer/shipments/merge", body, 200));
         var ns = merged.path("shipment").path("shipment");
+        assertFalse(merged.toString().contains("_checkoutBuyer"));
+        assertFalse(jdbc.queryForObject("SELECT destination FROM shipment WHERE id=?",String.class,ns.path("id").asText()).contains("_checkoutBuyer"));
+        assertTrue(jdbc.queryForObject("SELECT destination FROM shipment WHERE id=?",String.class,s1.path("id").asText()).contains("BILLING_ONLY"));
         assertEquals("READY", ns.path("status").asText()); assertEquals(2, ns.path("orders").size()); assertEquals("COMBINED", ns.path("strategy").asText());
         assertEquals(120, ns.path("feeTwd").asInt(), "合併後 2000 元仍未達免運，只收一次 120");
         var adj = merged.path("adjustment");

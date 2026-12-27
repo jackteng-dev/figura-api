@@ -100,6 +100,9 @@ class FinanceInvoiceIntegrationTest extends FinanceIntegrationSupport {
                 "taxId","24536807","companyName","模擬訂購公司"));
         String path="/customer/checkout", prefs="/customer/invoice-profile";
         body.put("invoice",Map.of("profile",profile,"saveDefault",true));
+        profile.put("ownerId",c.id());
+        ok(c,"POST",path,body,400);
+        profile.remove("ownerId");
         ok(c,"POST",path,body,400);
         assertEquals(0,count("SELECT COUNT(*) FROM checkout_group WHERE customer_id=?",c.id()));
         profile.put("taxId","24536806");
@@ -107,6 +110,10 @@ class FinanceInvoiceIntegrationTest extends FinanceIntegrationSupport {
         ok(c,"POST",path,body,409);
         assertEquals(0,count("SELECT COUNT(*) FROM checkout_group WHERE customer_id=?",c.id()));
         profile.put("expectedVersion",0);
+        body.put("expectedTotalTwd",1);
+        ok(c,"POST",path,body,409);
+        assertEquals(0,data(ok(c,"GET",prefs,null,200)).path("version").asInt());
+        body.put("expectedTotalTwd",q.path("totalTwd").asLong());
         var result=data(ok(c,"POST",path,body,200));
         assertEquals(2,result.path("orders").size());
         assertTrue(data(ok(c,"POST",path,body,200)).path("replayed").asBoolean());

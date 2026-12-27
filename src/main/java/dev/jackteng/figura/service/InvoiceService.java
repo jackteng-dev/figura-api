@@ -22,6 +22,7 @@ public class InvoiceService {
     @Value("${shop.finance.enabled:${SHOP_SANDBOX_MODE:false}}")
     private boolean sandboxProfiles;
     static final String BUYER = "_checkoutBuyer";
+    private boolean profilesEnabled() { return enabled || sandboxProfiles; }
     private void enabled() {if(!enabled)throw fail(404,"模擬財務未啟用");}
     private static String table(String kind) {return switch(kind){case "STOCK"->"customer_order";case "PREORDER"->"preorder_order";default->throw fail(400,"訂單類型不正確");};}
     /** No lock escalation after an invoice lock; all staff operations follow the same order as refunds. */
@@ -33,12 +34,12 @@ public class InvoiceService {
     }
     @Transactional(readOnly=true) public Map<String,Object> profile(String customer) {
         var rows=db.queryForList("SELECT * FROM customer_invoice_profile WHERE customer_id=?",customer);
-        if(rows.isEmpty()) {var p=new LinkedHashMap<String,Object>();p.put("type","PERSONAL");p.put("carrierType","NONE");p.put("version",0);return mock(p);}
+        if(rows.isEmpty()) {var p=new LinkedHashMap<String,Object>();p.put("type","PERSONAL");p.put("carrierType","NONE");p.put("version",0);p.put("writable",profilesEnabled());return mock(p);}
         var r=rows.get(0);var p=new LinkedHashMap<String,Object>();
-        p.put("type",r.get("type"));p.put("carrierType",r.get("carrier_type"));p.put("carrierId",r.get("carrier_id"));p.put("taxId",r.get("tax_id"));p.put("companyName",r.get("company_name"));p.put("donationCode",r.get("donation_code"));p.put("version",r.get("version"));return mock(p);
+        p.put("type",r.get("type"));p.put("carrierType",r.get("carrier_type"));p.put("carrierId",r.get("carrier_id"));p.put("taxId",r.get("tax_id"));p.put("companyName",r.get("company_name"));p.put("donationCode",r.get("donation_code"));p.put("version",r.get("version"));p.put("writable",profilesEnabled());return mock(p);
     }
     @Transactional(isolation=Isolation.READ_COMMITTED) public Map<String,Object> profile(String customer,Profile in) {
-        if (!sandboxProfiles) enabled();
+        if (!profilesEnabled()) enabled();
         var p=InvoiceRules.profile(in,customer);ops.customer(customer);
         var rows=db.queryForList("SELECT version FROM customer_invoice_profile WHERE customer_id=? FOR UPDATE",customer);
         int v=rows.isEmpty()?0:(int)num(rows.get(0).get("version"));if(v!=in.expectedVersion())throw fail(409,"發票設定已變更，請重新核對");
@@ -69,13 +70,19 @@ public class InvoiceService {
         var buyer=profile(customer);
         buyer.remove("mock");
         buyer.remove("label");
+        buyer.remove("writable");
         return buyer;
     }
 
     // The checkout already holds the customer lock. Called only after replay detection.
     @Transactional(propagation=Propagation.MANDATORY)
     public Map<String,Object> atCheckout(String customer, InvoiceChoice choice) {
+        if (!profilesEnabled()) {
+            if (choice!=null) enabled(); // reject rather than persist billing when disabled
+            return null;
+        }
         if (choice==null) return currentBuyer(customer);
+        // A one-off choice never writes the profile, so only an opt-in write checks its version.
         var buyer=InvoiceRules.profile(choice.profile(),customer);
         if (choice.saveDefault()) profile(customer,choice.profile());
         return buyer;

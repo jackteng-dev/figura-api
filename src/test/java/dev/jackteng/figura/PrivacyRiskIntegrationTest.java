@@ -96,10 +96,14 @@ class PrivacyRiskIntegrationTest extends FinanceIntegrationSupport {
         assertEquals(0,count("SELECT COUNT(*) FROM customer_address WHERE customer_id=? AND deleted=FALSE",c.id()));
         assertEquals("",jdbc.queryForObject("SELECT street FROM customer_address WHERE id=?",String.class,address));
         assertEquals(1,count("SELECT COUNT(*) FROM customer_retention WHERE customer_id=?",c.id()));
+        String parent=uuid(),source=uuid();
+        for(String sid:List.of(parent,source)) jdbc.update("INSERT INTO shipment(id,customer_id,method,strategy,destination,fee_twd,goods_twd) VALUES(?,?,'HOME','SPLIT',JSON_OBJECT('_checkoutBuyer',JSON_OBJECT('companyName','BILLING_ONLY')),0,100)",sid,c.id());
+        jdbc.update("UPDATE shipment SET merged_into=? WHERE id=?",parent,source);
         // Retained order snapshot stays until retention expires, then the worker anonymizes it.
         assertNotEquals("已刪除會員",jdbc.queryForObject("SELECT recipient_name FROM customer_order WHERE id=?",String.class,order.path("id").asText()));
         jdbc.update("UPDATE customer_retention SET retention_until=CURRENT_DATE-INTERVAL 1 DAY WHERE customer_id=?",c.id());
         assertTrue(privacy.anonymizeRetained(c.id()));assertFalse(privacy.anonymizeRetained(c.id()));
+        assertEquals(0,jdbc.queryForObject("SELECT COUNT(*) FROM shipment WHERE customer_id=? AND JSON_CONTAINS_PATH(destination,'one','$._checkoutBuyer')",Integer.class,c.id()));
         assertEquals("已刪除會員",jdbc.queryForObject("SELECT recipient_name FROM customer_order WHERE id=?",String.class,order.path("id").asText()));
         // The old session no longer works.
         ok(c,"GET","/customer/privacy/consents",null,401);

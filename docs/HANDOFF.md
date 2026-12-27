@@ -1,4 +1,8 @@
 # Figura（原 ELPSY Shop） 後端交接
+## 2026-12-28 發票與配送隔離補強
+
+profile 回傳 writable，停用環境拒收 invoice 並保持舊結帳可用。驗證移到重送判斷後，僅儲存預設要核對版本。補測合併、顧客與員工讀取、標籤、保留期滿清除、金額錯誤交易回滾。mvn package 337 通過、508 略過。未修改受保護路徑。待新版隔離驗證及審查。
+
 ## 2026-12-28 結帳發票快照
 
 CheckoutPayloads、CheckoutService、InvoiceService 接受選填 invoice.profile 及 saveDefault。只有明確勾選才依版本更新預設，驗證、子單、會員設定同交易，重送先核對原始指令。原始出貨單 destination 的私有欄位保存本次開票資料，依不可變 checkout_group_order 查詢，不追蹤會被合併的 shipment_item。ShipmentReader、WarehouseService 採配送白名單，出貨與標籤不回傳買受人。隱私刪除會覆蓋整份 destination。舊訂單缺快照時相容舊行為。若回退程式，須保留配送欄位白名單，以免舊版直接輸出完整 JSON。

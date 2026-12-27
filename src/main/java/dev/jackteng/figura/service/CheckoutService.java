@@ -225,6 +225,7 @@ public class CheckoutService {
             if (!fingerprint.equals(prior.get(0).get("fingerprint"))) throw fail(HttpStatus.CONFLICT, "操作編號已用於不同內容，請核對訂單");
             return current(customer, (String) prior.get(0).get("id"), true);
         }
+        var buyer = invoices.atCheckout(customer, in.invoice());
         if (direct == null) {
             Integer version = shoppingMapper.cartVersion(customer);
             if (version == null || version.intValue() != cartVersion) throw fail(HttpStatus.CONFLICT, "購物車已變更，請重新核對");
@@ -294,7 +295,7 @@ public class CheckoutService {
         else { destination.put("storeBrand", pickup.brandName()); destination.put("storeId", pickup.storeId()); destination.put("storeName", pickup.label()); destination.put("storeAddress", pickup.address()); destination.put("test", true); }
         // The immutable original group survives warehouse merges. Never expose this private
         // part through delivery views, labels or the destination of a merged shipment.
-        destination.put(InvoiceService.BUYER, invoices.atCheckout(customer, in.invoice()));
+        if (buyer != null) destination.put(InvoiceService.BUYER, buyer);
         String encoded;
         try { encoded = json.writeValueAsString(destination); } catch (Exception e) { throw new IllegalStateException(e); }
         for (var sh : quote.shipments()) {

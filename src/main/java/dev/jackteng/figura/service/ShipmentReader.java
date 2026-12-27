@@ -96,9 +96,10 @@ public class ShipmentReader {
 
     // Allow-list only delivery fields. A group may contain a private billing snapshot.
     static Map<String,Object> deliveryOnly(Map<String,Object> raw) {
-        raw.keySet().retainAll(Set.of("type","recipientName","phone","postalCode","city","district","street",
+        var delivery = new LinkedHashMap<>(raw);
+        delivery.keySet().retainAll(Set.of("type","recipientName","phone","postalCode","city","district","street",
                 "storeBrand","storeId","storeName","storeAddress","test","anonymized"));
-        return raw;
+        return delivery;
     }
 
     Shipment view(Map<String, Object> s) {
