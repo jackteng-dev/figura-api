@@ -48,11 +48,17 @@ public final class CheckoutPayloads {
         public String key() { return preorder() ? "B:" + batchId + ":" + quantity : "S:" + productId + ":" + skuId + ":" + quantity; }
     }
 
+    public record PickupContact(
+            @NotBlank @Size(max = 80) @Pattern(regexp = "[\\p{L}\\p{M} .·・'’-]+") String recipientName,
+            @NotNull @Pattern(regexp = "09[0-9]{8}") String phone) {
+        @JsonAnySetter public void unknown(String name, Object value) { throw new IllegalArgumentException("不支援的欄位"); }
+    }
+
     public record Place(@NotBlank @Pattern(regexp = UUID) String requestId,
                         // 購物車結帳必填（≥1）；直接購買（direct）時省略或為 0
                         @Min(0) Integer cartVersion,
-                        @NotBlank @Pattern(regexp = UUID) String addressId,
-                        @NotNull @Min(1) Integer addressVersion,
+                        @Pattern(regexp = UUID) String addressId,
+                        @Min(1) Integer addressVersion,
                         @NotNull @Min(0) Long expectedTotalTwd,
                         // Phase 5：省略＝宅配、分開寄。超商取貨需選測試門市；金額（含運費）以 expectedTotalTwd 核對
                         @Pattern(regexp = "HOME|CVS") String shippingMethod,
@@ -63,7 +69,15 @@ public final class CheckoutPayloads {
                         @Size(max = 3) List<@Pattern(regexp = UUID) String> couponIds,
                         @Min(0) @Max(99999999) Long pointsToUse,
                         @Min(0) @Max(99999999) Long creditToUse,
-                        @Valid Direct direct) {
+                        @Valid Direct direct, @Valid PickupContact pickupContact) {
+        // 舊版超取指令仍可帶本人地址及版本重試。新格式只接受超取聯絡人，兩者互斥。
+        @AssertTrue @com.fasterxml.jackson.annotation.JsonIgnore
+        public boolean isDestinationValid() {
+            boolean cvs = "CVS".equals(method());
+            if (cvs ? pickupStoreId == null || pickupStoreId.isBlank() : pickupStoreId != null) return false;
+            return pickupContact == null ? addressId != null && addressVersion != null
+                    : cvs && addressId == null && addressVersion == null;
+        }
         @JsonAnySetter public void unknown(String name, Object value) { throw new IllegalArgumentException("不支援的欄位"); }
         public String method() { return shippingMethod == null ? "HOME" : shippingMethod; }
         public String strategy() { return deliveryStrategy == null ? "SPLIT" : deliveryStrategy; }

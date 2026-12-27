@@ -78,6 +78,13 @@ public class PreorderOrderService {
  @Transactional(isolation=Isolation.READ_COMMITTED) public Applied place(String customer,Place in,int shippingTwd,long discountTwd){
   return place(customer,in,shippingTwd,discountTwd,false);}
  private Applied place(String customer,Place in,int shippingTwd,long discountTwd,boolean legacy){
+  return place(customer,in,shippingTwd,discountTwd,legacy,null);
+ }
+ @Transactional(propagation=org.springframework.transaction.annotation.Propagation.MANDATORY)
+ Applied placeForCheckout(String customer,Place in,int shippingTwd,long discountTwd,dev.jackteng.figura.pojo.CustomerAddress pickup){
+  return place(customer,in,shippingTwd,discountTwd,false,pickup);
+ }
+ private Applied place(String customer,Place in,int shippingTwd,long discountTwd,boolean legacy,dev.jackteng.figura.pojo.CustomerAddress pickup){
   owner(customer,true);String fingerprint=hash(List.of("PLACE",in.batchId(),in.quantity(),in.addressId(),in.addressVersion(),in.expectedSubtotalTwd()));var old=replay(customer,in.requestId(),fingerprint);if(old!=null)return old;
   // 舊版直接預購（原價、免運、不套優惠）：新客戶端改走統一結帳的 direct；關閉後只允許重送既有操作
   if(legacy&&!legacyDirect)throw fail(410,"此下單方式已停用，請重新整理後由結帳頁下單");
@@ -89,10 +96,10 @@ public class PreorderOrderService {
   int quantity=in.quantity(),price=number(b,"price_twd");long subtotal=(long)price*quantity;
   if(in.expectedSubtotalTwd()!=subtotal)throw fail(409,"預購金額已變更，請重新核對");
   if(quantity>number(b,"capacity")-number(b,"held_quantity")-number(b,"paid_quantity"))throw fail(409,"批次配額不足，請減少數量或重新核對");
-  var address=shopping.address(in.addressId());if(address==null||!customer.equals(address.getCustomerId())||address.isDeleted())throw fail(404,"找不到本人地址");if(address.getVersion()!=in.addressVersion())throw fail(409,"地址已變更，請重新核對");
+  var address=pickup==null?shopping.address(in.addressId()):pickup;if(address==null||!customer.equals(address.getCustomerId())||address.isDeleted())throw fail(404,"找不到本人地址");if(address.getVersion()!=in.addressVersion())throw fail(409,"地址已變更，請重新核對");
   var shipping=new Shipping(address.getRecipientName(),address.getPhone(),address.getPostalCode(),address.getCity(),address.getDistrict(),address.getStreet());
   var expires=at.plusMinutes(30).isBefore(deadline)?at.plusMinutes(30):deadline;String id=UUID.randomUUID().toString();
-  var riskHits=risk==null?List.<RiskService.Hit>of():risk.evaluate(new RiskService.Candidate(customer,"PREORDER",List.of(new RiskService.Want(product.getId(),quantity)),subtotal+shippingTwd-discountTwd,new RiskService.Address(address.getPostalCode(),address.getCity(),address.getDistrict(),address.getStreet())));
+  var riskHits=risk==null?List.<RiskService.Hit>of():risk.evaluate(new RiskService.Candidate(customer,"PREORDER",List.of(new RiskService.Want(product.getId(),quantity)),subtotal+shippingTwd-discountTwd,pickup==null?new RiskService.Address(address.getPostalCode(),address.getCity(),address.getDistrict(),address.getStreet()):null));
   // 付款條件快照：批次開放後條件已固定；訂金訂單 PAID 只代表訂金
   String mode=(String)b.get("payment_mode");long deposit=mode.equals("DEPOSIT")?(long)number(b,"deposit_twd")*quantity:0,rest=mode.equals("DEPOSIT")?subtotal+shippingTwd-discountTwd-deposit:0;
   if(discountTwd<0||(discountTwd>0&&(mode.equals("DEPOSIT")?rest<1:subtotal+shippingTwd-discountTwd<1)))throw fail(409,"優惠金額不正確，請重新核對");

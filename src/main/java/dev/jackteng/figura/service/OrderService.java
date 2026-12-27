@@ -61,28 +61,16 @@ public class OrderService {
   if(!legacyDirect)throw new ResponseStatusException(HttpStatus.GONE,"此下單方式已停用，請重新整理後由結帳頁下單");
   return create(customer,input.requestId(),DIRECT,input.addressId(),input.addressVersion(),input.expectedSubtotalTwd(),List.of(new Want(input.productId(),input.skuId(),input.quantity())),false,0,0);
  }
- /** 統一結帳（CheckoutService）用：必須在既有交易內呼叫，與預購子單同一交易；呼叫端已核對整車版本並先鎖好顧客、主檔與商品。會清掉購物車的現貨品項。 */
+ // 統一結帳已鎖定顧客與商品。直接購買的 cartVersion 固定為 DIRECT，不動購物車。
  @Transactional(propagation=org.springframework.transaction.annotation.Propagation.MANDATORY)
- public Applied createForCheckout(String customer,String requestId,int cartVersion,String addressId,int addressVersion,long expectedSubtotal,List<Want> wanted){
-  return create(customer,requestId,cartVersion,addressId,addressVersion,expectedSubtotal,wanted,true,0,0);
- }
- /** 統一結帳：運費記在這張現貨單上（出貨單的承運訂單），付款與退款金額都含運費。 */
- @Transactional(propagation=org.springframework.transaction.annotation.Propagation.MANDATORY)
- public Applied createForCheckout(String customer,String requestId,int cartVersion,String addressId,int addressVersion,long expectedSubtotal,List<Want> wanted,int shippingTwd){
-  return create(customer,requestId,cartVersion,addressId,addressVersion,expectedSubtotal,wanted,true,shippingTwd,0);
- }
- /** 統一結帳的「直接購買」：與購物車結帳同一交易與計價，但標記為直接訂單且不清除購物車。 */
- @Transactional(propagation=org.springframework.transaction.annotation.Propagation.MANDATORY)
- public Applied createForDirectCheckout(String customer,String requestId,String addressId,int addressVersion,long expectedSubtotal,List<Want> wanted,int shippingTwd,long discountTwd){
-  return create(customer,requestId,DIRECT,addressId,addressVersion,expectedSubtotal,wanted,false,shippingTwd,discountTwd);
- }
- /** Commerce V3：含優惠折抵（由 CheckoutService 計算，已確保應付至少 1 元）。 */
- @Transactional(propagation=org.springframework.transaction.annotation.Propagation.MANDATORY)
- public Applied createForCheckout(String customer,String requestId,int cartVersion,String addressId,int addressVersion,long expectedSubtotal,List<Want> wanted,int shippingTwd,long discountTwd){
-  return create(customer,requestId,cartVersion,addressId,addressVersion,expectedSubtotal,wanted,true,shippingTwd,discountTwd);
+ Applied createForCheckout(String customer,String requestId,int cartVersion,String addressId,int addressVersion,long expectedSubtotal,List<Want> wanted,int shippingTwd,long discountTwd,CustomerAddress pickup){
+  return create(customer,requestId,cartVersion,addressId,addressVersion,expectedSubtotal,wanted,cartVersion!=DIRECT,shippingTwd,discountTwd,pickup);
  }
  private Applied create(String customer,String requestId,int cartVersion,String addressId,int addressVersion,long expectedSubtotal,List<Want> wanted,boolean fromCart,int shippingTwd,long discountTwd){
-  var address=shopping.address(addressId);if(address==null||address.isDeleted()||!address.getCustomerId().equals(customer))throw new ResponseStatusException(HttpStatus.NOT_FOUND,"找不到本人收件地址");
+  return create(customer,requestId,cartVersion,addressId,addressVersion,expectedSubtotal,wanted,fromCart,shippingTwd,discountTwd,null);
+ }
+ private Applied create(String customer,String requestId,int cartVersion,String addressId,int addressVersion,long expectedSubtotal,List<Want> wanted,boolean fromCart,int shippingTwd,long discountTwd,CustomerAddress pickup){
+  var address=pickup==null?shopping.address(addressId):pickup;if(address==null||address.isDeleted()||!address.getCustomerId().equals(customer))throw new ResponseStatusException(HttpStatus.NOT_FOUND,"找不到本人收件地址");
   if(address.getVersion()!=addressVersion)throw conflict("地址已變更，請重新核對");
   if(orders.pending(customer)>=20)throw conflict("待付款訂單已達 20 筆，請先取消或等待到期");
   // Global product ordering shared by reserve/release; every catalog/inventory writer locks product first.
@@ -98,7 +86,7 @@ public class OrderService {
   }
   if(subtotal!=expectedSubtotal)throw conflict("價格已變更，請重新核對金額後再下單");
   // P11 §11.6: evaluated under the customer/product locks already held; BLOCK throws before any write.
-  var riskHits=risk==null?List.<RiskService.Hit>of():risk.evaluate(new RiskService.Candidate(customer,"STOCK",wanted.stream().map(w->new RiskService.Want(w.productId(),w.quantity())).toList(),subtotal+shippingTwd-discountTwd,new RiskService.Address(address.getPostalCode(),address.getCity(),address.getDistrict(),address.getStreet())));
+  var riskHits=risk==null?List.<RiskService.Hit>of():risk.evaluate(new RiskService.Candidate(customer,"STOCK",wanted.stream().map(w->new RiskService.Want(w.productId(),w.quantity())).toList(),subtotal+shippingTwd-discountTwd,pickup==null?new RiskService.Address(address.getPostalCode(),address.getCity(),address.getDistrict(),address.getStreet()):null));
   var o=new CustomerOrder();o.setId(orderId);o.setCustomerId(customer);o.setRequestId(requestId);o.setCartVersion(cartVersion);o.setAddressId(address.getId());o.setAddressVersion(address.getVersion());o.setSubtotalTwd(subtotal);o.setRecipientName(address.getRecipientName());o.setPhone(address.getPhone());o.setPostalCode(address.getPostalCode());o.setCity(address.getCity());o.setDistrict(address.getDistrict());o.setStreet(address.getStreet());o.setExpiresAt(orders.now().plusMinutes(30));orders.insert(o);if(shippingTwd>0)orders.setShipping(orderId,shippingTwd);if(discountTwd>0&&orders.setDiscount(orderId,discountTwd)!=1)throw conflict("優惠金額不正確，請重新核對");
   for(var l:lines){orders.insertLine(l);if(orders.reserve(l.getSkuId(),l.getQuantity())!=1)throw conflict("可用庫存不足，請重新核對");orders.event(orderId,l.getSkuId(),"RESERVE",l.getQuantity());}
   if(risk!=null)risk.hold(customer,"STOCK",orderId,riskHits);

@@ -18,7 +18,8 @@ public final class ShippingPayloads {
     }
     public record MethodApplied(Method current, boolean replayed) {}
     /** 測試門市：只供開發與驗收，不是真實超商門市資料。 */
-    public record PickupStore(String brand, String brandName, String storeId, String storeName, String address) {}
+    public record PickupStore(String brand, String brandName, String storeId, String storeName, String address,
+                              String city, String district, double lat, double lng) {}
     /** 出貨單內的一張訂單（顧客只看得到自己的）。 */
     public record ShipmentOrder(String kind, String id, String title, String status, String fulfillmentStatus) {}
     /**

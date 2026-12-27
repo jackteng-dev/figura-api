@@ -179,8 +179,26 @@ public class CheckoutService {
         return groups;
     }
 
+    // 僅供當次訂單使用，沿用結帳群組 UUID 標識門市快照，不建立或修改會員地址。
+    static dev.jackteng.figura.pojo.CustomerAddress pickupSnapshot(String customer, String groupId,
+            PickupContact contact, dev.jackteng.figura.dto.ShippingPayloads.PickupStore store) {
+        var snapshot = new dev.jackteng.figura.pojo.CustomerAddress();
+        snapshot.setId(groupId);
+        snapshot.setVersion(1);
+        snapshot.setCustomerId(customer);
+        snapshot.setRecipientName(contact.recipientName().strip());
+        snapshot.setPhone(contact.phone());
+        snapshot.setPostalCode("");
+        snapshot.setCity(store.city());
+        snapshot.setDistrict(store.district());
+        snapshot.setStreet(store.address().substring(store.city().length() + store.district().length())
+                + " " + store.brandName() + " " + store.storeName() + " " + store.storeId());
+        return snapshot;
+    }
+
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public Placed place(String customer, Place in) {
+        if (!in.isDestinationValid()) throw fail(HttpStatus.BAD_REQUEST, "請確認配送方式與收件資訊");
         var direct = in.direct();
         if (direct == null ? in.cartVersion() == null || in.cartVersion() < 1 : in.cartVersion() != null && in.cartVersion() != 0)
             throw fail(HttpStatus.BAD_REQUEST, direct == null ? "購物車版本不正確" : "直接購買不需要購物車版本");
@@ -189,7 +207,10 @@ public class CheckoutService {
         if (shoppingMapper.lockCustomer(customer) == null) throw fail(HttpStatus.UNAUTHORIZED, "顧客登入狀態無效");
         // 配送選擇也是內容的一部分；未送配送欄位（舊客戶端）時與 Phase 3 相同的 fingerprint
         boolean legacy = in.shippingMethod() == null && in.deliveryStrategy() == null && in.pickupStoreId() == null;
-        String fingerprint = sha256(String.join("|", "CHECKOUT", Integer.toString(cartVersion), in.addressId(), in.addressVersion().toString(), in.expectedTotalTwd().toString())
+        var contact = in.pickupContact();
+        String destinationKey = contact == null ? in.addressId() + "|" + in.addressVersion()
+                : "CVS|" + sha256(contact.recipientName() + "|" + contact.phone());
+        String fingerprint = sha256(String.join("|", "CHECKOUT", Integer.toString(cartVersion), destinationKey, in.expectedTotalTwd().toString())
                 + (legacy ? "" : "|" + in.method() + "|" + in.strategy() + "|" + Objects.toString(in.pickupStoreId(), ""))
                 + (in.codes().isEmpty() && in.coupons().isEmpty() ? "" : "|codes=" + String.join(",", in.codes()) + "|coupons=" + String.join(",", in.coupons()))
                 + (in.points() == 0 && in.credit() == 0 ? "" : "|points=" + in.points() + "|credit=" + in.credit())
@@ -233,15 +254,18 @@ public class CheckoutService {
         quote.groups().forEach(g -> { feeOf.put(g.key(), g.shippingTwd()); discountOf.put(g.key(), g.discountTwd() + g.pointsTwd() + g.creditTwd()); });
 
         String groupId = UUID.randomUUID().toString();
+        var snapshot = contact == null ? null : pickupSnapshot(customer, groupId, contact, pickup);
+        String addressId = snapshot == null ? in.addressId() : snapshot.getId();
+        int addressVersion = snapshot == null ? in.addressVersion() : snapshot.getVersion();
         db.update("INSERT INTO checkout_group(id,customer_id,request_id,fingerprint,cart_version,address_id,address_version,expected_total_twd,shipping_method,delivery_strategy,shipping_twd) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
-                groupId, customer, in.requestId(), fingerprint, cartVersion, in.addressId(), in.addressVersion(), in.expectedTotalTwd(), quote.shippingMethod(), quote.deliveryStrategy(), quote.shippingTwd());
+                groupId, customer, in.requestId(), fingerprint, cartVersion, addressId, addressVersion, in.expectedTotalTwd(), quote.shippingMethod(), quote.deliveryStrategy(), quote.shippingTwd());
         int position = 0;
         var orderOf = new HashMap<String, String[]>();  // group key -> {kind, orderId}
         if (!locked.items().isEmpty()) {
             var wants = locked.items().stream().map(i -> new OrderService.Want(i.productId(), i.skuId(), i.quantity())).toList();
-            var applied = direct == null
-                    ? orders.createForCheckout(customer, child(in.requestId(), "STOCK"), cartVersion, in.addressId(), in.addressVersion(), locked.subtotalTwd(), wants, feeOf.getOrDefault("STOCK", 0), discountOf.getOrDefault("STOCK", 0L))
-                    : orders.createForDirectCheckout(customer, child(in.requestId(), "STOCK"), in.addressId(), in.addressVersion(), locked.subtotalTwd(), wants, feeOf.getOrDefault("STOCK", 0), discountOf.getOrDefault("STOCK", 0L));
+            var applied = orders.createForCheckout(customer, child(in.requestId(), "STOCK"), cartVersion,
+                    addressId, addressVersion, locked.subtotalTwd(), wants, feeOf.getOrDefault("STOCK", 0),
+                    discountOf.getOrDefault("STOCK", 0L), snapshot);
             // 新的結帳一定建立新子單：子單編號已被其他操作使用（例如先用直接下單占用）就拒絕，避免沿用不同計費內容的訂單
             if (applied.replayed()) throw fail(HttpStatus.CONFLICT, "操作編號已用於其他訂單，請重新整理後再結帳");
             db.update("INSERT INTO checkout_group_order(group_id,position,stock_order_id) VALUES(?,?,?)", groupId, position++, applied.order().id());
@@ -250,14 +274,14 @@ public class CheckoutService {
         var batches = new ArrayList<>(locked.preorders());
         batches.sort(Comparator.comparing(ShoppingPayloads.PreorderLine::batchId));
         for (var p : batches) {
-            var applied = preorders.place(customer, new PreorderOrderPayloads.Place(child(in.requestId(), p.batchId()), p.batchId(), p.quantity(),
-                    in.addressId(), in.addressVersion(), p.lineTotalTwd()), feeOf.getOrDefault("PREORDER:" + p.batchId(), 0), discountOf.getOrDefault("PREORDER:" + p.batchId(), 0L));
+            var applied = preorders.placeForCheckout(customer, new PreorderOrderPayloads.Place(child(in.requestId(), p.batchId()), p.batchId(), p.quantity(),
+                    addressId, addressVersion, p.lineTotalTwd()), feeOf.getOrDefault("PREORDER:" + p.batchId(), 0), discountOf.getOrDefault("PREORDER:" + p.batchId(), 0L), snapshot);
             if (applied.replayed()) throw fail(HttpStatus.CONFLICT, "操作編號已用於其他訂單，請重新整理後再結帳");
             db.update("INSERT INTO checkout_group_order(group_id,position,preorder_order_id) VALUES(?,?,?)", groupId, position++, applied.order().id());
             orderOf.put("PREORDER:" + p.batchId(), new String[]{"PREORDER", applied.order().id()});
         }
         // 出貨單：目的地快照（宅配地址或測試超商門市）；運費已記在承運訂單上
-        var address = shoppingMapper.address(in.addressId());
+        var address = snapshot == null ? shoppingMapper.address(addressId) : snapshot;
         var destination = new LinkedHashMap<String, Object>();
         destination.put("type", pickup == null ? "HOME" : "CVS");
         destination.put("recipientName", address.getRecipientName()); destination.put("phone", address.getPhone());

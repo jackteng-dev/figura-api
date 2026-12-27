@@ -22,11 +22,21 @@ import java.util.*;
 public class ShippingService {
     /** 測試門市清單：只用於開發與驗收。正式上線前需改接真實超商物流的門市選擇。 */
     public static final List<PickupStore> TEST_STORES = List.of(
-            new PickupStore("SEVEN", "7-ELEVEN（測試）", "TEST-711-001", "測試門市・台北信義", "台北市信義區測試路 1 號"),
-            new PickupStore("SEVEN", "7-ELEVEN（測試）", "TEST-711-002", "測試門市・台中逢甲", "台中市西屯區測試路 2 號"),
-            new PickupStore("SEVEN", "7-ELEVEN（測試）", "TEST-711-003", "測試門市・高雄巨蛋", "高雄市左營區測試路 3 號"),
-            new PickupStore("FAMILY", "全家（測試）", "TEST-FM-001", "測試門市・台北車站", "台北市中正區測試路 4 號"),
-            new PickupStore("FAMILY", "全家（測試）", "TEST-FM-002", "測試門市・新竹科園", "新竹市東區測試路 5 號"));
+            new PickupStore("SEVEN", "7-ELEVEN（測試）", "TEST-711-001", "測試門市・台北信義", "台北市信義區測試路 1 號", "台北市", "信義區", 25.033, 121.5654),
+            new PickupStore("SEVEN", "7-ELEVEN（測試）", "TEST-711-002", "測試門市・台中逢甲", "台中市西屯區測試路 2 號", "台中市", "西屯區", 24.179, 120.645),
+            new PickupStore("SEVEN", "7-ELEVEN（測試）", "TEST-711-003", "測試門市・高雄巨蛋", "高雄市左營區測試路 3 號", "高雄市", "左營區", 22.667, 120.303),
+            new PickupStore("FAMILY", "全家（測試）", "TEST-FM-001", "測試門市・台北車站", "台北市中正區測試路 4 號", "台北市", "中正區", 25.0478, 121.517),
+            new PickupStore("FAMILY", "全家（測試）", "TEST-FM-002", "測試門市・新竹科園", "新竹市東區測試路 5 號", "新竹市", "東區", 24.779, 121.005),
+            new PickupStore("HILIFE", "萊爾富（測試）", "TEST-HL-001", "測試門市・松山文創", "台北市信義區測試路 6 號", "台北市", "信義區", 25.0437, 121.56),
+            new PickupStore("FAMILY", "全家（測試）", "TEST-FM-003", "測試門市・象山", "台北市信義區測試路 7 號", "台北市", "信義區", 25.032, 121.574),
+            new PickupStore("SEVEN", "7-ELEVEN（測試）", "TEST-711-004", "測試門市・南門", "台北市中正區測試路 8 號", "台北市", "中正區", 25.033, 121.518),
+            new PickupStore("HILIFE", "萊爾富（測試）", "TEST-HL-002", "測試門市・華山", "台北市中正區測試路 9 號", "台北市", "中正區", 25.045, 121.529),
+            new PickupStore("SEVEN", "7-ELEVEN（測試）", "TEST-711-005", "測試門市・新竹車站", "新竹市東區測試路 10 號", "新竹市", "東區", 24.801, 120.971),
+            new PickupStore("HILIFE", "萊爾富（測試）", "TEST-HL-003", "測試門市・光復", "新竹市東區測試路 11 號", "新竹市", "東區", 24.796, 120.995),
+            new PickupStore("FAMILY", "全家（測試）", "TEST-FM-004", "測試門市・市政", "台中市西屯區測試路 12 號", "台中市", "西屯區", 24.161, 120.647),
+            new PickupStore("HILIFE", "萊爾富（測試）", "TEST-HL-004", "測試門市・秋紅谷", "台中市西屯區測試路 13 號", "台中市", "西屯區", 24.168, 120.639),
+            new PickupStore("FAMILY", "全家（測試）", "TEST-FM-005", "測試門市・蓮池潭", "高雄市左營區測試路 14 號", "高雄市", "左營區", 22.684, 120.292),
+            new PickupStore("HILIFE", "萊爾富（測試）", "TEST-HL-005", "測試門市・高鐵左營", "高雄市左營區測試路 15 號", "高雄市", "左營區", 22.688, 120.31));
     private final JdbcTemplate db; private final ObjectMapper json; private final FulfillmentMapper staff;
     public ShippingService(JdbcTemplate db, ObjectMapper json, FulfillmentMapper staff) { this.db = db; this.json = json; this.staff = staff; }
     private final RowMapper<Method> methods = (r, n) -> new Method(r.getString("code"), r.getString("name"), r.getInt("fee_twd"),

@@ -75,10 +75,56 @@ class ShippingIntegrationTest extends ShopIntegrationSupport {
         assertEquals(0, quote(c, "CVS", "COMBINED").path("shippingTwd").asInt(), "合併後 1900 達超商免運門檻 1500");
         assertEquals(2, quote(c, "HOME", "SPLIT").path("methods").size());
         assertEquals(400, call(c, "GET", "/customer/checkout/quote?shippingMethod=AIR", null).getResponse().getStatus());
-        assertEquals(5, data(ok(c, "GET", "/customer/checkout/pickup-stores", null, 200)).size());
+        var stores = data(ok(c, "GET", "/customer/checkout/pickup-stores", null, 200));
+        assertEquals(15, stores.size());
+        assertEquals("台北市", stores.get(0).path("city").asText());
+        assertTrue(stores.get(0).path("lat").isNumber());
         // 只有一組時合併等於分開
         var d = customer(); addStock(d, f, 1);
         assertEquals("SPLIT", quote(d, "HOME", "COMBINED").path("deliveryStrategy").asText());
+    }
+
+    @Test void pickupWithoutAddressAndReplayAcrossMixedCart() throws Exception {
+        var a = admin(); var f = fixture(a, 10, 1000); var g = fixture(a, 0, 900);
+        var c = customer(); addStock(c, f, 1); addPre(c, batch(a, g, 5, 900, true), 1);
+        var body = place(c, uuid(), "CVS", "SPLIT", "TEST-HL-001");
+        body.remove("addressId"); body.remove("addressVersion");
+        String endpoint = "/customer/checkout";
+        assertEquals(400, call(c, "POST", endpoint, body).getResponse().getStatus());
+        body.put("pickupContact", Map.of("recipientName", "測試姓名", "phone", "123"));
+        assertEquals(400, call(c, "POST", endpoint, body).getResponse().getStatus());
+        body.put("pickupContact", Map.of("recipientName", "測試姓名", "phone", "0900000000"));
+        body.put("addressId", uuid());
+        assertEquals(400, call(c, "POST", endpoint, body).getResponse().getStatus());
+        body.remove("addressId");
+        var placed = data(ok(c, "POST", endpoint, body, 200));
+        assertEquals(2, placed.path("orders").size());
+        for (var child : placed.path("orders")) {
+            String id = child.path("id").asText();
+            var order = "STOCK".equals(child.path("kind").asText()) ? stockOrder(c, id) : preOrder(c, id);
+            var dest = order.path("shipment").path("destination");
+            assertEquals("TEST-HL-001", dest.path("storeId").asText());
+            assertEquals("測試姓名", dest.path("recipientName").asText());
+            assertFalse(dest.has("street"));
+        }
+        assertTrue(data(ok(c, "POST", endpoint, body, 200)).path("replayed").asBoolean());
+        body.put("pickupContact", Map.of("recipientName", "另一人", "phone", "0900000000"));
+        assertEquals(409, call(c, "POST", endpoint, body).getResponse().getStatus());
+        assertEquals(0, data(ok(c, "GET", "/customer/addresses", null, 200)).size());
+    }
+
+    @Test void directPickupAndHomeHaveExclusiveDestinations() throws Exception {
+        var f = fixture(admin(), 10, 1000);
+        var c = customer();
+        var body = new HashMap<String, Object>();
+        body.put("direct", Map.of("productId", f.product(), "skuId", f.sku(), "quantity", 1));
+        body.put("requestId", uuid()); body.put("expectedTotalTwd", 1060);
+        String endpoint = "/customer/checkout";
+        assertEquals(400, call(c, "POST", endpoint, body).getResponse().getStatus());
+        body.put("pickupContact", Map.of("recipientName", "測試姓名", "phone", "0900000000"));
+        assertEquals(400, call(c, "POST", endpoint, body).getResponse().getStatus());
+        body.put("shippingMethod", "CVS"); body.put("pickupStoreId", "TEST-711-001");
+        assertEquals(1060, data(ok(c, "POST", endpoint, body, 200)).path("totalTwd").asInt());
     }
 
     @Test void combinedCvsShipmentWaitsForPreorderThenShipsAsOneParcel() throws Exception {

@@ -346,7 +346,7 @@ public class SandboxSeederV3Demo {
         // Unified checkout (works with shop.checkout.legacy-direct.enabled=false); the stock child order is risk-evaluated.
         var quote = checkout.quote(customer);
         checkout.place(customer, new CheckoutPayloads.Place(request, cart.version(), address, addressVersion, quote.totalTwd(),
-                null, null, null, null, null, null, null, null));
+                null, null, null, null, null, null, null, null, null));
     }
 
     // ---------------------------------------------------------------- multi-warehouse stock

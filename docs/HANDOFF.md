@@ -1,4 +1,10 @@
 # Figura（原 ELPSY Shop） 後端交接
+## 2026-12-27 超商取貨聯絡人與門市座標
+
+CheckoutPayloads、CheckoutService、OrderService 及 PreorderOrderService 讓超取獨立提供 pickupContact.recipientName、phone 和 pickupStoreId，伺服器驗證並建立當次群組與子單的門市快照，不寫會員地址。門市不參與共用住宅風控。宅配沿用本人地址及版本。沿用舊格式的超取客戶端與重送指紋相容。ShippingService 提供三品牌 15 個模擬地點，無真實物流。未改資料契約或受保護路徑。
+
+JDK 21 mvn package 成功，336 通過、507 略過。另用全新隔離 MySQL 8.4、Redis 7 執行 ShippingIntegrationTest、SupportIntegrationTest、PickupSnapshotTest 共 13 項通過，包括空地址簿、混合訂單、直接購買、重送與錯誤輸入。待同版獨立審查、驗證與自動發布，前端再驗收選店。
+
 ## 2026-12-25 商店分類與導覽
 
 SeoService 為四個分類與現貨入口提供三語固定標題，沿用篩選頁不索引策略，未知路徑仍查無頁面。未改商品、主檔或資料契約。SeoI18nTest 覆蓋分類、現貨、語系與網址參數。預設 Maven 指向 JDK 25 時既有 Lombok getter 編譯失敗，改用本機 JDK 21 執行 mvn package 成功，335 項通過、505 項因環境條件略過。待同版獨立審查、驗證與自動發布，和新版前台在本機 Chrome 核對頁面標題。
