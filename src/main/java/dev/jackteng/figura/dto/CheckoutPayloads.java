@@ -49,7 +49,7 @@ public final class CheckoutPayloads {
     }
 
     public record PickupContact(
-            @NotBlank @Size(max = 80) @Pattern(regexp = "[\\p{L}\\p{M} .·・'’-]+") String recipientName,
+            @NotBlank @Size(max = 80) @Pattern(regexp = "(?=.*\\p{L})[\\p{L}\\p{M} .·・'’-]+") String recipientName,
             @NotNull @Pattern(regexp = "09[0-9]{8}") String phone) {
         @JsonAnySetter public void unknown(String name, Object value) { throw new IllegalArgumentException("不支援的欄位"); }
     }

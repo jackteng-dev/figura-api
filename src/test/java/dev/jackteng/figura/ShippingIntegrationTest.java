@@ -94,6 +94,9 @@ class ShippingIntegrationTest extends ShopIntegrationSupport {
         body.put("pickupContact", Map.of("recipientName", "測試姓名", "phone", "123"));
         assertEquals(400, call(c, "POST", endpoint, body).getResponse().getStatus());
         body.put("pickupContact", Map.of("recipientName", "測試姓名", "phone", "0900000000"));
+        var validContact = body.put("pickupContact", Map.of("recipientName", "..", "phone", "0900000000"));
+        assertEquals(400, call(c, "POST", endpoint, body).getResponse().getStatus());
+        body.put("pickupContact", validContact);
         body.put("addressId", uuid());
         assertEquals(400, call(c, "POST", endpoint, body).getResponse().getStatus());
         body.remove("addressId");

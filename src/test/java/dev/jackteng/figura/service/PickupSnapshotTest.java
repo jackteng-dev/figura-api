@@ -16,6 +16,7 @@ class PickupSnapshotTest {
             assertEquals("owner", dest.getCustomerId());
             assertEquals("group", dest.getId());
             assertEquals("王小明", dest.getRecipientName());
+            assertTrue(dest.getStreet().length() <= 200);
             assertTrue(dest.getStreet().contains(store.storeId()));
             assertTrue((dest.getCity() + dest.getDistrict() + dest.getStreet()).startsWith(store.address()));
         }
