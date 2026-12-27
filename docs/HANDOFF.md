@@ -1,4 +1,10 @@
 # Figura（原 ELPSY Shop） 後端交接
+## 2026-12-27 台灣超商門市資料與每週更新
+
+PickupCatalog、CheckoutController 及 CheckoutService 由主機提供 OSM 門市快取。支援壓縮目錄與單店確認，以內容版本防止下單前換址，原訂單快照不變。無物流商建單或實際寄送。更新程式與排程見 tools/pickup/README.md。同步資料留在 Git 外。未改受保護路徑、資料庫及既有發布流程。
+
+Geofabrik 2026-12-26T21:21:21Z 初次擷取 11,824 筆，22 縣市，缺漏店名、店號及詳細地址依來源處理。過期、缺品牌與筆數跌落測試拒絕替換。JDK 21 mvn package 337 項通過、507 項略過，另跑本機全新隔離 MySQL、Redis 的 14 項測試全數通過。待同版審查、驗證、主機排程及 Chrome 實測。
+
 ## 2026-12-27 超取下單結果核對
 
 CheckoutController、CheckoutService、JwtAuthenticationFilter 增加 GET /customer/checkout/requests/{requestId}。僅以已登入顧客與操作編號讀取結帳結果，不回傳取貨人或電話，不建立新訂單。查無或其他顧客均 404，未提交交易可能稍後才查得到。沒有變更資料庫或受保護路徑。

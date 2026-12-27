@@ -16,7 +16,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 
 /** Phase 5：配送方式與運費、合併／分開出貨、超商取貨（測試門市）、出貨單整張出貨（測試物流）。 */
 // 模擬旗標由環境變數開啟；共用既有預購測試 context（MySQL 連線數）
-@SpringBootTest(properties="shop.orders.expiry-delay-ms=600000")
+@SpringBootTest(properties={"shop.orders.expiry-delay-ms=600000","figura.pickup.path=src/test/resources/pickup.json"})
 @AutoConfigureMockMvc(print = MockMvcPrint.NONE) @ActiveProfiles("demo")
 @EnabledIfEnvironmentVariable(named = "SHOP_MYSQL_INTEGRATION", matches = "true")
 class ShippingIntegrationTest extends ShopIntegrationSupport {
@@ -76,7 +76,10 @@ class ShippingIntegrationTest extends ShopIntegrationSupport {
         assertEquals(2, quote(c, "HOME", "SPLIT").path("methods").size());
         assertEquals(400, call(c, "GET", "/customer/checkout/quote?shippingMethod=AIR", null).getResponse().getStatus());
         var stores = data(ok(c, "GET", "/customer/checkout/pickup-stores", null, 200));
-        assertEquals(15, stores.size());
+        assertEquals(3, stores.size());
+        assertEquals(3, data(ok(c, "GET", "/customer/checkout/pickup-stores?catalog=1", null, 200)).path("stores").size());
+        assertEquals(1, data(ok(c, "GET", "/customer/checkout/pickup-stores?storeId=TEST-711-001", null, 200)).size());
+        assertEquals(0, data(ok(c, "GET", "/customer/checkout/pickup-stores?storeId=missing", null, 200)).size());
         assertEquals("台北市", stores.get(0).path("city").asText());
         assertTrue(stores.get(0).path("lat").isNumber());
         // 只有一組時合併等於分開

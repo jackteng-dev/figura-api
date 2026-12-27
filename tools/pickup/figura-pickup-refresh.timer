@@ -1,0 +1,10 @@
+[Unit]
+Description=Weekly Figura store refresh
+
+[Timer]
+OnCalendar=Sun *-*-* 04:20:00 Asia/Taipei
+Persistent=true
+RandomizedDelaySec=10min
+
+[Install]
+WantedBy=timers.target

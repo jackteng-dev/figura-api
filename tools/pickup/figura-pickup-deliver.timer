@@ -1,0 +1,10 @@
+[Unit]
+Description=Keep Figura API pickup cache synchronized
+
+[Timer]
+OnBootSec=30s
+OnUnitActiveSec=60s
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target

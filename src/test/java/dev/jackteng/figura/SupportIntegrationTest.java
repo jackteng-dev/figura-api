@@ -15,7 +15,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
 /** Commerce V2 Phase 6：政策頁草稿／審核／發布（四眼）、客服單（本人、內部備註不外露）、測試物流追蹤與通知。 */
-@SpringBootTest(properties = "shop.orders.expiry-delay-ms=600000")
+@SpringBootTest(properties={"shop.orders.expiry-delay-ms=600000","figura.pickup.path=src/test/resources/pickup.json"})
 @AutoConfigureMockMvc(print = MockMvcPrint.NONE) @ActiveProfiles("demo")
 @EnabledIfEnvironmentVariable(named = "SHOP_MYSQL_INTEGRATION", matches = "true")
 class SupportIntegrationTest extends ShopIntegrationSupport {

@@ -1,0 +1,12 @@
+[Unit]
+Description=Restore Figura pickup cache after container replacement
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash /usr/local/lib/figura-pickup/deliver.sh
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+NoNewPrivileges=true
+TimeoutStartSec=25

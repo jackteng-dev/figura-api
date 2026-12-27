@@ -38,13 +38,15 @@ public class CheckoutService {
     private final PreorderOrderService preorders;
     private final JdbcTemplate db;
     private final ShippingService shipping;
+    private final PickupCatalog pickupCatalog;
     private final com.fasterxml.jackson.databind.ObjectMapper json;
     private final PromotionService promotions;
     @org.springframework.beans.factory.annotation.Autowired private LoyaltyService loyalty;
 
     public CheckoutService(ShoppingService shopping, ShoppingMapper shoppingMapper, CatalogMapper catalog, CatalogMasterService masters,
-                           OrderService orders, PreorderOrderService preorders, JdbcTemplate db, ShippingService shipping,
+                           OrderService orders, PreorderOrderService preorders, JdbcTemplate db, ShippingService shipping, PickupCatalog pickupCatalog,
                            com.fasterxml.jackson.databind.ObjectMapper json, PromotionService promotions) {
+        this.pickupCatalog = pickupCatalog;
         this.shopping = shopping; this.shoppingMapper = shoppingMapper; this.catalog = catalog; this.masters = masters;
         this.orders = orders; this.preorders = preorders; this.db = db; this.shipping = shipping; this.json = json; this.promotions = promotions;
     }
@@ -192,7 +194,7 @@ public class CheckoutService {
         snapshot.setCity(store.city());
         snapshot.setDistrict(store.district());
         snapshot.setStreet(store.address().substring(store.city().length() + store.district().length())
-                + " " + store.brandName() + " " + store.storeName() + " " + store.storeId());
+                + " " + store.brandName() + " " + store.label() + " " + store.osmId());
         return snapshot;
     }
 
@@ -227,7 +229,7 @@ public class CheckoutService {
         var cart = direct == null ? shopping.cart(customer) : directCart(direct);
         if (cart.items().isEmpty() && cart.preorders().isEmpty()) throw fail(HttpStatus.CONFLICT, "購物車是空的");
         if (!cart.checkoutReady()) throw fail(HttpStatus.CONFLICT, "購物車有商品無法購買，請先調整");
-        var pickup = in.method().equals("CVS") ? ShippingService.store(Objects.toString(in.pickupStoreId(), "")).orElseThrow(() -> fail(HttpStatus.BAD_REQUEST, "請選擇超商取貨門市"))
+        var pickup = in.method().equals("CVS") ? pickupCatalog.store(Objects.toString(in.pickupStoreId(), "")).orElseThrow(() -> fail(HttpStatus.BAD_REQUEST, "請選擇超商取貨門市"))
                 : null;
         if (pickup == null && in.pickupStoreId() != null) throw fail(HttpStatus.BAD_REQUEST, "宅配不需要取貨門市");
 
@@ -286,7 +288,7 @@ public class CheckoutService {
         destination.put("type", pickup == null ? "HOME" : "CVS");
         destination.put("recipientName", address.getRecipientName()); destination.put("phone", address.getPhone());
         if (pickup == null) { destination.put("postalCode", address.getPostalCode()); destination.put("city", address.getCity()); destination.put("district", address.getDistrict()); destination.put("street", address.getStreet()); }
-        else { destination.put("storeBrand", pickup.brandName()); destination.put("storeId", pickup.storeId()); destination.put("storeName", pickup.storeName()); destination.put("storeAddress", pickup.address()); destination.put("test", true); }
+        else { destination.put("storeBrand", pickup.brandName()); destination.put("storeId", pickup.storeId()); destination.put("storeName", pickup.label()); destination.put("storeAddress", pickup.address()); destination.put("test", true); }
         String encoded;
         try { encoded = json.writeValueAsString(destination); } catch (Exception e) { throw new IllegalStateException(e); }
         for (var sh : quote.shipments()) {

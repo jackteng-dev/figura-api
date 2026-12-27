@@ -1,0 +1,46 @@
+{
+  "sourceTime": "2026-12-01T00:00:00Z",
+  "attribution": "test",
+  "source": "fixture",
+  "stores": [
+    {
+      "brand": "SEVEN",
+      "brandName": "7-ELEVEN（測試）",
+      "storeId": "TEST-711-001",
+      "storeName": "測試門市・台北信義",
+      "address": "台北市信義區測試路 1 號",
+      "city": "台北市",
+      "district": "信義區",
+      "lat": 25.033,
+      "lng": 121.5654,
+      "osmId": "N1",
+      "storeNumber": ""
+    },
+    {
+      "brand": "FAMILY",
+      "brandName": "全家（測試）",
+      "storeId": "TEST-FM-001",
+      "storeName": "測試門市・台北車站",
+      "address": "台北市中正區測試路 4 號",
+      "city": "台北市",
+      "district": "中正區",
+      "lat": 25.0478,
+      "lng": 121.517,
+      "osmId": "N2",
+      "storeNumber": ""
+    },
+    {
+      "brand": "HILIFE",
+      "brandName": "萊爾富（測試）",
+      "storeId": "TEST-HL-001",
+      "storeName": "測試門市・松山文創",
+      "address": "台北市信義區測試路 6 號",
+      "city": "台北市",
+      "district": "信義區",
+      "lat": 25.0437,
+      "lng": 121.56,
+      "osmId": "N3",
+      "storeNumber": ""
+    }
+  ]
+}

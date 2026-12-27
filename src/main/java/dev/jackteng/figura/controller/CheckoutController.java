@@ -4,6 +4,11 @@ import dev.jackteng.figura.dto.CheckoutPayloads.*;
 import dev.jackteng.figura.pojo.CustomerPrincipal;
 import dev.jackteng.figura.pojo.Result;
 import dev.jackteng.figura.service.CheckoutService;
+import dev.jackteng.figura.service.PickupCatalog;
+import dev.jackteng.figura.dto.ShippingPayloads.PickupStore;
+import org.springframework.http.ResponseEntity;
+import org.springframework.http.MediaType;
+import java.util.List;
 import jakarta.validation.Valid;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
@@ -12,7 +17,8 @@ import org.springframework.web.bind.annotation.*;
 @RestController @RequestMapping({"/customer/checkout", "/mobile/customer/checkout"})
 public class CheckoutController {
     private final CheckoutService service;
-    public CheckoutController(CheckoutService service) { this.service = service; }
+    private final PickupCatalog pickup;
+    public CheckoutController(CheckoutService service, PickupCatalog pickup) { this.service = service; this.pickup = pickup; }
     /** 報價含運費：shippingMethod＝HOME／CVS、deliveryStrategy＝SPLIT／COMBINED（省略為宅配、分開寄）。 */
     @GetMapping("/quote") public Result<Quote> quote(@AuthenticationPrincipal CustomerPrincipal user,
             @RequestParam(defaultValue = "HOME") String shippingMethod, @RequestParam(defaultValue = "SPLIT") String deliveryStrategy,
@@ -39,8 +45,20 @@ public class CheckoutController {
         }
         return Result.success(service.quote(user.id(), shippingMethod, deliveryStrategy, codes, coupons, pointsToUse, creditToUse, direct));
     }
-    /** 超商取貨的測試門市（test adapter，不是真實門市資料）。 */
-    @GetMapping("/pickup-stores") public Result<java.util.List<dev.jackteng.figura.dto.ShippingPayloads.PickupStore>> stores() { return Result.success(dev.jackteng.figura.service.ShippingService.TEST_STORES); }
+    @GetMapping(value="/pickup-stores", params="!catalog")
+    public Result<List<PickupStore>> stores(@RequestParam(required=false) String storeId) {
+        return Result.success(storeId == null ? pickup.snapshot().directory().stores() : pickup.store(storeId).stream().toList());
+    }
+
+    @GetMapping(value="/pickup-stores", params="catalog=1", produces="application/json")
+    public ResponseEntity<?> directory(@RequestHeader(value="Accept-Encoding", defaultValue="") String encodings) {
+        var view = pickup.snapshot();
+        var response = ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON).varyBy("Accept-Encoding");
+        if (view.gzip().length > 0 && java.util.Arrays.stream(encodings.split(",")).anyMatch(e -> e.trim().equalsIgnoreCase("gzip")))
+            return response.header("Content-Encoding","gzip").body(view.gzip());
+        return response.body(Result.success(view.directory()));
+    }
+
     @GetMapping("/requests/{requestId}")
     public Result<Placed> lookup(@AuthenticationPrincipal CustomerPrincipal user, @PathVariable java.util.UUID requestId) {
         return Result.success(service.lookup(user.id(), requestId.toString()));

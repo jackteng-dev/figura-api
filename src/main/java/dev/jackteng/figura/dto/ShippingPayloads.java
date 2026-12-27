@@ -17,9 +17,13 @@ public final class ShippingPayloads {
         @JsonAnySetter public void unknown(String key, Object value) { throw new IllegalArgumentException("不支援的欄位"); }
     }
     public record MethodApplied(Method current, boolean replayed) {}
-    /** 測試門市：只供開發與驗收，不是真實超商門市資料。 */
+    /** 門市位置來自 OSM。storeId 是快照識別碼，storeNumber 是選填店號。 */
     public record PickupStore(String brand, String brandName, String storeId, String storeName, String address,
-                              String city, String district, double lat, double lng) {}
+                              String city, String district, double lat, double lng, String storeNumber, String osmId) {
+        public String label() {
+            return storeName.isBlank() ? district + " (" + lat + ", " + lng + ")" : storeName;
+        }
+    }
     /** 出貨單內的一張訂單（顧客只看得到自己的）。 */
     public record ShipmentOrder(String kind, String id, String title, String status, String fulfillmentStatus) {}
     /**
