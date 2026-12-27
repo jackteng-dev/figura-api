@@ -100,7 +100,15 @@ class ShippingIntegrationTest extends ShopIntegrationSupport {
         body.put("addressId", uuid());
         assertEquals(400, call(c, "POST", endpoint, body).getResponse().getStatus());
         body.remove("addressId");
+        String lookup = endpoint + "/requests/" + body.get("requestId");
+        assertEquals(404, call(c, "GET", lookup, null).getResponse().getStatus());
         var placed = data(ok(c, "POST", endpoint, body, 200));
+        assertEquals(404, call(customer(), "GET", lookup, null).getResponse().getStatus());
+        var recovered = data(ok(c, "GET", lookup, null, 200));
+        assertEquals(placed.path("groupId"), recovered.path("groupId"));
+        assertEquals(placed.path("orders"), recovered.path("orders"));
+        assertFalse(recovered.toString().contains("0900000000"));
+        assertFalse(recovered.toString().contains("測試姓名"));
         assertEquals(2, placed.path("orders").size());
         for (var child : placed.path("orders")) {
             String id = child.path("id").asText();

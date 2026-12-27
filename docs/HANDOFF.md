@@ -1,4 +1,10 @@
 # Figura（原 ELPSY Shop） 後端交接
+## 2026-12-27 超取下單結果核對
+
+CheckoutController、CheckoutService、JwtAuthenticationFilter 增加 GET /customer/checkout/requests/{requestId}。僅以已登入顧客與操作編號讀取結帳結果，不回傳取貨人或電話，不建立新訂單。查無或其他顧客均 404，未提交交易可能稍後才查得到。沒有變更資料庫或受保護路徑。
+
+JDK 21 mvn package 通過。首次隔離測試得到 403，加入顧客 GET 路由後重跑，隔離 MySQL、Redis 的 13 項測試通過，含跨帳號、查無及成功核對。待獨立審查、驗證、自動發布與前端核對。
+
 ## 2026-12-27 超商取貨聯絡人與門市座標
 
 CheckoutPayloads、CheckoutService、OrderService 及 PreorderOrderService 讓超取獨立提供 pickupContact.recipientName、phone 和 pickupStoreId，伺服器驗證並建立當次群組與子單的門市快照，不寫會員地址。門市不參與共用住宅風控。宅配沿用本人地址及版本。沿用舊格式的超取客戶端與重送指紋相容。ShippingService 提供三品牌 15 個模擬地點，無真實物流。未改資料契約或受保護路徑。

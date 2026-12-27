@@ -41,5 +41,10 @@ public class CheckoutController {
     }
     /** 超商取貨的測試門市（test adapter，不是真實門市資料）。 */
     @GetMapping("/pickup-stores") public Result<java.util.List<dev.jackteng.figura.dto.ShippingPayloads.PickupStore>> stores() { return Result.success(dev.jackteng.figura.service.ShippingService.TEST_STORES); }
+    @GetMapping("/requests/{requestId}")
+    public Result<Placed> lookup(@AuthenticationPrincipal CustomerPrincipal user, @PathVariable java.util.UUID requestId) {
+        return Result.success(service.lookup(user.id(), requestId.toString()));
+    }
+
     @PostMapping public Result<Placed> place(@AuthenticationPrincipal CustomerPrincipal user, @RequestBody @Valid Place input) { return Result.success(service.place(user.id(), input)); }
 }

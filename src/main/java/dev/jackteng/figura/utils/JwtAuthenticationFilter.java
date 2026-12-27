@@ -183,6 +183,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                     || (path.equals("/api/customer/order-center")&&method.equals("GET"))
                     || (path.equals("/api/customer/checkout/quote")&&method.equals("GET"))
                     || (path.equals("/api/customer/checkout/pickup-stores")&&method.equals("GET"))
+                    || (matcher.match("/api/customer/checkout/requests/*",path)&&method.equals("GET"))
                     || (path.equals("/api/customer/checkout")&&method.equals("POST"))
                     || (path.equals("/api/customer/preorders")&&(method.equals("GET")||method.equals("POST")))
                     || (matcher.match("/api/customer/preorders/*",path)&&method.equals("GET"))

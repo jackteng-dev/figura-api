@@ -314,6 +314,15 @@ public class CheckoutService {
         return current(customer, groupId, false);
     }
 
+    /** 分頁重整後只讀已提交的本人訂單。查無資料也可能仍在交易中，不代表原操作失敗。 */
+    @Transactional(readOnly = true)
+    public Placed lookup(String customer, String requestId) {
+        var groups = db.queryForList("SELECT id FROM checkout_group WHERE customer_id=? AND request_id=?",
+                String.class, customer, requestId);
+        if (groups.isEmpty()) throw fail(HttpStatus.NOT_FOUND, "目前查無這筆結帳紀錄");
+        return current(customer, groups.get(0), true);
+    }
+
     /** 本人結帳組的目前狀態（重送時也用這個，不會重新建立或復活已結束的子單）。 */
     @Transactional(readOnly = true)
     public Placed current(String customer, String groupId, boolean replayed) {
